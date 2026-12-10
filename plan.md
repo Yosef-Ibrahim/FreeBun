@@ -1,6 +1,6 @@
 # FreeBun — Comedy Horror Loot Game (Working Title)
 
-> **Status:** M2 COMEDY PASS BUILT — SFX, monster jokes, ragdoll death; manual playtest pending.
+> **Status:** M3 CONTENT + PROGRESSION BUILT — 3 levels, upgrade shop, quota curve; manual playtest pending.
 > **Last updated:** 2026-12-10
 > **Engine:** Godot 4 (Standard build, **not** .NET) — GDScript only.
 > **Platform order:** Windows desktop first → HTML5 (Poki / CrazyGames) → Steam.
@@ -66,15 +66,16 @@ In scope:
 - [x] One blockout level (CSG primitives OK): entrance, 3 rooms, corridor, hiding spots, extraction pad
 - [x] Run end screen: earned / quota / pass-fail + retry button
 - [x] Local save of total money (`user://save.cfg`)
+- [x] (M3) 3 levels with a persistent upgrade shop and level progression
 
 Implementation is complete and passes headless import + runtime checks;
 manual playtest is still pending.
 
-Out of scope for MVP (do not build yet):
+Out of scope for the MVP slice (do not build yet; M3 covered shop/levels):
 
 - Multiplayer / networking of any kind
 - Steam / Poki / CrazyGames SDK integration
-- Shop, upgrades, multiple levels, bosses
+- Bosses and endless modes
 - Voice acting, final models, final UI art
 - Mobile touch controls (M4)
 
@@ -98,6 +99,8 @@ FreeBun/
     main.tscn
     player/player.tscn
     level/level_01.tscn
+    level/level_02.tscn
+    level/level_03.tscn
     loot/loot_box.tscn
     loot/loot_vase.tscn
     loot/loot_statue.tscn
@@ -106,6 +109,7 @@ FreeBun/
     hide/hide_spot.tscn
     ui/hud.tscn
     ui/run_end.tscn
+    ui/shop.tscn
   scripts/
     game_manager.gd
     player.gd
@@ -119,6 +123,8 @@ FreeBun/
     sfx.gd
     hud.gd
     run_end.gd
+    shop.gd
+    upgrades.gd
     extraction_zone.gd
 ```
 
@@ -176,7 +182,7 @@ FreeBun/
 - Movement: direct steering + doorway-less wandering around a home anchor.
   When a chase gets stuck (slides to zero velocity for ~0.8 s) it shouts
   "BONK!" and sidesteps for 0.6 s, which unblocks it around crates and pillars.
-  Upgrade to `NavigationAgent3D` + baked navmesh in M3.
+  Upgrading to `NavigationAgent3D` + baked navmesh is deferred to M4.
 - Joke behaviors (M2):
   1. "HONK!" + head wiggle when it first spots you (8 s cooldown).
   2. "NOM NOM" taunt every 5 s while chasing.
@@ -205,25 +211,55 @@ FreeBun/
   `hud.gd` shows them in the subtitle panel.
 - Weight matters: carry speed drops with loot mass.
 
-### 7.7 Game manager
+### 7.7 Game manager (levels, progression, shop flow)
 
-- States: `MENU` → `PLAYING` → `RUN_END`. Owns `money`, `quota`, `time_left`.
+- `main.tscn` no longer contains a level or monsters. It has `LevelRoot`
+  (empty `Node3D`), `Player`, `Buddy`, `Buddy2`, `HUD`, `RunEnd`, `Shop`.
+- `game_manager.gd` owns `LEVEL_SCENES` (preloaded `level_01/02/03`), `level_index`
+  (0-based, saved), `money`, `quota`, `upgrades`, `time_left`, `running`.
+- On `_ready`: load save -> instantiate `LEVEL_SCENES[level_index]` under
+  `LevelRoot` -> find the pad via group `extraction` and monsters via group
+  `monster` -> inject `player` -> set each buddy's `pad_position` ->
+  apply upgrades -> wire HUD/run-end/shop signals.
 - Run rules: 360 s timer. Run ends when the player stands on the extraction pad
   (loot delivered there by buddies counts too) or the timer hits 0. Earned = sum
   of `value` of all loot inside the pad's `Area3D`.
-- Save: `ConfigFile` at `user://save.cfg` — `money`, `quota`, could add
-  `level_index` later. Quota: 100 first run, ×1.3 per successful run.
-- On success: add earned to money, next quota. On fail: show retry (same quota).
+- On success: add earned to money, quota ×1.3, advance `level_index`
+  (wraps 3 -> 1), save, show run end with a **Shop** button. On fail: same
+  level and quota; no shop.
+- Shop purchases mutate `upgrades` and save immediately; they are applied when
+  the next run scene loads (the shop label says so). "Start Next Run" unpauses
+  and reloads the scene; "Back" returns to the run-end panel.
+- Save: `ConfigFile` at `user://save.cfg`:
+  - section `progress`: `money`, `quota`, `level_index`
+  - section `upgrades`: `speed`, `vitality`, `grip`, `buddy` (all 0..5)
+  Missing keys default safely, so M1/M2 saves keep working.
 
-### 7.8 Level blockout (`level_01.tscn`)
+### 7.8 Levels (M3)
 
-- CSG primitives, grey-box materials. 44 × 34 m layout: south entrance hall,
-  middle hall, two north rooms, 6 doorways between them (2 m wide — wide enough
-  for buddies/loot), pillars, 6 crates (hiding spots), extraction pad in the
-  north-west room, ~13 loot items, 2 monsters (one south, one north-east).
-  Walkable end-to-end in under 90 s.
-- Four enterable hide-spot crates (scenes/hide/hide_spot.tscn) at (-15, 9.5),
-  (14, 3.5), (-6.5, -12), (13.5, -10.5).
+All three levels reuse the **same room skeleton and doorway positions** so
+`NavRoute` and buddy routing stay valid; only dressing, loot, pad, hiding spots
+and monsters change.
+
+- Room graph: SOUTH (z >= 7), MID (-3 <= z < 7), NW (z < -3, x < 0),
+  NE (z < -3, x >= 0). Doorways at z = 7 and z = -3 (x = -13, 0, 13), plus the
+  north divider at x = 0 (z in [-12, -8]).
+- `level_01.tscn` — "The Storage": warm boneyard palette, pad NW (-12, -12),
+  13 loot, 2 monsters (EYES watcher, EARS listener), 4 hide spots.
+- `level_02.tscn` — "Cold Storage": cold blue lighting/fog, ice-blue crates,
+  pad NE (13, -12), 15 loot (two statues upgraded to $140/$160), 2 monsters
+  (GLARE watcher, WHISPER listener), extra NE/NW pillars, 4 hide spots.
+- `level_03.tscn` — "The Vault": dark amber/red palette, pad in the west corner of
+  MID (-18, 3), 17 loot (statues up to $180), **3 monsters** (THE WARDEN + THE CROOK
+  watchers, THE WHISPER listener with 32 m hearing), more pillars/crates,
+  4 hide spots.
+- Every level scene contains its own monsters (root group `monster`) and its
+  `ExtractionPad` (group `extraction`, mask 6). `game_manager` finds both by
+  group, so adding a level needs no wiring changes beyond `LEVEL_SCENES`.
+- Player/buddy spawn is always the south room at (0, 14) / (3, 13) / (-3, 13.5);
+  keep that area open in any new level.
+- **If you move walls/doorways in any level, update `NavRoute.DOORS` and
+  `room_of()` in the same change** (all levels share the layout).
 
 ### 7.9 Audio and noise (`Sfx`, `NoiseBus`)
 
@@ -236,6 +272,26 @@ FreeBun/
 - `noise_bus.gd` is the autoload `NoiseBus`: `emit_noise(position, loudness,
   source)` + signal `noise_made`. Loot impacts and player talking emit noise;
   LISTENER monsters subscribe.
+
+### 7.10 Shop and upgrades (`shop.gd`, `upgrades.gd`)
+
+- `upgrades.gd` is a global class (`Upgrades`) holding the shop catalog in
+  `DEFS` and `cost_for(id, level) = round(base_cost * 1.6 ^ level)`.
+- Four upgrades, max level 5 each:
+
+| id | Name | Effect per level | Base cost |
+|---|---|---|---|
+| `speed` | Spring Boots | +8% walk/sprint | $100 |
+| `vitality` | Reinforced Plating | +20 max HP | $120 |
+| `grip` | Magnetic Claw | +10% grab follow force and max force | $150 |
+| `buddy` | Buddies' Union Card | +8% buddy move/carry speed | $80 |
+
+- `shop.tscn` is a hidden `CanvasLayer` (`process_mode = 3`) in `main.tscn`.
+  `shop.gd` builds the four rows at runtime from `Upgrades.DEFS`, shows wallet,
+  level, cost and disables buttons that are unaffordable/maxed.
+- Signals: `purchase_requested(id)`, `start_requested`, `back_requested`;
+  `game_manager` owns money/levels and does the actual deduction + save.
+- Upgrades are **applied on scene load** (next run), not mid-run.
 
 ## 8. Tuning values (initial, all `@export` — tune freely)
 
@@ -264,6 +320,12 @@ FreeBun/
 | Hide crouch depth | 0.85 m |
 | Talk noise radius / cooldown | 26 m / 2.5 s |
 | Death debris bolts | 6 |
+| Levels | 3 (Loop: Storage -> Cold Storage -> Vault -> repeat) |
+| Loot per level | 13 / 15 / 17 |
+| Monsters per level | 2 / 2 / 3 |
+| Upgrade max level | 5 |
+| Upgrade cost growth | ×1.6 per level |
+| Upgrade bases | speed $100, vitality $120, grip $150, buddy $80 |
 
 ## 9. Milestones
 
@@ -272,7 +334,7 @@ FreeBun/
 | M0 | Plan (this file) | plan.md committed/complete | ✅ |
 | M1 | Scaffold + playable slice | Section 6 acceptance criteria pass | 🔄 scaffold + polish built, manual playtest pending |
 | M2 | Comedy pass | Buddy carries loot ✅, subtitle barks ✅, comedic SFX ✅, ragdoll-ish death ✅, 5+ monster joke behaviors ✅ | 🔄 built, manual playtest pending |
-| M3 | Content + progression | 3 levels, shop/upgrade, quota curve, 2 monster types | ⬜ |
+| M3 | Content + progression | 3 levels ✅, shop/upgrade ✅, quota curve ✅, 2 monster types ✅ | 🔄 built, manual playtest pending |
 | M4 | Polish + mobile | Touch controls, settings (audio/sens), stable 30+ fps on mid mobile, tutorial hints | ⬜ |
 | M5 | Web publish | Single-threaded web export, portal QA checklist passes, submitted | ⬜ |
 | M6 | Steam prep | Windows build, store page, trailer, wishlist page | ⬜ |
@@ -334,6 +396,11 @@ FreeBun/
 - [ ] Monsters honk, taunt, sulk, dance, trip, and get stunned (visible emotes + sounds)
 - [ ] Standing on the pad ends the run and sums loot inside the pad (including buddy deliveries)
 - [ ] Run-end screen shows earned vs quota; retry works; money persists after restart
+- [ ] (M3) On success the Shop button appears; buying an upgrade deducts money and survives a restart
+- [ ] (M3) Success advances to the next level (Storage -> Cold Storage -> Vault -> Storage); fail retries the same level and quota
+- [ ] (M3) Upgrades are visible next run: faster walk/sprint, more HP, stronger hold, faster buddies
+- [ ] (M3) Each level loads its own pad position, loot mix and monsters; buddies walk to the correct pad
+- [ ] (M3) Level 3 spawns 3 monsters and no script errors appear in the log
 
 ## 14. Status log
 
@@ -356,13 +423,28 @@ FreeBun/
   spots, talk (T) + `NoiseBus` noise events, loot-impact noise. Headless: import
   clean, 60 s run clean, monster reaches and kills the player, death/respawn cycle
   verified. Manual playtest pending.
+- 2026-12-10 — M3 content + progression: split levels out of `main.tscn` into
+  `LevelRoot`; `level_02` (Cold Storage, pad NE, 15 loot) and `level_03`
+  (The Vault, pad MID, 17 loot, 3 monsters) added beside `level_01`; monsters now
+  live in level scenes (group `monster`); `game_manager` loads by saved
+  `level_index`, finds pad/monsters by group, injects player and buddy pad
+  positions, applies upgrades; 4-upgrade shop (`shop.gd` + `upgrades.gd`) with
+  run-end Shop button; quota ×1.3 and level advance on success; save extended
+  with `level_index` and an `upgrades` section. Headless: import clean, 60 s run
+  clean (only the known benign exit leak warning), smoke harness verified
+  13/15/17 loot, 2/2/3 monsters, pad injection, price math ($100 then $160),
+  4 shop rows, level advance, and stat application (5.8 walk, 120 HP, 4400 force).
+  Manual playtest of levels/shop pending.
 
 ### Known deviations from the original plan
 
 - Godot 4.7 has no `SpringJoint3D`; carry uses a PD force controller instead.
-- Monster pathing is direct steering + stuck sidestep, not navmesh (navmesh M3).
+- Monster pathing is direct steering + stuck sidestep, not navmesh. M3 shipped
+  levels/progression without a baked navmesh; still the top candidate for M4.
 - Buddy navigation uses `NavRoute` (hand-built room graph + doorway waypoints)
-  instead of a baked navmesh; good enough for the blockout, revisit when levels
-  get irregular.
+  instead of a baked navmesh; good enough for the shared blockout, revisit when
+  levels get irregular.
+- Upgrades are applied on scene load (next run) rather than live, because the
+  player, buddies and grabber are rebuilt on reload; the shop states this.
 - Audio is synthesized at runtime (no files), so there is no per-sound asset
   pipeline yet; real audio work is still open.

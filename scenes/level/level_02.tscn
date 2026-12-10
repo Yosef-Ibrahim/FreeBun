@@ -1,0 +1,334 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/loot/loot_box.tscn" id="1_box"]
+[ext_resource type="PackedScene" path="res://scenes/loot/loot_vase.tscn" id="2_vase"]
+[ext_resource type="PackedScene" path="res://scenes/loot/loot_statue.tscn" id="3_statue"]
+[ext_resource type="Script" path="res://scripts/extraction_zone.gd" id="4_zone"]
+[ext_resource type="PackedScene" path="res://scenes/hide/hide_spot.tscn" id="5_hide"]
+[ext_resource type="PackedScene" path="res://scenes/monster/monster.tscn" id="6_monster"]
+
+[sub_resource type="StandardMaterial3D" id="floor_mat"]
+albedo_color = Color(0.2, 0.23, 0.27, 1)
+roughness = 0.95
+
+[sub_resource type="StandardMaterial3D" id="wall_mat"]
+albedo_color = Color(0.46, 0.58, 0.64, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="crate_mat"]
+albedo_color = Color(0.33, 0.44, 0.52, 1)
+roughness = 0.8
+
+[sub_resource type="StandardMaterial3D" id="pad_mat"]
+albedo_color = Color(0.25, 0.95, 0.55, 1)
+roughness = 0.4
+emission_enabled = true
+emission = Color(0.1, 0.7, 0.4, 1)
+emission_energy_multiplier = 1.4
+
+[sub_resource type="BoxShape3D" id="pad_shape"]
+size = Vector3(6, 2, 6)
+
+[sub_resource type="BoxMesh" id="pad_mesh"]
+size = Vector3(6, 0.04, 6)
+
+[sub_resource type="Environment" id="env"]
+background_mode = 1
+background_color = Color(0.07, 0.11, 0.16, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.45, 0.55, 0.68, 1)
+ambient_light_energy = 0.7
+fog_enabled = true
+fog_light_color = Color(0.45, 0.58, 0.68, 1)
+fog_density = 0.02
+fog_sky_affect = 0.4
+
+[node name="Level" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-55, -35, 0)
+light_color = Color(0.72, 0.84, 1, 1)
+light_energy = 0.9
+shadow_enabled = true
+
+[node name="LampSouth" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.2, 11)
+light_color = Color(0.75, 0.88, 1, 1)
+light_energy = 1.3
+omni_range = 14.0
+
+[node name="LampMid" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.2, 1)
+light_color = Color(0.75, 0.88, 1, 1)
+light_energy = 1.3
+omni_range = 14.0
+
+[node name="LampNW" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13, 3.2, -10)
+light_color = Color(0.75, 0.88, 1, 1)
+light_energy = 1.3
+omni_range = 14.0
+
+[node name="LampNE" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13, 3.2, -10)
+light_color = Color(0.75, 0.88, 1, 1)
+light_energy = 1.3
+omni_range = 14.0
+
+[node name="Floor" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 0)
+use_collision = true
+size = Vector3(44, 0.5, 34)
+material = SubResource("floor_mat")
+
+[node name="OuterNorth" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -17)
+use_collision = true
+size = Vector3(44, 4, 0.5)
+material = SubResource("wall_mat")
+
+[node name="OuterSouth" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 17)
+use_collision = true
+size = Vector3(44, 4, 0.5)
+material = SubResource("wall_mat")
+
+[node name="OuterWest" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 2, 0)
+use_collision = true
+size = Vector3(0.5, 4, 34)
+material = SubResource("wall_mat")
+
+[node name="OuterEast" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 2, 0)
+use_collision = true
+size = Vector3(0.5, 4, 34)
+material = SubResource("wall_mat")
+
+[node name="SouthRowA" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18, 2, 7)
+use_collision = true
+size = Vector3(8, 4, 0.5)
+material = SubResource("wall_mat")
+
+[node name="SouthRowB" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 2, 7)
+use_collision = true
+size = Vector3(10, 4, 0.5)
+material = SubResource("wall_mat")
+
+[node name="SouthRowC" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 2, 7)
+use_collision = true
+size = Vector3(10, 4, 0.5)
+material = SubResource("wall_mat")
+
+[node name="SouthRowD" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 2, 7)
+use_collision = true
+size = Vector3(8, 4, 0.5)
+material = SubResource("wall_mat")
+
+[node name="MidRowA" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18, 2, -3)
+use_collision = true
+size = Vector3(8, 4, 0.5)
+material = SubResource("wall_mat")
+
+[node name="MidRowB" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 2, -3)
+use_collision = true
+size = Vector3(10, 4, 0.5)
+material = SubResource("wall_mat")
+
+[node name="MidRowC" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 2, -3)
+use_collision = true
+size = Vector3(10, 4, 0.5)
+material = SubResource("wall_mat")
+
+[node name="MidRowD" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 2, -3)
+use_collision = true
+size = Vector3(8, 4, 0.5)
+material = SubResource("wall_mat")
+
+[node name="NorthDividerA" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -14.5)
+use_collision = true
+size = Vector3(0.5, 4, 5)
+material = SubResource("wall_mat")
+
+[node name="NorthDividerB" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -5.5)
+use_collision = true
+size = Vector3(0.5, 4, 5)
+material = SubResource("wall_mat")
+
+[node name="PillarWest" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 2, 2)
+use_collision = true
+size = Vector3(1, 4, 1)
+material = SubResource("wall_mat")
+
+[node name="PillarEast" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 2, 2)
+use_collision = true
+size = Vector3(1, 4, 1)
+material = SubResource("wall_mat")
+
+[node name="PillarNW" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 2, -6)
+use_collision = true
+size = Vector3(1, 4, 1)
+material = SubResource("wall_mat")
+
+[node name="PillarNE" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 2, -6)
+use_collision = true
+size = Vector3(1, 4, 1)
+material = SubResource("wall_mat")
+
+[node name="Crate1" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0.6, 10)
+use_collision = true
+size = Vector3(1.2, 1.2, 1.2)
+material = SubResource("crate_mat")
+
+[node name="Crate2" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 0.6, 9)
+use_collision = true
+size = Vector3(1.2, 1.2, 1.2)
+material = SubResource("crate_mat")
+
+[node name="Crate3" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 4.5)
+use_collision = true
+size = Vector3(1.2, 1.2, 1.2)
+material = SubResource("crate_mat")
+
+[node name="Crate4" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 0.6, 0)
+use_collision = true
+size = Vector3(1.2, 1.2, 1.2)
+material = SubResource("crate_mat")
+
+[node name="Crate5" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.6, -6)
+use_collision = true
+size = Vector3(1.2, 1.2, 1.2)
+material = SubResource("crate_mat")
+
+[node name="Crate6" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 0.6, -4)
+use_collision = true
+size = Vector3(1.2, 1.2, 1.2)
+material = SubResource("crate_mat")
+
+[node name="Crate7" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0.6, -13)
+use_collision = true
+size = Vector3(1.2, 1.2, 1.2)
+material = SubResource("crate_mat")
+
+[node name="Crate8" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 0.6, -4)
+use_collision = true
+size = Vector3(1.2, 1.2, 1.2)
+material = SubResource("crate_mat")
+
+[node name="ExtractionPad" type="Area3D" parent="." groups=["extraction"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13, 0, -12)
+collision_layer = 0
+collision_mask = 6
+script = ExtResource("4_zone")
+
+[node name="Collision" type="CollisionShape3D" parent="ExtractionPad"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("pad_shape")
+
+[node name="Mesh" type="MeshInstance3D" parent="ExtractionPad"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+mesh = SubResource("pad_mesh")
+surface_material_override/0 = SubResource("pad_mat")
+
+[node name="Loot1" parent="." instance=ExtResource("1_box")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 0.35, 12)
+
+[node name="Loot2" parent="." instance=ExtResource("2_vase")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 0.4, 12)
+
+[node name="Loot3" parent="." instance=ExtResource("1_box")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0.35, 9.5)
+
+[node name="Loot4" parent="." instance=ExtResource("2_vase")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -17, 0.4, 3)
+
+[node name="Loot5" parent="." instance=ExtResource("3_statue")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0.6, 1)
+
+[node name="Loot6" parent="." instance=ExtResource("1_box")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0.35, 4.5)
+
+[node name="Loot7" parent="." instance=ExtResource("1_box")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17, 0.35, -1)
+
+[node name="Loot8" parent="." instance=ExtResource("1_box")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18, 0.35, -8)
+
+[node name="Loot9" parent="." instance=ExtResource("2_vase")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0.4, -15)
+
+[node name="Loot10" parent="." instance=ExtResource("3_statue")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 0.6, -14)
+
+[node name="Loot11" parent="." instance=ExtResource("3_statue")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.6, -8)
+base_value = 140
+
+[node name="Loot12" parent="." instance=ExtResource("2_vase")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 0.4, -14)
+
+[node name="Loot13" parent="." instance=ExtResource("1_box")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0.35, -13)
+
+[node name="Loot14" parent="." instance=ExtResource("2_vase")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 0.4, -8)
+
+[node name="Loot15" parent="." instance=ExtResource("3_statue")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.6, -16)
+base_value = 160
+
+[node name="HideSouth" parent="." instance=ExtResource("5_hide")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 0, 9.5)
+
+[node name="HideMid" parent="." instance=ExtResource("5_hide")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 3.5)
+
+[node name="HideNW" parent="." instance=ExtResource("5_hide")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0, -13)
+
+[node name="HideNE" parent="." instance=ExtResource("5_hide")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 0, -8)
+
+[node name="Monster" parent="." instance=ExtResource("6_monster")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 0.1, 4)
+display_name = "GLARE"
+body_color = Color(0.85, 0.3, 0.22, 1)
+sight_range = 15.0
+move_speed = 3.2
+wander_speed = 1.3
+
+[node name="Monster2" parent="." instance=ExtResource("6_monster")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0.1, -7)
+role = 1
+display_name = "WHISPER"
+body_color = Color(0.55, 0.4, 0.85, 1)
+sight_range = 6.5
+hearing_range = 30.0
+move_speed = 2.0
+wander_speed = 1.0
+investigate_speed = 2.3

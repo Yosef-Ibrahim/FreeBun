@@ -1,10 +1,11 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/loot/loot_box.tscn" id="1_box"]
 [ext_resource type="PackedScene" path="res://scenes/loot/loot_vase.tscn" id="2_vase"]
 [ext_resource type="PackedScene" path="res://scenes/loot/loot_statue.tscn" id="3_statue"]
 [ext_resource type="Script" path="res://scripts/extraction_zone.gd" id="4_zone"]
 [ext_resource type="PackedScene" path="res://scenes/hide/hide_spot.tscn" id="5_hide"]
+[ext_resource type="PackedScene" path="res://scenes/monster/monster.tscn" id="6_monster"]
 
 [sub_resource type="StandardMaterial3D" id="floor_mat"]
 albedo_color = Color(0.32, 0.26, 0.21, 1)
@@ -279,3 +280,22 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.5, 0, -12)
 
 [node name="HideNE" parent="." instance=ExtResource("5_hide")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.5, 0, -10.5)
+
+[node name="Monster" parent="." instance=ExtResource("6_monster")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 2)
+display_name = "EYES"
+body_color = Color(0.78, 0.25, 0.2, 1)
+sight_range = 14.0
+move_speed = 3.4
+wander_speed = 1.4
+
+[node name="Monster2" parent="." instance=ExtResource("6_monster")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0.1, -10)
+role = 1
+display_name = "EARS"
+body_color = Color(0.48, 0.34, 0.78, 1)
+sight_range = 6.0
+hearing_range = 28.0
+move_speed = 2.1
+wander_speed = 1.0
+investigate_speed = 2.2

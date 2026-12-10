@@ -72,19 +72,22 @@ FreeBun/
   Open Editor.bat
   assets/CREDITS.md        # third-party asset log (empty so far)
   scenes/
-    main.tscn              # Main(game_manager) -> Level, Player, Buddy, Buddy2, Monster, Monster2, HUD, RunEnd
+    main.tscn              # Main(game_manager) -> LevelRoot, Player, Buddy, Buddy2, HUD, RunEnd, Shop
     player/player.tscn
-    level/level_01.tscn
+    level/level_01.tscn    # Storage: pad NW, 13 loot, 2 monsters
+    level/level_02.tscn    # Cold Storage: pad NE, 15 loot, 2 monsters
+    level/level_03.tscn    # The Vault: pad MID, 17 loot, 3 monsters
     loot/loot_box.tscn     # value 20, mass 2, "Box"
     loot/loot_vase.tscn    # value 50, mass 6, "Vase"
     loot/loot_statue.tscn  # value 120, mass 12, "Statue"
-    monster/monster.tscn
+    monster/monster.tscn   # group "monster"
     buddy/buddy.tscn
     hide/hide_spot.tscn
     ui/hud.tscn
     ui/run_end.tscn
+    ui/shop.tscn           # hidden CanvasLayer; rows built at runtime
   scripts/
-    game_manager.gd        # run timer, HUD wiring, save, run end
+    game_manager.gd        # level loading, run timer, save, run end, shop wiring
     player.gd              # FPS CharacterBody3D, health, hide, talk, death
     grabber.gd             # player carry (PD force), throw, drop
     loot.gd                # value/integrity/break/carrier/claimed_by
@@ -95,26 +98,36 @@ FreeBun/
     noise_bus.gd           # autoload NoiseBus: noise events for listener AI
     sfx.gd                 # autoload Sfx: runtime-synthesized sounds
     hud.gd                 # HUD API (set_money, set_hp, subtitles, ...)
-    run_end.gd             # result screen, retry/quit
+    run_end.gd             # result screen, retry/quit, Shop button
+    shop.gd                # upgrade shop UI + purchase/start/back signals
+    upgrades.gd            # global class Upgrades: catalog + cost curve
     extraction_zone.gd     # pad Area3D, player_arrived, value/count of loot inside
 ```
 
-## 5. Scene wiring (main.tscn)
+## 5. Scene wiring (main.tscn + levels)
 
-- `Main` = `Node3D` with `game_manager.gd`. Children: `Level`, `Player` (0, 0.1, 14),
-  `Buddy` (3, 0.1, 13), `Buddy2` (-3, 0.1, 13.5), `Monster` (0, 0.1, 2),
-  `Monster2` (10, 0.1, -10), `HUD` (CanvasLayer), `RunEnd` (CanvasLayer).
-- `game_manager.gd` locates children by hard paths in `_ready()`; if you rename or
-  reorder nodes, update it. It injects `player` into monsters/buddies and connects
+- `Main` = `Node3D` with `game_manager.gd`. Children: `LevelRoot` (empty
+  `Node3D`), `Player` (0, 0.1, 14), `Buddy` (3, 0.1, 13), `Buddy2` (-3, 0.1,
+  13.5), `HUD` (CanvasLayer), `RunEnd` (CanvasLayer), `Shop` (CanvasLayer).
+- **There is no level or monster in `main.tscn`.** `game_manager._ready()`
+  instantiates `LEVEL_SCENES[level_index]` under `LevelRoot`, finds the pad via
+  group `extraction` and monsters via group `monster`, injects `player`, sets
+  each buddy's `pad_position`, and connects:
   `buddy.comment -> hud.show_subtitle`, `player.health_changed -> hud.set_hp`,
-  `ExtractionPad.player_arrived -> _end_run`.
+  `player.hidden_changed -> hud.set_hidden`, `zone.player_arrived -> _end_run`,
+  `run_end.shop_requested`, `shop.purchase_requested/start_requested/back_requested`.
 - Buddy2 overrides exports in the scene: `buddy_name = "Rusty"`, orange body.
-- Monsters are configured in main.tscn: `Monster` = EYES (WATCHER, sight 14,
-  speed 3.4), `Monster2` = EARS (LISTENER, sight 6, hearing 28, speed 2.1).
-- Extraction pad lives at `Level/ExtractionPad` (-12, 0, -12), 6x6 Area3D, in group
-  `extraction` (bots find the pad through that group).
-- Four hide-spot crates (group `hide_spots`) are instanced in `level_01.tscn` at
-  (-15, 9.5), (14, 3.5), (-6.5, -12), (13.5, -10.5).
+- Levels own their monsters: `monster.tscn` is always in group `monster`, so
+  `get_nodes_in_group("monster")` finds every instance in the loaded level.
+- Extraction pads are `Area3D` group `extraction`, mask 6, 6x6, inside each level
+  scene. Positions: L1 (-12, 0, -12), L2 (13, 0, -12), L3 (-18, 0, 3).
+- Hide-spot crates (group `hide_spots`) are instanced per level; L1/L3 use
+  (-15, 9.5), (14, 3.5), (-6.5, -12), (13.5, -10.5); L2 uses
+  (-15, 9.5), (14, 3.5), (-10, -13), (18, -8).
+- Spawn area (south room around z 9..16) must stay walkable in every level.
+- **If you rename/reorder main children, update `game_manager`'s hard paths.**
+- **All levels must keep the same wall/doorway skeleton** (see section 8);
+  otherwise `NavRoute` and buddy routing break.
 
 ## 6. Collision layers and masks
 
@@ -235,18 +248,50 @@ Layer numbers in `project.godot` names:
   collision. `get_hide_point()`, `get_exit_point()`, `occupy()`, `release()`.
 - Player hides via E while aiming at it; one occupant per crate.
 
-### game_manager.gd (run flow)
-- `RUN_TIME = 360` s. `money`, `quota` (start 100), `time_left`, `running`.
+### game_manager.gd (levels, progression, shop flow)
+- `LEVEL_SCENES` preloads `level_01/02/03`. `level_index` (0-based) is saved and
+  clamped. `RUN_TIME = 360` s. `money`, `quota` (start 100), `upgrades`,
+  `time_left`, `running`.
+- `_ready`: initialize+load save -> grab `Player/Buddy/Buddy2/HUD/RunEnd/Shop`
+  by hard path -> instantiate the level under `LevelRoot` -> `zone` from group
+  `extraction`, `monsters` from group `monster` -> apply upgrades -> inject
+  `player` into monsters/buddies and set `buddy.pad_position = zone.global_position`
+  (buddy `_ready` runs before the level exists, so this assignment is required).
 - `_process` updates timer, HUD run progress (`zone.get_total_value()` vs quota),
   grab prompt and carry label.
 - Run end when player enters pad (`zone.player_arrived`) or timer hits 0.
   - Earned = total `get_value()` of loot bodies overlapping the pad (includes
     buddy deliveries). Items = count of loot in the pad.
-  - Success if earned >= quota: `money += earned`, `quota = round(quota * 1.3)`.
+  - Success if earned >= quota: `money += earned`, `quota = round(quota * 1.3)`,
+    `level_index = (level_index + 1) % 3`.
   - Always saves, shows `RunEnd.show_result(...)`, frees mouse, sets
-    `get_tree().paused = true` (RunEnd CanvasLayer has `process_mode = 3`,
-    ALWAYS, so its buttons still work).
-- Save: `ConfigFile` at `user://save.cfg`, section `progress`: `money`, `quota`.
+    `get_tree().paused = true` (RunEnd/Shop CanvasLayers have `process_mode = 3`,
+    ALWAYS, so their buttons still work).
+- Shop handlers: `_on_shop_requested` hides run end and opens the shop;
+  `_on_shop_purchase(id)` validates level/cost, deducts, increments, saves and
+  re-opens (refreshes) the shop; `_on_shop_back` returns to run end;
+  `_on_shop_start` unpauses and reloads the scene.
+- `_apply_upgrades` (scene load): speed +8%/lvl walk+sprint; vitality +20/lvl
+  max HP; grip +10%/lvl `grabber.hold_follow` and `max_force`; buddy +8%/lvl
+  `move_speed` and `carry_speed`. Applied to base exports each run, so effects do
+  not stack across reloads.
+- Save: `ConfigFile` at `user://save.cfg`:
+  - `[progress]` `money`, `quota`, `level_index`
+  - `[upgrades]` `speed`, `vitality`, `grip`, `buddy` (0..5)
+  Missing keys default, so older saves load.
+
+### shop.gd + upgrades.gd
+- `upgrades.gd` global class `Upgrades`: `DEFS` (id -> name/desc/base_cost/
+  max_level) and `cost_for(id, level) = round(base_cost * 1.6 ^ level)`.
+- IDs: `speed` ($100), `vitality` ($120), `grip` ($150), `buddy` ($80); max 5.
+- `shop.tscn`: hidden `CanvasLayer`, `process_mode = 3`, layer 2, `Overlay`,
+  `Panel/VBox/{Title,Wallet,Hint,Items,Buttons/{Back,Start}}`.
+- `shop.gd` builds one row per `Upgrades.DEFS` id at runtime (title, desc, level,
+  Buy button) and disables unaffordable/maxed buttons. Signals:
+  `purchase_requested(id)`, `start_requested`, `back_requested`. The shop never
+  touches money itself; `game_manager` does.
+- `run_end.gd` has a `Shop` button (visible only on success) that emits
+  `shop_requested`; on success Retry is labeled "Next Run".
 
 ### hud.gd
 - CanvasLayer with `StyleBoxFlat` panels. API used by game code:
@@ -270,16 +315,30 @@ Layer numbers in `project.godot` names:
 - `get_total_value()` / `get_loot_count()` iterate overlapping bodies with
   `has_method("get_value")`.
 
-## 8. Level blockout (level_01.tscn)
+## 8. Level layout (all levels share the skeleton)
 
 - CSG-based blockout, 44 x 34 m, x in [-22, 22], z in [-17, 17].
 - Walls are CSG boxes; two internal wall rows at z = 7 and z = -3, each split into
-  segments with 2 m doorways at x = -13, 0, 13. North divider at x = 0 with a
-  doorway at z in [-12, -8]. Pillars and 6 crates for cover. Extraction pad
-  (6x6) in the NW room at (-12, 0, -12). 13 loot instances placed across rooms.
-- DirectionalLight at rotation (-55°, -35°) + Environment.
-- Keep the map walkable end-to-end in under 90 s; keep doorways >= 2 m wide for
-  bots and loot.
+  segments with 2 m doorways at x = -13, 0, 13 (the x = 0 gap is 4 m wide).
+  North divider at x = 0 with a 4 m doorway at z in [-12, -8].
+- **Every level uses this exact skeleton** so `NavRoute` room/doorway routing
+  stays valid. Dress it with different materials, lighting/fog, pillars, crates,
+  loot, hide spots, pad and monsters.
+- `level_01` Storage: warm palette, pad NW (-12, 0, -12), 13 loot, 2 monsters
+  (EYES watcher at (0, 2), EARS listener at (10, -10)).
+- `level_02` Cold Storage: cold blue palette/fog, pad NE (13, 0, -12), 15 loot
+  (statues up to $160), extra NW/NE pillars, monsters GLARE (watcher, -9, 4) and
+  WHISPER (listener, 6, -7, hearing 30).
+- `level_03` The Vault: dark amber/red palette, pad in the west corner of MID
+  (-18, 0, 3), 17 loot (statues up to $180), 4 extra pillars, 3 monsters:
+  THE WARDEN (watcher, -9, 4), THE CROOK (watcher, 12, -12),
+  THE WHISPER (listener, -10, 10, hearing 32).
+- Keep the south spawn area open; keep the map walkable end-to-end in under 90 s;
+  keep doorways >= 2 m wide for bots and loot.
+- Adding a level = new scene + append preload to `LEVEL_SCENES` (index saved in
+  the save; clamp/default logic assumes 3 levels).
+- If walls/doorways move, update `NavRoute.DOORS` and `room_of()` in the same
+  change.
 
 ## 9. Tuning (all `@export` where possible; do not hardcode magic numbers)
 
@@ -305,6 +364,10 @@ Layer numbers in `project.godot` names:
 | Death debris bolts | 6 |
 | Buddy follow / move / carry speed | 3.0 m / 4.2 / 3.0 (mass-scaled) |
 | Buddy search radius / max route distance | 22 m / 30 m |
+| Levels / loot / monsters | 3 / 13-15-17 / 2-2-3 |
+| Upgrade max level / cost growth | 5 / x1.6 |
+| Upgrade bases | speed 100, vitality 120, grip 150, buddy 80 |
+| Upgrade effects | +8% speed, +20 HP, +10% grip force, +8% buddy speed per level |
 
 ## 10. Current status (2026-12-10)
 
@@ -316,10 +379,26 @@ Layer numbers in `project.godot` names:
   indicator. Headless verification: import clean, 60 s run clean, monster reaches
   and kills the player, death/respawn loop works.
 - Manual playtest of feel/UI/audio is still pending (the user runs it).
+- M3 content + progression built:
+  - `level_02` (Cold Storage) and `level_03` (The Vault) added; all three levels
+    share the skeleton/doorways and own their monsters + pad.
+  - `main.tscn` now spawns a level into `LevelRoot`; `game_manager` loads the
+    saved `level_index`, collects pad/monsters by group, injects `player`,
+    sets buddy pad positions and applies upgrades.
+  - Upgrade shop (`shop.tscn`, `shop.gd`, `upgrades.gd`) with 4 upgrades and a
+    run-end Shop button; success advances level and quota, purchases save
+    immediately; upgrades apply next run.
+  - Save schema extended (`level_index`, `[upgrades]`).
+  - Headless verification: import clean; 60 s run clean (only known benign
+    exit-time "2 ObjectDB instances leaked" warning); smoke harness confirmed
+    per-level loot/monster counts (13/15/17, 2/2/3), pad + monster injection,
+    price math ($100 then $160), 4 shop rows, level advance, and applied stats
+    (walk 5.8, HP 120, force 4400 at test levels). Manual playtest pending.
 - Known limitations / next steps:
   - No real audio assets or music yet; all sounds are synthesized beeps.
   - Monster pathing is direct steering + sidestep; can still hug walls in complex
-    rooms. Consider NavRoute for the monster or a real navmesh (M3).
+    rooms. Navmesh was NOT shipped in M3; top candidate for M4.
+  - Shop upgrades are deliberately applied on scene reload, not live.
   - No pause menu, no settings, no touch controls (M4).
   - Export templates not installed; web/Windows exports not done (M5/M6).
   - `loot.gd` carrier/claimed_by are loosely typed; keep it consistent if you
@@ -332,7 +411,7 @@ Layer numbers in `project.godot` names:
 | M0 | Plan | done |
 | M1 | Scaffold + playable slice | scaffold done, playtest pending |
 | M2 | Comedy pass (SFX, ragdoll, 5+ monster jokes, hide/talk) | built, playtest pending |
-| M3 | Content + progression (3 levels, shop, 2 monster types, navmesh) | not started |
+| M3 | Content + progression (3 levels, shop, 2 monster types) | built, playtest pending (navmesh deferred) |
 | M4 | Polish + mobile | not started |
 | M5 | Web publish | not started |
 | M6 | Steam prep | not started |
@@ -358,6 +437,11 @@ Layer numbers in `project.godot` names:
    without explicit instruction.
 10. Keep the autoload names `Sfx` and `NoiseBus` stable; many scripts call them
     directly. Audio stays runtime-synthesized unless a licensed asset is logged.
+11. Keep every level's wall/doorway skeleton identical (see sections 5 and 8) or
+    NavRoute/buddy routing breaks. When adding a level, append it to
+    `game_manager.LEVEL_SCENES` and update `plan.md` + this file.
+12. Never rely on `buddy._ready()` to find the pad — `game_manager` spawns the
+    level after buddies are ready, so pad injection happens there.
 
 ## 13. Troubleshooting
 
@@ -380,3 +464,19 @@ Layer numbers in `project.godot` names:
   collision layer 1, and the player's `GrabRay` mask must include world (1).
 - `set_hidden` crashes or does nothing -> `scenes/ui/hud.tscn` must contain the
   `HiddenPanel` node; `hud.gd` uses an `@onready` path to it.
+- No level spawns / `zone` null -> `game_manager.LEVEL_SCENES[level_index]` is
+  wrong or the level's pad is missing group `extraction`. Check the level scene
+  has an `ExtractionPad` Area3D and re-import.
+- Monster not chasing -> monster must be inside the loaded level scene (group
+  `monster`) so `game_manager._collect_world()` injects `player`.
+- Buddies walk to the old pad -> `game_manager` must set
+  `buddy.pad_position = zone.global_position` after spawning the level (buddy
+  `_ready` runs before the level exists).
+- Shop button does nothing -> `main.tscn` must contain the `Shop` CanvasLayer,
+  `run_end.shop_requested` must be connected in `game_manager`, and the shop
+  needs `process_mode = 3` because the tree is paused.
+- Upgrade purchase does nothing -> check `Upgrades.DEFS` cost and level, and
+  that `game_manager._on_shop_purchase` is connected to
+  `shop.purchase_requested`. Upgrades are visible only after the next run loads.
+- Level does not advance -> only successful runs advance `level_index`; failure
+  retries the same level/quota. Verify save `[progress] level_index`.

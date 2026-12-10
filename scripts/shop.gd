@@ -1,0 +1,95 @@
+extends CanvasLayer
+
+signal purchase_requested(id: String)
+signal start_requested
+signal back_requested
+
+var money := 0
+var upgrade_levels: Dictionary = {}
+var rows: Dictionary = {}
+
+@onready var wallet_label: Label = $Panel/VBox/Wallet
+@onready var items_box: VBoxContainer = $Panel/VBox/Items
+@onready var back_button: Button = $Panel/VBox/Buttons/Back
+@onready var start_button: Button = $Panel/VBox/Buttons/Start
+
+func _ready() -> void:
+	back_button.pressed.connect(_on_back_pressed)
+	start_button.pressed.connect(_on_start_pressed)
+	visible = false
+
+func open(wallet: int, levels: Dictionary) -> void:
+	money = wallet
+	upgrade_levels = levels
+	for id in Upgrades.DEFS:
+		_build_row(id)
+	_refresh()
+	visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func _build_row(id: String) -> void:
+	if rows.has(id):
+		return
+	var def: Dictionary = Upgrades.DEFS[id]
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_theme_constant_override("separation", 2)
+
+	var title := Label.new()
+	title.text = str(def["name"])
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.55))
+	info.add_child(title)
+
+	var desc := Label.new()
+	desc.text = str(def["desc"])
+	desc.add_theme_font_size_override("font_size", 14)
+	desc.add_theme_color_override("font_color", Color(0.7, 0.75, 0.82))
+	info.add_child(desc)
+	row.add_child(info)
+
+	var level_label := Label.new()
+	level_label.custom_minimum_size = Vector2(110, 0)
+	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	level_label.add_theme_font_size_override("font_size", 18)
+	row.add_child(level_label)
+
+	var buy_button := Button.new()
+	buy_button.custom_minimum_size = Vector2(170, 46)
+	buy_button.add_theme_font_size_override("font_size", 18)
+	buy_button.pressed.connect(_on_buy_pressed.bind(id))
+	row.add_child(buy_button)
+
+	items_box.add_child(row)
+	rows[id] = {"level": level_label, "buy": buy_button}
+
+func _refresh() -> void:
+	wallet_label.text = "Wallet  $%d" % money
+	for id in rows:
+		var level: int = int(upgrade_levels.get(id, 0))
+		var def: Dictionary = Upgrades.DEFS[id]
+		var max_level: int = int(def["max_level"])
+		var row: Dictionary = rows[id]
+		var level_label: Label = row["level"]
+		var buy_button: Button = row["buy"]
+		level_label.text = "Lv %d / %d" % [level, max_level]
+		if level >= max_level:
+			buy_button.text = "MAXED"
+			buy_button.disabled = true
+		else:
+			var cost := Upgrades.cost_for(id, level)
+			buy_button.text = "Buy  $%d" % cost
+			buy_button.disabled = money < cost
+
+func _on_buy_pressed(id: String) -> void:
+	purchase_requested.emit(id)
+
+func _on_back_pressed() -> void:
+	back_requested.emit()
+
+func _on_start_pressed() -> void:
+	start_requested.emit()
