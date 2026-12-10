@@ -1,6 +1,6 @@
 # FreeBun — Comedy Horror Loot Game (Working Title)
 
-> **Status:** M3 CONTENT + PROGRESSION BUILT — 3 levels, upgrade shop, quota curve; manual playtest pending.
+> **Status:** M3 CONTENT + PROGRESSION + CLAY CHARACTER ART BUILT — 3 levels, upgrade shop, quota curve, procedural clay-toy characters; manual playtest pending.
 > **Last updated:** 2026-12-10
 > **Engine:** Godot 4 (Standard build, **not** .NET) — GDScript only.
 > **Platform order:** Windows desktop first → HTML5 (Poki / CrazyGames) → Steam.
@@ -293,6 +293,36 @@ and monsters change.
   `game_manager` owns money/levels and does the actual deduction + save.
 - Upgrades are **applied on scene load** (next run), not mid-run.
 
+### 7.11 Character visuals (clay-toy pass)
+
+- All characters are built from low-poly primitives (`SphereMesh`, `CapsuleMesh`,
+  `CylinderMesh`, `BoxMesh`) with `StandardMaterial3D` (roughness 0.85–1.0,
+  non-metallic). No textures, imported models or third-party assets.
+- The part-building code lives in `scripts/clay_kit.gd` (`class_name ClayKit`,
+  static builders) so the AI scripts stay small; nodes/scene roots unchanged.
+- `buddy.tscn` keeps `Mesh` as a `MeshInstance3D` sphere root; `buddy.gd`
+  `_build_look()` delegates to `ClayKit`. `style` export:
+  - `BOLT` (0): dusty-blue robot buddy, big friendly eyes, antenna ball, stubby
+    arms/legs, belly panel.
+  - `RUSTY` (1): orange, wider head, mismatched eyes, crooked antenna, uneven
+    arms and feet, lighter clay patches. `main.tscn` sets `style = 1` on Buddy2.
+- `monster.tscn` keeps `Mesh` as the body root (`MeshInstance3D` sphere), so the
+  existing squash/dance/stun scale, bounce and wobble tweens still deform the
+  whole character. `monster.gd` `_build_look()` delegates to `ClayKit` with the
+  current `role`:
+  - `WATCHER`: brick-red, one huge glossy eye with iris/pupil/catchlight, floppy
+    ears, tiny legs and big clay feet.
+  - `LISTENER`: purple, oversized floppy ears with pink inner ear, tiny squinty
+    eyes, wide silly mouth.
+- `body_color` remains the body's albedo source (root `material_override`).
+  Child parts derive their clay shades from it. Eyes/pupils/catchlights have
+  shadow casting disabled. ~18–22 small meshes per character (web-friendly).
+- Emote and name labels were lifted (2.85 / 3.35 m) to clear the taller ears.
+- Player is first person; `player.tscn` adds a purely visual
+  `Head/Camera3D/Viewmodel` with two low-poly clay fists, sleeve cuffs and short
+  forearms at the bottom corners. No collision, no script, `cast_shadow = off`.
+  It inherits camera rotation (so it follows look, hide crouch, and death tumble).
+
 ## 8. Tuning values (initial, all `@export` — tune freely)
 
 | Param | Value |
@@ -401,6 +431,10 @@ and monsters change.
 - [ ] (M3) Upgrades are visible next run: faster walk/sprint, more HP, stronger hold, faster buddies
 - [ ] (M3) Each level loads its own pad position, loot mix and monsters; buddies walk to the correct pad
 - [ ] (M3) Level 3 spawns 3 monsters and no script errors appear in the log
+- [ ] Bolt/Rusty read as distinct clay toys (blue robot vs. orange goof; Rusty's eyes differ)
+- [ ] Watchers have one oversized glossy eye and floppy ears; listeners have giant ears and wide mouths
+- [ ] Monster squash/dance/stun still deforms the whole clay body without detaching parts
+- [ ] Player clay fists sit in the bottom corners without hiding the crosshair or held loot
 
 ## 14. Status log
 
@@ -435,6 +469,16 @@ and monsters change.
   13/15/17 loot, 2/2/3 monsters, pad injection, price math ($100 then $160),
   4 shop rows, level advance, and stat application (5.8 walk, 120 HP, 4400 force).
   Manual playtest of levels/shop pending.
+- 2026-12-10 — Clay-toy visual pass: replaced capsule placeholders with procedural
+  primitives for Bolt/Rusty (`style` export, runtime `_build_look`) and both
+  monster archetypes (role-driven watcher/listener). Kept `$Mesh` as the animated
+  body root, preserved collision/gameplay, eyes cast no shadows. Headless: import
+  clean, 60 s run clean; temp harness confirmed 21/22/18/18 parts and bounds.
+  Visual feel still needs a manual `Play Game.bat` playtest.
+- 2026-12-10 — Player viewmodel: two clay fists with sleeve cuffs and short
+  forearms under `Head/Camera3D/Viewmodel` in `player.tscn` (visual only, no
+  collision, shadows off). Headless import + 60 s run clean. Bottom-corner
+  placement still needs a manual playtest.
 
 ### Known deviations from the original plan
 

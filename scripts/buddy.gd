@@ -3,8 +3,10 @@ extends CharacterBody3D
 signal comment(text: String)
 
 enum State { FOLLOW, FETCH, CARRY }
+enum Style { BOLT, RUSTY }
 
 @export var buddy_name := "Bolt"
+@export var style: Style = Style.BOLT
 @export var body_color := Color(0.25, 0.55, 0.95, 1)
 @export var follow_distance := 3.0
 @export var move_speed := 4.2
@@ -39,11 +41,16 @@ var lines := [
 func _ready() -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = body_color
+	mat.roughness = 0.95
 	mesh.material_override = mat
+	_build_look()
 	name_label.text = buddy_name
 	var zones := get_tree().get_nodes_in_group("extraction")
 	if zones.size() > 0:
 		pad_position = zones[0].global_position
+
+func _build_look() -> void:
+	ClayKit.build_buddy(mesh, style == Style.RUSTY, body_color)
 
 func _physics_process(delta: float) -> void:
 	talk_timer -= delta

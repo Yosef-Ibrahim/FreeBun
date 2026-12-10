@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/buddy.gd" id="1_buddy"]
 
@@ -6,39 +6,15 @@
 radius = 0.3
 height = 1.8
 
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_1"]
-radius = 0.32
-height = 1.8
+[sub_resource type="SphereMesh" id="body_mesh"]
+radius = 0.38
+height = 0.68
+radial_segments = 16
+rings = 8
 
 [sub_resource type="StandardMaterial3D" id="body_mat"]
 albedo_color = Color(0.25, 0.55, 0.95, 1)
-
-[sub_resource type="SphereMesh" id="eye_mesh"]
-radius = 0.06
-height = 0.12
-radial_segments = 12
-rings = 6
-
-[sub_resource type="SphereMesh" id="pupil_mesh"]
-radius = 0.03
-height = 0.06
-radial_segments = 8
-rings = 4
-
-[sub_resource type="StandardMaterial3D" id="eye_mat"]
-albedo_color = Color(0.95, 0.96, 1, 1)
-
-[sub_resource type="StandardMaterial3D" id="pupil_mat"]
-albedo_color = Color(0.05, 0.05, 0.08, 1)
-
-[sub_resource type="CylinderMesh" id="antenna_mesh"]
-top_radius = 0.018
-bottom_radius = 0.025
-height = 0.35
-radial_segments = 8
-
-[sub_resource type="StandardMaterial3D" id="antenna_mat"]
-albedo_color = Color(0.7, 0.72, 0.78, 1)
+roughness = 0.95
 
 [node name="Buddy" type="CharacterBody3D"]
 collision_layer = 16
@@ -51,7 +27,7 @@ shape = SubResource("CapsuleShape3D_1")
 
 [node name="Mesh" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
-mesh = SubResource("CapsuleMesh_1")
+mesh = SubResource("body_mesh")
 surface_material_override/0 = SubResource("body_mat")
 
 [node name="HoldPoint" type="Marker3D" parent="."]
@@ -64,28 +40,3 @@ modulate = Color(1, 1, 1, 0.9)
 outline_size = 10
 font_size = 40
 text = "Bolt"
-
-[node name="EyeL" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.11, 1.55, -0.3)
-mesh = SubResource("eye_mesh")
-surface_material_override/0 = SubResource("eye_mat")
-
-[node name="EyeR" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.11, 1.55, -0.3)
-mesh = SubResource("eye_mesh")
-surface_material_override/0 = SubResource("eye_mat")
-
-[node name="PupilL" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.11, 1.55, -0.335)
-mesh = SubResource("pupil_mesh")
-surface_material_override/0 = SubResource("pupil_mat")
-
-[node name="PupilR" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.11, 1.55, -0.335)
-mesh = SubResource("pupil_mesh")
-surface_material_override/0 = SubResource("pupil_mat")
-
-[node name="Antenna" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.98, 0)
-mesh = SubResource("antenna_mesh")
-surface_material_override/0 = SubResource("antenna_mat")

@@ -54,8 +54,9 @@ func _ready() -> void:
 	base_mesh_y = body_mesh.position.y
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = body_color
-	mat.roughness = 0.8
+	mat.roughness = 0.95
 	body_mesh.material_override = mat
+	_build_look()
 	hitbox.body_entered.connect(_on_hitbox_body_entered)
 	_build_emote()
 	_build_name_tag()
@@ -69,7 +70,7 @@ func _build_emote() -> void:
 	emote_label.pixel_size = 0.006
 	emote_label.outline_size = 18
 	emote_label.modulate = Color(1.0, 0.92, 0.3)
-	emote_label.position = Vector3(0.0, 2.6, 0.0)
+	emote_label.position = Vector3(0.0, 2.85, 0.0)
 	emote_label.text = ""
 	emote_label.visible = false
 	add_child(emote_label)
@@ -83,8 +84,11 @@ func _build_name_tag() -> void:
 	tag.pixel_size = 0.004
 	tag.outline_size = 12
 	tag.modulate = body_color.lightened(0.45)
-	tag.position = Vector3(0.0, 3.1, 0.0)
+	tag.position = Vector3(0.0, 3.35, 0.0)
 	add_child(tag)
+
+func _build_look() -> void:
+	ClayKit.build_monster(body_mesh, role == Role.WATCHER, body_color)
 
 func _on_noise_made(position: Vector3, loudness: float, source: Node) -> void:
 	if role != Role.LISTENER or source == self:

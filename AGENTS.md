@@ -73,15 +73,15 @@ FreeBun/
   assets/CREDITS.md        # third-party asset log (empty so far)
   scenes/
     main.tscn              # Main(game_manager) -> LevelRoot, Player, Buddy, Buddy2, HUD, RunEnd, Shop
-    player/player.tscn
+    player/player.tscn     # FPS body + clay hand viewmodel under Camera3D
     level/level_01.tscn    # Storage: pad NW, 13 loot, 2 monsters
     level/level_02.tscn    # Cold Storage: pad NE, 15 loot, 2 monsters
     level/level_03.tscn    # The Vault: pad MID, 17 loot, 3 monsters
     loot/loot_box.tscn     # value 20, mass 2, "Box"
     loot/loot_vase.tscn    # value 50, mass 6, "Vase"
     loot/loot_statue.tscn  # value 120, mass 12, "Statue"
-    monster/monster.tscn   # group "monster"
-    buddy/buddy.tscn
+    monster/monster.tscn   # group "monster"; clay body root "Mesh" + Eye/Ray + Hitbox
+    buddy/buddy.tscn       # clay body root "Mesh" + HoldPoint + NameLabel
     hide/hide_spot.tscn
     ui/hud.tscn
     ui/run_end.tscn
@@ -91,8 +91,8 @@ FreeBun/
     player.gd              # FPS CharacterBody3D, health, hide, talk, death
     grabber.gd             # player carry (PD force), throw, drop
     loot.gd                # value/integrity/break/carrier/claimed_by
-    monster.gd             # EYES/EARS roles, wander, chase, jokes, stun
-    buddy.gd               # FOLLOW / FETCH / CARRY looting AI
+    monster.gd             # EYES/EARS roles, wander, chase, jokes, stun, clay look
+    buddy.gd               # FOLLOW / FETCH / CARRY looting AI, clay look (BOLT/RUSTY)
     nav_route.gd           # static room-graph doorway routing (bots)
     hide_spot.gd           # StaticBody3D crate you can hide inside
     noise_bus.gd           # autoload NoiseBus: noise events for listener AI
@@ -101,6 +101,7 @@ FreeBun/
     run_end.gd             # result screen, retry/quit, Shop button
     shop.gd                # upgrade shop UI + purchase/start/back signals
     upgrades.gd            # global class Upgrades: catalog + cost curve
+    clay_kit.gd            # global class ClayKit: procedural clay look builders
     extraction_zone.gd     # pad Area3D, player_arrived, value/count of loot inside
 ```
 
@@ -116,7 +117,8 @@ FreeBun/
   `buddy.comment -> hud.show_subtitle`, `player.health_changed -> hud.set_hp`,
   `player.hidden_changed -> hud.set_hidden`, `zone.player_arrived -> _end_run`,
   `run_end.shop_requested`, `shop.purchase_requested/start_requested/back_requested`.
-- Buddy2 overrides exports in the scene: `buddy_name = "Rusty"`, orange body.
+- Buddy2 overrides exports in the scene: `buddy_name = "Rusty"`, `style = 1`
+  (RUSTY clay look), orange body.
 - Levels own their monsters: `monster.tscn` is always in group `monster`, so
   `get_nodes_in_group("monster")` finds every instance in the loaded level.
 - Extraction pads are `Area3D` group `extraction`, mask 6, 6x6, inside each level
@@ -169,6 +171,10 @@ Layer numbers in `project.godot` names:
   the camera (tween z/x rotation + head drops to 0.35), waits `respawn_delay`
   (3 s), resets camera and respawns at spawn point. Run timer keeps going.
 - Esc toggles mouse capture (only pauses via run-end flow; no pause menu yet).
+- Clay hand viewmodel: `Head/Camera3D/Viewmodel` contains two purely visual
+  fist/sleeve groups (no collision, no script, `cast_shadow = off`). It follows
+  camera look, hide crouch and death tumble automatically. Do not put gameplay
+  nodes under it; `HoldPoint`/`GrabRay` stay under `Head`.
 
 ### grabber.gd (player carry)
 - PD force controller (Godot 4.7 has no `SpringJoint3D`):
@@ -200,6 +206,13 @@ Layer numbers in `project.godot` names:
 - Movement uses `nav_route.gd` waypoints; route recomputed every 0.5 s in FOLLOW
   and whenever a target changes. Waypoints closer than 1.2 m are skipped.
 - Emits `comment(text)` for subtitles (idle barks + pickup/delivery lines).
+- Clay look: `style` export (`BOLT` / `RUSTY`). `_build_look()` runs in `_ready`
+  and delegates to `ClayKit.build_buddy()`, which adds low-poly
+  `MeshInstance3D` parts as children of `$Mesh` (sphere body root, still the
+  node that gets the `body_color` material override and any future body
+  animation). `$HoldPoint` and `$NameLabel` paths are unchanged.
+  Bolt: big friendly eyes, antenna ball, belly panel. Rusty: wider head,
+  mismatched eyes, crooked antenna, uneven arms/feet, lighter patches.
 
 ### nav_route.gd (bot pathing)
 - Static helper, class `NavRoute`. The level blockout is divided into 4 rooms:
@@ -229,6 +242,15 @@ Layer numbers in `project.godot` names:
   (>= 6 m/s). Emotes are a runtime Label3D bubble; sounds via `Sfx`.
 - Touch damage 25 HP, 1 s cooldown, range 1.7 m. No death; it is annoying, not
   lethal.
+- Clay look: `$Mesh` is a low-poly sphere body root (script applies
+  `body_color` as `material_override`). `_build_look()` in `_ready` calls
+  `ClayKit.build_monster()` to build the archetype under `$Mesh`:
+  WATCHER = brick red, one huge glossy
+  eye (iris/pupil/catchlight), floppy ears, tiny legs, big clay feet; LISTENER =
+  purple, oversized floppy ears with pink inners, tiny squinty eyes, wide mouth.
+  `$Mesh` scale/position/rotation animations (squash, dance, spot wobble) still
+  deform the whole character. Eyes cast no shadows; emote/name tags sit at
+  y 2.85 / 3.35 so tall ears do not cover them.
 
 ### sfx.gd (autoload `Sfx`)
 - Synthesizes every sound at startup into `AudioStreamWAV` (16-bit mono, 22 050 Hz)
@@ -368,6 +390,7 @@ Layer numbers in `project.godot` names:
 | Upgrade max level / cost growth | 5 / x1.6 |
 | Upgrade bases | speed 100, vitality 120, grip 150, buddy 80 |
 | Upgrade effects | +8% speed, +20 HP, +10% grip force, +8% buddy speed per level |
+| Character look | procedural primitives only; roughness 0.85-1.0; ~18-22 meshes each |
 
 ## 10. Current status (2026-12-10)
 
@@ -394,6 +417,16 @@ Layer numbers in `project.godot` names:
     per-level loot/monster counts (13/15/17, 2/2/3), pad + monster injection,
     price math ($100 then $160), 4 shop rows, level advance, and applied stats
     (walk 5.8, HP 120, force 4400 at test levels). Manual playtest pending.
+- Clay-toy visual pass built (2026-12-10): capsule placeholders replaced with
+  procedural primitive characters. Bolt/Rusty use a `style` export and runtime
+  `_build_look()` under `$Mesh`; watcher/listener looks are role-driven with the
+  same `$Mesh` body root, so all existing monster animations still work.
+  `body_color` still drives body albedo; eyes cast no shadows. Headless: import
+  clean, 60 s run clean; temporary harness confirmed 21/22/18/18 parts and sane
+  bounds (Bolt y 0.02-2.03, Rusty 0.02-1.90, watcher 0.05-2.33, listener
+  0.04-2.58). Player also has a clay fist/sleeve viewmodel under
+  `Head/Camera3D/Viewmodel` (visual only). Manual visual playtest pending;
+  headless cannot judge the look.
 - Known limitations / next steps:
   - No real audio assets or music yet; all sounds are synthesized beeps.
   - Monster pathing is direct steering + sidestep; can still hug walls in complex
