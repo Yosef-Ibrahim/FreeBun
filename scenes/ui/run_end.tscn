@@ -1,0 +1,148 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/run_end.gd" id="1_run_end"]
+
+[sub_resource type="StyleBoxFlat" id="panel_style"]
+content_margin_left = 28.0
+content_margin_top = 24.0
+content_margin_right = 28.0
+content_margin_bottom = 24.0
+bg_color = Color(0.06, 0.07, 0.09, 0.97)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 0.1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[node name="RunEnd" type="CanvasLayer"]
+process_mode = 3
+visible = false
+script = ExtResource("1_run_end")
+
+[node name="Overlay" type="ColorRect" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 0.7)
+
+[node name="Panel" type="PanelContainer" parent="."]
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -300.0
+offset_top = -215.0
+offset_right = 300.0
+offset_bottom = 215.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("panel_style")
+
+[node name="VBox" type="VBoxContainer" parent="Panel"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Title" type="Label" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 38
+horizontal_alignment = 1
+text = "EXTRACTED!"
+
+[node name="Subtitle" type="Label" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.74, 0.8, 1)
+theme_override_font_sizes/font_size = 16
+horizontal_alignment = 1
+text = "Quota met. Nice work, scrap heap."
+
+[node name="Stats" type="VBoxContainer" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="EarnedRow" type="HBoxContainer" parent="Panel/VBox/Stats"]
+layout_mode = 2
+
+[node name="Name" type="Label" parent="Panel/VBox/Stats/EarnedRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.8, 0.84, 0.9, 1)
+theme_override_font_sizes/font_size = 18
+text = "Earned"
+
+[node name="Value" type="Label" parent="Panel/VBox/Stats/EarnedRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.84, 0.4, 1)
+theme_override_font_sizes/font_size = 18
+horizontal_alignment = 2
+text = "$0"
+
+[node name="QuotaRow" type="HBoxContainer" parent="Panel/VBox/Stats"]
+layout_mode = 2
+
+[node name="Name" type="Label" parent="Panel/VBox/Stats/QuotaRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.8, 0.84, 0.9, 1)
+theme_override_font_sizes/font_size = 18
+text = "Quota"
+
+[node name="Value" type="Label" parent="Panel/VBox/Stats/QuotaRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.92, 0.96, 1)
+theme_override_font_sizes/font_size = 18
+horizontal_alignment = 2
+text = "$100"
+
+[node name="WalletRow" type="HBoxContainer" parent="Panel/VBox/Stats"]
+layout_mode = 2
+
+[node name="Name" type="Label" parent="Panel/VBox/Stats/WalletRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.8, 0.84, 0.9, 1)
+theme_override_font_sizes/font_size = 18
+text = "Wallet"
+
+[node name="Value" type="Label" parent="Panel/VBox/Stats/WalletRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.84, 0.4, 1)
+theme_override_font_sizes/font_size = 18
+horizontal_alignment = 2
+text = "$0"
+
+[node name="ItemsRow" type="HBoxContainer" parent="Panel/VBox/Stats"]
+layout_mode = 2
+
+[node name="Name" type="Label" parent="Panel/VBox/Stats/ItemsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.8, 0.84, 0.9, 1)
+theme_override_font_sizes/font_size = 18
+text = "Items delivered"
+
+[node name="Value" type="Label" parent="Panel/VBox/Stats/ItemsRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.92, 0.96, 1)
+theme_override_font_sizes/font_size = 18
+horizontal_alignment = 2
+text = "0"
+
+[node name="Buttons" type="HBoxContainer" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Retry" type="Button" parent="Panel/VBox/Buttons"]
+custom_minimum_size = Vector2(150, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Retry"
+
+[node name="Quit" type="Button" parent="Panel/VBox/Buttons"]
+custom_minimum_size = Vector2(150, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Quit"

@@ -1,0 +1,13 @@
+# Godot 4 files
+.godot/
+*.tmp
+
+# Exports
+build/
+export/
+*.pck
+*.zip
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
