@@ -54,6 +54,8 @@ right — say that explicitly instead of claiming a full playtest.
 | Look | Mouse |
 | Sprint | Shift (hold) |
 | Grab / release | E or RMB (toggle) |
+| Hide / leave crate | E while aiming at a hide spot (or Q to leave) |
+| Talk | T (makes noise) |
 | Throw | LMB while holding |
 | Drop | Q |
 | Pause / free mouse | Esc |
@@ -78,16 +80,20 @@ FreeBun/
     loot/loot_statue.tscn  # value 120, mass 12, "Statue"
     monster/monster.tscn
     buddy/buddy.tscn
+    hide/hide_spot.tscn
     ui/hud.tscn
     ui/run_end.tscn
   scripts/
     game_manager.gd        # run timer, HUD wiring, save, run end
-    player.gd              # FPS CharacterBody3D, health, respawn
+    player.gd              # FPS CharacterBody3D, health, hide, talk, death
     grabber.gd             # player carry (PD force), throw, drop
     loot.gd                # value/integrity/break/carrier/claimed_by
-    monster.gd             # wander + LOS chase + touch damage + stun
+    monster.gd             # EYES/EARS roles, wander, chase, jokes, stun
     buddy.gd               # FOLLOW / FETCH / CARRY looting AI
     nav_route.gd           # static room-graph doorway routing (bots)
+    hide_spot.gd           # StaticBody3D crate you can hide inside
+    noise_bus.gd           # autoload NoiseBus: noise events for listener AI
+    sfx.gd                 # autoload Sfx: runtime-synthesized sounds
     hud.gd                 # HUD API (set_money, set_hp, subtitles, ...)
     run_end.gd             # result screen, retry/quit
     extraction_zone.gd     # pad Area3D, player_arrived, value/count of loot inside
@@ -103,8 +109,12 @@ FreeBun/
   `buddy.comment -> hud.show_subtitle`, `player.health_changed -> hud.set_hp`,
   `ExtractionPad.player_arrived -> _end_run`.
 - Buddy2 overrides exports in the scene: `buddy_name = "Rusty"`, orange body.
+- Monsters are configured in main.tscn: `Monster` = EYES (WATCHER, sight 14,
+  speed 3.4), `Monster2` = EARS (LISTENER, sight 6, hearing 28, speed 2.1).
 - Extraction pad lives at `Level/ExtractionPad` (-12, 0, -12), 6x6 Area3D, in group
   `extraction` (bots find the pad through that group).
+- Four hide-spot crates (group `hide_spots`) are instanced in `level_01.tscn` at
+  (-15, 9.5), (14, 3.5), (-6.5, -12), (13.5, -10.5).
 
 ## 6. Collision layers and masks
 
@@ -133,8 +143,18 @@ Layer numbers in `project.godot` names:
 - `CharacterBody3D`; capsule; `Head` (y 1.55) with `Camera3D` (fov 75), `HoldPoint`
   (z -2.2), `GrabRay`, and `Grabber` child.
 - Walk 5.0, sprint 7.0, mouse sensitivity 0.002, max HP 100.
-- `signal health_changed(hp, max_hp)`. Death -> 3 s respawn at spawn point; the run
-  timer keeps going.
+- `signal health_changed(hp, max_hp)`, `signal hidden_changed(is_hidden)`,
+  `signal talked`.
+- Hide: `GrabRay` (mask includes world) aiming at a group `hide_spots` body sets
+  `aimed_hide_spot`; E calls `enter_hide(spot)` (teleports inside, crouches camera,
+  blocks movement/actions, sets `hidden = true`), E/Q leaves via `exit_hide()`.
+  Monsters ignore hidden players (`monster._can_see_player` checks `player.hidden`).
+- Talk (T): `Sfx.play("talk")` + `NoiseBus.emit_noise` (radius 26 m, 2.5 s
+  cooldown); emits `talked` (game_manager shows a subtitle).
+- Death: `alive = false`, drops loot, plays death sound, spawns `debris_count` (6)
+  metal sphere RigidBody3Ds with random impulses into the current scene, tumbles
+  the camera (tween z/x rotation + head drops to 0.35), waits `respawn_delay`
+  (3 s), resets camera and respawns at spawn point. Run timer keeps going.
 - Esc toggles mouse capture (only pauses via run-end flow; no pause menu yet).
 
 ### grabber.gd (player carry)
@@ -179,12 +199,41 @@ Layer numbers in `project.godot` names:
   in the same change**, or bots will walk into walls.
 
 ### monster.gd
+- `CharacterBody3D`, role export: `WATCHER` (EYES) or `LISTENER` (EARS), plus
+  `display_name`, `body_color` (material override applied at runtime), `sight_range`.
 - Direct steering (no navmesh yet). Wanders around a home anchor within
-  `wander_radius` every 3-6 s; chases when player is within 12 m **and** has LOS
-  (`Eye/Ray`, world mask).
-- Touch damage 25 HP, 1 s cooldown, range 1.7 m.
-- `Hitbox` Area3D (mask 4) stuns it for 4 s when a loot body enters at speed
-  >= 6 m/s; body squashes while stunned. No death; it is annoying, not lethal.
+  `wander_radius` every 3-6 s; WATCHER chases when the player is within
+  `sight_range` and LOS (`Eye/Ray`, world mask). `player.hidden` blocks vision.
+- LISTENER: sight 6 m but subscribes to `NoiseBus.noise_made` (hearing 28 m),
+  walks to the noise (`investigate_speed`) for 7 s, "SNIFF SNIFF" if it finds
+  nothing. Loot impacts and player talking emit noise.
+- Stuck in chase (velocity ~0 for 0.8 s): "BONK!" + 0.6 s sidestep, which slides
+  it around crates/pillars.
+- Joke set: HONK on spotting (8 s CD), "NOM NOM" taunt every 5 s in chase,
+  "hmph" sulk + turn away 1.4 s when losing you, "LA LA LA" dance (spin+bounce)
+  on 25% of new wander targets, wall bonk daze 1.2 s, trip "OW!" 1.4 s when slow
+  loot bumps the Hitbox (4 s CD), stun "BONK!" + boing 4 s for fast loot
+  (>= 6 m/s). Emotes are a runtime Label3D bubble; sounds via `Sfx`.
+- Touch damage 25 HP, 1 s cooldown, range 1.7 m. No death; it is annoying, not
+  lethal.
+
+### sfx.gd (autoload `Sfx`)
+- Synthesizes every sound at startup into `AudioStreamWAV` (16-bit mono, 22 050 Hz)
+  — no audio files. Do not replace with imported assets without updating
+  `assets/CREDITS.md` (license!) and this file.
+- `Sfx.play(name, pitch := 1.0, volume_db := -8.0)` round-robins 8 players.
+- Streams: pickup, deliver, throw, drop, break, hurt, death, honk, boing, trip,
+  sulk, dance, talk. Adding a name that does not exist is a silent no-op.
+
+### noise_bus.gd (autoload `NoiseBus`)
+- `emit_noise(position, loudness, source)` emits `noise_made(position, loudness,
+  source)`. Loot plays it on hard impacts (>= break speed); player talking plays
+  it too. LISTENER monsters filter by `min(hearing_range, loudness)`.
+
+### hide_spot.gd / hide_spot.tscn
+- `StaticBody3D` crate (group `hide_spots`, layer 1) with four walls, floor, and
+  collision. `get_hide_point()`, `get_exit_point()`, `occupy()`, `release()`.
+- Player hides via E while aiming at it; one occupant per crate.
 
 ### game_manager.gd (run flow)
 - `RUN_TIME = 360` s. `money`, `quota` (start 100), `time_left`, `running`.
@@ -204,10 +253,11 @@ Layer numbers in `project.godot` names:
   `set_money(int)`, `set_quota(int)`, `set_run_progress(value, quota)`,
   `set_time(seconds)` (turns red <= 30 s), `set_hp(hp, max_hp)`,
   `set_carry(text)` (hides panel when empty), `set_prompt(text)`,
-  `set_objective(text)` (fades after 8 s), `show_subtitle(text)` (4 s).
+  `set_hidden(bool)`, `set_objective(text)` (fades after 8 s),
+  `show_subtitle(text)` (4 s).
 - Node paths: `TopLeft/VBox/{Money,Quota,RunBar,RunLabel}`, `TimerPanel/Timer`,
   `Objective`, `HPanel/VBox/{HPBar,HPLabel}`, `CarryPanel/CarryLabel`, `Prompt`,
-  `SubtitlePanel/Subtitle`.
+  `SubtitlePanel/Subtitle`, `HiddenPanel`.
 - `Crosshair` Control runs `crosshair.gd` (`_draw` dot + ticks, mouse_filter 2).
 
 ### run_end.gd
@@ -245,21 +295,30 @@ Layer numbers in `project.godot` names:
 | Quota start / growth | 100 / x1.3 |
 | Run timer | 360 s |
 | Player HP | 100 |
-| Monster chase / wander speed | 2.5 / 1.2 m/s |
+| Monster chase / wander speed | 2.5 / 1.2 m/s (scene overrides: EYES 3.4, EARS 2.1) |
 | Monster chase range / touch / stun | 12 m / 25 dmg / 4 s |
+| EYES sight | 14 m |
+| EARS sight / hearing | 6 m / 28 m |
+| Monster dance / trip chance | 0.25 / 0.35 |
+| Hide crouch | 0.85 m |
+| Talk noise radius / cooldown | 26 m / 2.5 s |
+| Death debris bolts | 6 |
 | Buddy follow / move / carry speed | 3.0 m / 4.2 / 3.0 (mass-scaled) |
 | Buddy search radius / max route distance | 22 m / 30 m |
 
 ## 10. Current status (2026-12-10)
 
-- M1 scaffold + polish round 1 complete; headless runs are clean. Manual playtest
-  of feel/UI is still pending (the user runs it).
-- Implemented: full UI redesign (HUD + run-end), 2 buddies with autonomous
-  fetch/carry/deliver AI, NavRoute doorway pathing, 2 monsters, 44x34 map with
-  13 loot, 360 s runs, local save.
+- M1 scaffold + polish round 1 complete; headless runs are clean.
+- M2 comedy pass built: procedural SFX (13 sounds, no audio files), ragdoll-ish
+  death (debris + camera tumble), monster joke set (HONK/NOM NOM/sulk/dance/
+  wall bonk/trip/stun/BONK sidestep), emote bubbles + name tags, WATCHER EYES and
+  LISTENER EARS roles, hide-in-crate spots, talk (T) noise events, HUD hidden
+  indicator. Headless verification: import clean, 60 s run clean, monster reaches
+  and kills the player, death/respawn loop works.
+- Manual playtest of feel/UI/audio is still pending (the user runs it).
 - Known limitations / next steps:
-  - No SFX/audio yet (M2), no ragdoll death, no more monster joke behaviors.
-  - Monster pathing is direct steering; it can hug walls when chasing across
+  - No real audio assets or music yet; all sounds are synthesized beeps.
+  - Monster pathing is direct steering + sidestep; can still hug walls in complex
     rooms. Consider NavRoute for the monster or a real navmesh (M3).
   - No pause menu, no settings, no touch controls (M4).
   - Export templates not installed; web/Windows exports not done (M5/M6).
@@ -272,7 +331,7 @@ Layer numbers in `project.godot` names:
 |---|---|---|
 | M0 | Plan | done |
 | M1 | Scaffold + playable slice | scaffold done, playtest pending |
-| M2 | Comedy pass (bark VFX, SFX, ragdoll, 5 monster jokes) | in progress (buddies + subtitles done) |
+| M2 | Comedy pass (SFX, ragdoll, 5+ monster jokes, hide/talk) | built, playtest pending |
 | M3 | Content + progression (3 levels, shop, 2 monster types, navmesh) | not started |
 | M4 | Polish + mobile | not started |
 | M5 | Web publish | not started |
@@ -297,6 +356,8 @@ Layer numbers in `project.godot` names:
    the machine is low on C: space and Godot lives on D:.
 9. Back up nothing destructive: do not delete user files or rewrite history
    without explicit instruction.
+10. Keep the autoload names `Sfx` and `NoiseBus` stable; many scripts call them
+    directly. Audio stays runtime-synthesized unless a licensed asset is logged.
 
 ## 13. Troubleshooting
 
@@ -312,3 +373,10 @@ Layer numbers in `project.godot` names:
   (ALWAYS) because the tree is paused.
 - Headless prints "Loot" instead of a name -> a loot scene is missing its
   `display_name` export.
+
+- No sound plays -> check the name exists in `sfx.gd` streams and the autoload
+  `Sfx` is registered in `project.godot`; unknown names are silent no-ops.
+- Cannot hide in a crate -> the hide spot must be in group `hide_spots`, on
+  collision layer 1, and the player's `GrabRay` mask must include world (1).
+- `set_hidden` crashes or does nothing -> `scenes/ui/hud.tscn` must contain the
+  `HiddenPanel` node; `hud.gd` uses an `@onready` path to it.

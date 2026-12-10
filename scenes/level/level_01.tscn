@@ -1,20 +1,29 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/loot/loot_box.tscn" id="1_box"]
 [ext_resource type="PackedScene" path="res://scenes/loot/loot_vase.tscn" id="2_vase"]
 [ext_resource type="PackedScene" path="res://scenes/loot/loot_statue.tscn" id="3_statue"]
 [ext_resource type="Script" path="res://scripts/extraction_zone.gd" id="4_zone"]
+[ext_resource type="PackedScene" path="res://scenes/hide/hide_spot.tscn" id="5_hide"]
 
 [sub_resource type="StandardMaterial3D" id="floor_mat"]
-albedo_color = Color(0.33, 0.34, 0.37, 1)
+albedo_color = Color(0.32, 0.26, 0.21, 1)
+roughness = 0.95
 
 [sub_resource type="StandardMaterial3D" id="wall_mat"]
-albedo_color = Color(0.5, 0.49, 0.46, 1)
+albedo_color = Color(0.56, 0.66, 0.62, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="crate_mat"]
+albedo_color = Color(0.78, 0.5, 0.24, 1)
+roughness = 0.85
 
 [sub_resource type="StandardMaterial3D" id="pad_mat"]
-albedo_color = Color(0.2, 0.9, 0.4, 1)
+albedo_color = Color(0.25, 0.95, 0.45, 1)
+roughness = 0.4
 emission_enabled = true
-emission = Color(0.1, 0.6, 0.2, 1)
+emission = Color(0.12, 0.7, 0.25, 1)
+emission_energy_multiplier = 1.4
 
 [sub_resource type="BoxShape3D" id="pad_shape"]
 size = Vector3(6, 2, 6)
@@ -24,10 +33,14 @@ size = Vector3(6, 0.04, 6)
 
 [sub_resource type="Environment" id="env"]
 background_mode = 1
-background_color = Color(0.06, 0.07, 0.1, 1)
+background_color = Color(0.1, 0.13, 0.18, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.45, 0.48, 0.55, 1)
-ambient_light_energy = 0.7
+ambient_light_color = Color(0.5, 0.52, 0.58, 1)
+ambient_light_energy = 0.8
+fog_enabled = true
+fog_light_color = Color(0.5, 0.56, 0.62, 1)
+fog_density = 0.012
+fog_sky_affect = 0.4
 
 [node name="Level" type="Node3D"]
 
@@ -38,6 +51,30 @@ environment = SubResource("env")
 rotation_degrees = Vector3(-55, -35, 0)
 light_energy = 1.2
 shadow_enabled = true
+
+[node name="LampSouth" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.2, 11)
+light_color = Color(1, 0.86, 0.66, 1)
+light_energy = 1.5
+omni_range = 14.0
+
+[node name="LampMid" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.2, 1)
+light_color = Color(1, 0.86, 0.66, 1)
+light_energy = 1.5
+omni_range = 14.0
+
+[node name="LampNW" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13, 3.2, -10)
+light_color = Color(1, 0.86, 0.66, 1)
+light_energy = 1.5
+omni_range = 14.0
+
+[node name="LampNE" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13, 3.2, -10)
+light_color = Color(1, 0.86, 0.66, 1)
+light_energy = 1.5
+omni_range = 14.0
 
 [node name="Floor" type="CSGBox3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 0)
@@ -145,37 +182,37 @@ material = SubResource("wall_mat")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0.6, 10)
 use_collision = true
 size = Vector3(1.2, 1.2, 1.2)
-material = SubResource("wall_mat")
+material = SubResource("crate_mat")
 
 [node name="Crate2" type="CSGBox3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0.6, 10)
 use_collision = true
 size = Vector3(1.2, 1.2, 1.2)
-material = SubResource("wall_mat")
+material = SubResource("crate_mat")
 
 [node name="Crate3" type="CSGBox3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 11)
 use_collision = true
 size = Vector3(1.2, 1.2, 1.2)
-material = SubResource("wall_mat")
+material = SubResource("crate_mat")
 
 [node name="Crate4" type="CSGBox3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 5)
 use_collision = true
 size = Vector3(1.2, 1.2, 1.2)
-material = SubResource("wall_mat")
+material = SubResource("crate_mat")
 
 [node name="Crate5" type="CSGBox3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0.6, -6)
 use_collision = true
 size = Vector3(1.2, 1.2, 1.2)
-material = SubResource("wall_mat")
+material = SubResource("crate_mat")
 
 [node name="Crate6" type="CSGBox3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0.6, -15)
 use_collision = true
 size = Vector3(1.2, 1.2, 1.2)
-material = SubResource("wall_mat")
+material = SubResource("crate_mat")
 
 [node name="ExtractionPad" type="Area3D" parent="." groups=["extraction"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 0, -12)
@@ -230,3 +267,15 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 0.4, -14)
 
 [node name="Loot13" parent="." instance=ExtResource("1_box")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0.35, -13)
+
+[node name="HideSouth" parent="." instance=ExtResource("5_hide")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 0, 9.5)
+
+[node name="HideMid" parent="." instance=ExtResource("5_hide")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 3.5)
+
+[node name="HideNW" parent="." instance=ExtResource("5_hide")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.5, 0, -12)
+
+[node name="HideNE" parent="." instance=ExtResource("5_hide")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.5, 0, -10.5)

@@ -1,6 +1,6 @@
 # FreeBun — Comedy Horror Loot Game (Working Title)
 
-> **Status:** M1 PLAYABLE — scaffold + polish round 1 done; manual playtest pending.
+> **Status:** M2 COMEDY PASS BUILT — SFX, monster jokes, ragdoll death; manual playtest pending.
 > **Last updated:** 2026-12-10
 > **Engine:** Godot 4 (Standard build, **not** .NET) — GDScript only.
 > **Platform order:** Windows desktop first → HTML5 (Poki / CrazyGames) → Steam.
@@ -103,6 +103,7 @@ FreeBun/
     loot/loot_statue.tscn
     monster/monster.tscn
     buddy/buddy.tscn
+    hide/hide_spot.tscn
     ui/hud.tscn
     ui/run_end.tscn
   scripts/
@@ -113,6 +114,9 @@ FreeBun/
     monster.gd
     buddy.gd
     nav_route.gd
+    hide_spot.gd
+    noise_bus.gd
+    sfx.gd
     hud.gd
     run_end.gd
     extraction_zone.gd
@@ -126,6 +130,8 @@ FreeBun/
 | look | mouse motion |
 | sprint | Shift (hold) |
 | grab | E or RMB (toggle) |
+| hide / leave crate | E while aiming at a hide spot |
+| talk | T |
 | throw | LMB (while holding) |
 | drop | Q |
 | pause | Esc |
@@ -144,6 +150,13 @@ FreeBun/
   to object mass.
 - Drop: stop applying force, no impulse.
 - The lag/wobble is *intentional* — do not "fix" it into a rigid snap.
+- Hide: aim at a crate (group `hide_spots`) and press E to teleport inside;
+  E/Q leaves. While hidden you cannot move, throw, or grab, and monsters lose
+  sight of you (`player.hidden` blocks their vision).
+- Talk (T): short beep-chatter plus a `NoiseBus.emit_noise` event (radius
+  `talk_noise_radius`, 2.5 s cooldown) — listener monsters investigate.
+- Death: ragdoll-ish — 6 metal bolts burst out as physics debris, the camera
+  tumbles to the floor, then respawn at the entrance after 3 s (timer keeps going).
 
 ### 7.4 Loot (`loot.gd`, base class)
 
@@ -154,15 +167,26 @@ FreeBun/
 
 ### 7.5 Monster
 
-- `CharacterBody3D` with **direct steering** for M1 (`move_and_slide` toward the
-  player when in range with LOS). Upgrade to `NavigationAgent3D` + baked navmesh
-  in M3 when the level gets complex.
-- States: `PATROL` → `CHASE` (player within 12 m and LOS via `RayCast3D`)
-  → `STUNNED` (4 s, then back to PATROL).
-- Touch damage: 25 HP with a 1 s cooldown.
-- Stun trigger: an `Area3D` "Hitbox" on the monster detects an entering `RigidBody3D`
-  whose `linear_velocity.length() > 6.0` and whose collision layer is `thrown_loot`.
-- No death state in MVP. It is annoying, not lethal.
+- `CharacterBody3D`, two exported roles in `monster.gd`:
+  - `WATCHER` (name "EYES"): sight range 14, speed 3.4 — the horror pressure.
+  - `LISTENER` (name "EARS"): sight 6, hearing 28, speed 2.1 — reacts to
+    `NoiseBus` events (loot impacts, player talking) by investigating the spot
+    and sniffing ("SNIFF SNIFF") if it finds nothing.
+- Both have floating `display_name` tags and an emote `Label3D` bubble.
+- Movement: direct steering + doorway-less wandering around a home anchor.
+  When a chase gets stuck (slides to zero velocity for ~0.8 s) it shouts
+  "BONK!" and sidesteps for 0.6 s, which unblocks it around crates and pillars.
+  Upgrade to `NavigationAgent3D` + baked navmesh in M3.
+- Joke behaviors (M2):
+  1. "HONK!" + head wiggle when it first spots you (8 s cooldown).
+  2. "NOM NOM" taunt every 5 s while chasing.
+  3. "hmph" sulk: turns its back for 1.4 s when it loses you.
+  4. "LA LA LA" dance break: spins and bounces on 25% of new wander targets.
+  5. Wall bonk: wandering into a wall for 0.9 s dazes it ("??", 1.2 s squash).
+  6. Slow loot bumping it can trip it ("OW!", 1.4 s), 4 s cooldown.
+  7. Fast thrown loot (>= 6 m/s) stuns it ("BONK!" + boing, 4 s).
+- Touch damage: 25 HP with a 1 s cooldown. No death state in MVP; it is
+  annoying, not lethal. All sounds are synthesized by `Sfx` (see 7.9).
 
 ### 7.6 Buddy (`buddy.gd`)
 
@@ -198,6 +222,20 @@ FreeBun/
   for buddies/loot), pillars, 6 crates (hiding spots), extraction pad in the
   north-west room, ~13 loot items, 2 monsters (one south, one north-east).
   Walkable end-to-end in under 90 s.
+- Four enterable hide-spot crates (scenes/hide/hide_spot.tscn) at (-15, 9.5),
+  (14, 3.5), (-6.5, -12), (13.5, -10.5).
+
+### 7.9 Audio and noise (`Sfx`, `NoiseBus`)
+
+- `sfx.gd` is the autoload `Sfx`. It synthesizes all sounds at startup into
+  `AudioStreamWAV` (16-bit mono, 22 050 Hz) with a tiny waveform builder — no
+  audio files, fully original. `Sfx.play(name, pitch, volume_db)` round-robins
+  across 8 `AudioStreamPlayer`s.
+- Sounds: pickup, deliver, throw, drop, break, hurt, death, honk, boing, trip,
+  sulk, dance, talk.
+- `noise_bus.gd` is the autoload `NoiseBus`: `emit_noise(position, loudness,
+  source)` + signal `noise_made`. Loot impacts and player talking emit noise;
+  LISTENER monsters subscribe.
 
 ## 8. Tuning values (initial, all `@export` — tune freely)
 
@@ -220,14 +258,20 @@ FreeBun/
 | Buddy follow distance / speed | 3.0 m / 4.2 m/s |
 | Buddy carry speed / force | 3.0 m/s (scaled by mass) / 3000 |
 | Buddy loot search radius | 22 m from player |
+| EYES (watcher) sight / speed | 14 m / 3.4 m/s |
+| EARS (listener) sight / hearing / speed | 6 m / 28 m / 2.1 m/s |
+| Monster dance chance / trip chance | 0.25 / 0.35 |
+| Hide crouch depth | 0.85 m |
+| Talk noise radius / cooldown | 26 m / 2.5 s |
+| Death debris bolts | 6 |
 
 ## 9. Milestones
 
 | # | Milestone | Acceptance | Status |
 |---|---|---|---|
 | M0 | Plan (this file) | plan.md committed/complete | ✅ |
-| M1 | Scaffold + playable slice | Section 6 acceptance criteria pass | 🔄 scaffold + polish round 1 built, manual playtest pending |
-| M2 | Comedy pass | Buddy carries loot ✅, subtitle barks ✅, comedic SFX ⬜, ragdoll-ish death ⬜, 5 monster joke behaviors ⬜ | 🔄 in progress |
+| M1 | Scaffold + playable slice | Section 6 acceptance criteria pass | 🔄 scaffold + polish built, manual playtest pending |
+| M2 | Comedy pass | Buddy carries loot ✅, subtitle barks ✅, comedic SFX ✅, ragdoll-ish death ✅, 5+ monster joke behaviors ✅ | 🔄 built, manual playtest pending |
 | M3 | Content + progression | 3 levels, shop/upgrade, quota curve, 2 monster types | ⬜ |
 | M4 | Polish + mobile | Touch controls, settings (audio/sens), stable 30+ fps on mid mobile, tutorial hints | ⬜ |
 | M5 | Web publish | Single-threaded web export, portal QA checklist passes, submitted | ⬜ |
@@ -283,6 +327,11 @@ FreeBun/
 - [ ] Monster patrols, chases on sight, damages on touch with cooldown
 - [ ] Thrown fast loot stuns the monster for ~4 s
 - [ ] Both buddies follow, pick up loot on their own, and deliver it to the pad
+- [ ] Sound effects play for grab/throw/break/damage/delivery/stun (no audio files)
+- [ ] Pressing T attracts the EARS monster; loot impacts also attract it
+- [ ] Aiming at a hide crate and pressing E hides you; monsters lose sight of you
+- [ ] Dying produces debris + camera tumble, then respawns
+- [ ] Monsters honk, taunt, sulk, dance, trip, and get stunned (visible emotes + sounds)
 - [ ] Standing on the pad ends the run and sums loot inside the pad (including buddy deliveries)
 - [ ] Run-end screen shows earned vs quota; retry works; money persists after restart
 
@@ -300,11 +349,20 @@ FreeBun/
   two monsters; map enlarged to 44 × 34 m with 13 loot; run timer 360 s; player
   speed 5/7. Headless 60 s run confirms both buddies pick up and deliver with zero
   errors. Pending: manual playtest of feel/UI.
+- 2026-12-10 — M2 comedy pass: procedural SFX synth (`Sfx`, 13 sounds, no audio
+  files), ragdoll-ish death (debris + camera tumble), monster joke set (HONK,
+  NOM NOM, sulk, dance, wall bonk, trip, stun + stuck-chase BONK sidestep), emote
+  bubbles and name tags, WATCHER ("EYES") and LISTENER ("EARS") roles, hide-in-crate
+  spots, talk (T) + `NoiseBus` noise events, loot-impact noise. Headless: import
+  clean, 60 s run clean, monster reaches and kills the player, death/respawn cycle
+  verified. Manual playtest pending.
 
 ### Known deviations from the original plan
 
 - Godot 4.7 has no `SpringJoint3D`; carry uses a PD force controller instead.
-- M1 monster uses direct steering, not navmesh pathing (navmesh moves to M3).
+- Monster pathing is direct steering + stuck sidestep, not navmesh (navmesh M3).
 - Buddy navigation uses `NavRoute` (hand-built room graph + doorway waypoints)
   instead of a baked navmesh; good enough for the blockout, revisit when levels
   get irregular.
+- Audio is synthesized at runtime (no files), so there is no per-sound asset
+  pipeline yet; real audio work is still open.

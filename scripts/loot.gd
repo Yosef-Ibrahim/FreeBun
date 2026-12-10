@@ -18,9 +18,11 @@ func _on_body_entered(_body: Node) -> void:
 	var speed := linear_velocity.length()
 	if speed < break_speed:
 		return
+	NoiseBus.emit_noise(global_position, 16.0, self)
 	integrity = maxf(integrity - clampf((speed - break_speed) / 20.0, 0.05, 0.35), 0.0)
 	if integrity <= 0.15 and not broken:
 		broken = true
+		Sfx.play("break", randf_range(0.9, 1.2), -6.0)
 		var mesh := get_node_or_null("Mesh")
 		if mesh != null:
 			var mat := StandardMaterial3D.new()

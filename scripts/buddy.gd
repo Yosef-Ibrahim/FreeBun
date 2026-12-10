@@ -130,6 +130,7 @@ func _pick_up(body) -> void:
 	target_loot = null
 	_set_destination(pad_position)
 	state = State.CARRY
+	Sfx.play("pickup", 1.15, -12.0)
 	_say("%s: Got it. I'm taking this one to the pad." % buddy_name)
 
 func _state_carry() -> void:
@@ -156,10 +157,11 @@ func _deliver() -> void:
 		held.carrier = null
 		held.delivered = true
 		held = null
-	route.clear()
-	route_index = 0
-	state = State.FOLLOW
-	_say("%s: Delivery! Pay me in batteries." % buddy_name)
+		route.clear()
+		route_index = 0
+		state = State.FOLLOW
+		Sfx.play("deliver", 1.0, -8.0)
+		_say("%s: Delivery! Pay me in batteries." % buddy_name)
 
 func _set_destination(target: Vector3) -> void:
 	route = NavRoute.route(global_position, target)

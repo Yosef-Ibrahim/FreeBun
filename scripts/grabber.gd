@@ -57,6 +57,7 @@ func _try_grab() -> void:
 	held.carrier = player
 	held.claimed_by = null
 	held.add_collision_exception_with(player)
+	Sfx.play("pickup", 0.85, -10.0)
 
 func throw_item() -> void:
 	if held == null:
@@ -65,8 +66,11 @@ func throw_item() -> void:
 	_release()
 	var direction := -camera.global_transform.basis.z
 	body.apply_central_impulse(direction * throw_impulse * body.mass)
+	Sfx.play("throw", randf_range(0.95, 1.1), -6.0)
 
 func drop() -> void:
+	if held != null:
+		Sfx.play("drop", 1.0, -8.0)
 	_release()
 
 func _release() -> void:

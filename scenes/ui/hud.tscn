@@ -115,6 +115,24 @@ theme_override_colors/font_color = Color(0.8, 0.85, 0.9, 1)
 theme_override_font_sizes/font_size = 16
 horizontal_alignment = 1
 
+[node name="HiddenPanel" type="PanelContainer" parent="."]
+visible = false
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -200.0
+offset_top = 122.0
+offset_right = 200.0
+offset_bottom = 168.0
+grow_horizontal = 2
+theme_override_styles/panel = SubResource("panel_style")
+
+[node name="HiddenLabel" type="Label" parent="HiddenPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 1, 0.65, 1)
+theme_override_font_sizes/font_size = 16
+horizontal_alignment = 1
+text = "HIDDEN — stay quiet.  [T] talk (risky!)"
+
 [node name="HPanel" type="PanelContainer" parent="."]
 anchor_top = 1.0
 anchor_bottom = 1.0

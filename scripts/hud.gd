@@ -13,6 +13,7 @@ extends CanvasLayer
 @onready var prompt_label: Label = $Prompt
 @onready var subtitle_panel: PanelContainer = $SubtitlePanel
 @onready var subtitle_label: Label = $SubtitlePanel/Subtitle
+@onready var hidden_panel: PanelContainer = $HiddenPanel
 
 var subtitle_timer := 0.0
 var objective_timer := 0.0
@@ -46,6 +47,9 @@ func set_carry(text: String) -> void:
 
 func set_prompt(text: String) -> void:
 	prompt_label.text = text
+
+func set_hidden(is_hidden: bool) -> void:
+	hidden_panel.visible = is_hidden
 
 func set_objective(text: String) -> void:
 	objective_label.text = text

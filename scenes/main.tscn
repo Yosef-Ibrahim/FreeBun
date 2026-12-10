@@ -26,9 +26,22 @@ body_color = Color(0.92, 0.55, 0.16, 1)
 
 [node name="Monster" parent="." instance=ExtResource("4_monster")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 2)
+display_name = "EYES"
+body_color = Color(0.78, 0.25, 0.2, 1)
+sight_range = 14.0
+move_speed = 3.4
+wander_speed = 1.4
 
 [node name="Monster2" parent="." instance=ExtResource("4_monster")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0.1, -10)
+role = 1
+display_name = "EARS"
+body_color = Color(0.48, 0.34, 0.78, 1)
+sight_range = 6.0
+hearing_range = 28.0
+move_speed = 2.1
+wander_speed = 1.0
+investigate_speed = 2.2
 
 [node name="HUD" parent="." instance=ExtResource("6_hud")]
 

@@ -1,0 +1,75 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/hide_spot.gd" id="1_hide"]
+
+[sub_resource type="StandardMaterial3D" id="crate_mat"]
+albedo_color = Color(0.72, 0.45, 0.2, 1)
+roughness = 0.9
+
+[sub_resource type="BoxMesh" id="side_x"]
+size = Vector3(0.12, 2.2, 1.9)
+
+[sub_resource type="BoxMesh" id="side_z"]
+size = Vector3(1.9, 2.2, 0.12)
+
+[sub_resource type="BoxMesh" id="floor_m"]
+size = Vector3(1.9, 0.12, 1.9)
+
+[sub_resource type="BoxShape3D" id="shape_x"]
+size = Vector3(0.12, 2.2, 1.9)
+
+[sub_resource type="BoxShape3D" id="shape_z"]
+size = Vector3(1.9, 2.2, 0.12)
+
+[sub_resource type="BoxShape3D" id="shape_floor"]
+size = Vector3(1.9, 0.12, 1.9)
+
+[node name="HideSpot" type="StaticBody3D" groups=["hide_spots"]]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("1_hide")
+
+[node name="WallWest" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.95, 1.1, 0)
+mesh = SubResource("side_x")
+surface_material_override/0 = SubResource("crate_mat")
+
+[node name="WallEast" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.95, 1.1, 0)
+mesh = SubResource("side_x")
+surface_material_override/0 = SubResource("crate_mat")
+
+[node name="WallNorth" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, -0.95)
+mesh = SubResource("side_z")
+surface_material_override/0 = SubResource("crate_mat")
+
+[node name="WallSouth" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0.95)
+mesh = SubResource("side_z")
+surface_material_override/0 = SubResource("crate_mat")
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
+mesh = SubResource("floor_m")
+surface_material_override/0 = SubResource("crate_mat")
+
+[node name="ColWest" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.95, 1.1, 0)
+shape = SubResource("shape_x")
+
+[node name="ColEast" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.95, 1.1, 0)
+shape = SubResource("shape_x")
+
+[node name="ColNorth" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, -0.95)
+shape = SubResource("shape_z")
+
+[node name="ColSouth" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0.95)
+shape = SubResource("shape_z")
+
+[node name="ColFloor" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
+shape = SubResource("shape_floor")
