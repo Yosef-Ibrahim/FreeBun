@@ -537,6 +537,14 @@ a map writes `level_index`, saves, unpauses and reloads the scene.
     5-level navmesh baking (247-284 polys, 0 nav warnings), articulated rigs,
     PauseMenu flows, and extraction safety; 10 s live run clean. Manual visual,
     audio, and gameplay feel playtest pending.
+- 2026-12-10 — Map previews + fullscreen launch: added five 400x225 in-game
+  screenshots in `assets/previews/` (`map_1..map_5.png`), each map definition in
+  `Levels.DEFS` now has a `preview` path, and `MapSelect` cards show a 16:9
+  thumbnail next to name/tagline/loot/monster/difficulty instead of text-only
+  rows. The game now starts fullscreen (`project.godot` `window/size/mode=3`,
+  `Settings.fullscreen` default true); the SettingsMenu toggle and saved
+  `[settings] fullscreen` key still let the player go windowed. Headless: import
+  clean, 60 s run clean. Thumbnail layout still needs an eyeball check.
 
 ### Known deviations from the original plan
 

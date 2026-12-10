@@ -14,7 +14,7 @@ var mouse_sensitivity := 0.002
 var invert_y := false
 var sprint_toggle := false
 var fov := 75.0
-var fullscreen := false
+var fullscreen := true
 var vsync := true
 var head_bob := true
 var screen_shake := true
@@ -41,7 +41,7 @@ func load_settings() -> void:
 	invert_y = bool(cfg.get_value("settings", "invert_y", false))
 	sprint_toggle = bool(cfg.get_value("settings", "sprint_toggle", false))
 	fov = clampf(float(cfg.get_value("settings", "fov", 75.0)), 60.0, 105.0)
-	fullscreen = bool(cfg.get_value("settings", "fullscreen", false))
+	fullscreen = bool(cfg.get_value("settings", "fullscreen", true))
 	vsync = bool(cfg.get_value("settings", "vsync", true))
 	head_bob = bool(cfg.get_value("settings", "head_bob", true))
 	screen_shake = bool(cfg.get_value("settings", "screen_shake", true))
@@ -87,7 +87,7 @@ func reset_defaults() -> void:
 	invert_y = false
 	sprint_toggle = false
 	fov = 75.0
-	fullscreen = false
+	fullscreen = true
 	vsync = true
 	head_bob = true
 	screen_shake = true

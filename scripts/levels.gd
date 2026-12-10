@@ -11,6 +11,7 @@ const DEFS := [
 		"monsters": 2,
 		"color": Color(0.92, 0.68, 0.34),
 		"difficulty": "Easy",
+		"preview": "res://assets/previews/map_1.png",
 	},
 	{
 		"name": "Cold Storage",
@@ -19,6 +20,7 @@ const DEFS := [
 		"monsters": 2,
 		"color": Color(0.44, 0.74, 0.94),
 		"difficulty": "Normal",
+		"preview": "res://assets/previews/map_2.png",
 	},
 	{
 		"name": "The Vault",
@@ -27,6 +29,7 @@ const DEFS := [
 		"monsters": 3,
 		"color": Color(1.0, 0.66, 0.36),
 		"difficulty": "Hard",
+		"preview": "res://assets/previews/map_3.png",
 	},
 	{
 		"name": "The Boiler Room",
@@ -35,6 +38,7 @@ const DEFS := [
 		"monsters": 3,
 		"color": Color(0.9, 0.5, 0.34),
 		"difficulty": "Hard",
+		"preview": "res://assets/previews/map_4.png",
 	},
 	{
 		"name": "The Toy Attic",
@@ -43,6 +47,7 @@ const DEFS := [
 		"monsters": 4,
 		"color": Color(0.76, 0.58, 0.98),
 		"difficulty": "Insane",
+		"preview": "res://assets/previews/map_5.png",
 	},
 ]
 

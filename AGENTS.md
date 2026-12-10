@@ -76,6 +76,7 @@ FreeBun/
     CREDITS.md             # asset attribution log (original CC0 WAVs + procedural visuals)
     audio/music/*.wav      # 6 seamless looping tracks (menu + 5 maps)
     audio/sfx/*.wav        # 21 foley & comedy SFX files
+    previews/map_*.png     # 400x225 in-game screenshots for the map picker
   scenes/
     main.tscn              # Main(game_manager) -> LevelRoot, MenuCamera, Player, Buddy, Buddy2, HUD, RunEnd, Shop, MapSelect, PauseMenu, MainMenu, SettingsMenu
     player/player.tscn     # FPS body + animated clay-bot hands + Flashlight under Camera3D
@@ -142,10 +143,11 @@ FreeBun/
   `map_select.map_chosen/back_requested`.
 - Map picker: `RunEnd` has a **Maps** button (always visible) and the pause
   menu has **Change Map**. `game_manager` opens `MapSelect`, which lists every
-  map from `Levels.DEFS`. Choosing a map sets `level_index`, saves, unpauses and
-  reloads the scene, so the chosen map sticks until the player picks another one
-  (or wins and advances). `Back` returns to the pause menu or the run end,
-  depending on who opened the picker (`_map_from_pause`).
+  map from `Levels.DEFS` as an image card (thumbnail from the `preview` key,
+  e.g. `res://assets/previews/map_1.png`). Choosing a map sets `level_index`,
+  saves, unpauses and reloads the scene, so the chosen map sticks until the
+  player picks another one (or wins and advances). `Back` returns to the pause
+  menu or the run end, depending on who opened the picker (`_map_from_pause`).
 - Pause: `PauseMenu` owns Esc. It pauses the tree, frees the mouse and offers
   Resume / Restart Run / Change Map / Quit plus Music and Sounds sliders.
   `game_manager` sets `pause_menu.can_open = false` while the run-end screen is
@@ -449,7 +451,7 @@ Layer numbers in `project.godot` names:
 | Footstep distance | 2.2 m |
 | Character look | procedural primitives only; roughness 0.85-1.0; ~18-22 meshes each |
 
-## 10. Current status (2026-12-10, map + art pass)
+## 10. Current status (2026-12-10, UI/UX pass)
 
 - M1 scaffold + polish round 1 complete; headless runs are clean.
 - M2 comedy pass built: procedural SFX (13 sounds, no audio files), ragdoll-ish
@@ -505,6 +507,14 @@ Layer numbers in `project.godot` names:
   streams, music playing, buses Music/SFX; 60 s run clean (3 benign navmesh
   bake precision warnings). Audio quality and menu look are NOT verified by ear
   or eye — that needs a manual playtest.
+- Map previews + fullscreen (2026-12-10): `assets/previews/map_1..5.png` are
+  in-game 400x225 screenshots; `Levels.DEFS` carries a `preview` path per map and
+  `map_select.gd` renders each card as a thumbnail (158x89 frame, 16:9) plus
+  name/tagline/loot/monster/difficulty. The game now launches fullscreen:
+  `project.godot` sets `window/size/mode=3` and `Settings.fullscreen` defaults to
+  true (persisted in `[settings] fullscreen`); the SettingsMenu toggle still
+  switches back to windowed. Headless: import clean, 60 s run clean. Thumbnail
+  look still needs a manual check.
 - Known limitations / next steps:
   - Audio is still generated in code, not recorded. It sounds richer now but
     real recorded sounds/music would need licensed files in `assets/` plus a
