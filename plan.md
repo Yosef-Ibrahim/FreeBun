@@ -1,6 +1,6 @@
 # FreeBun — Comedy Horror Loot Game (Working Title)
 
-> **Status:** M3 CONTENT + PROGRESSION + CLAY CHARACTER ART BUILT — 3 levels, upgrade shop, quota curve, procedural clay-toy characters; manual playtest pending.
+> **Status:** M3 CONTENT + PROGRESSION + MAP/ART PASS — 5 levels with a map picker, upgrade shop, quota curve, dressed rooms, procedural clay-toy characters; manual playtest pending.
 > **Last updated:** 2026-12-10
 > **Engine:** Godot 4 (Standard build, **not** .NET) — GDScript only.
 > **Platform order:** Windows desktop first → HTML5 (Poki / CrazyGames) → Steam.
@@ -100,7 +100,9 @@ FreeBun/
     player/player.tscn
     level/level_01.tscn
     level/level_02.tscn
-    level/level_03.tscn
+    level/    level_03.tscn
+    level_04.tscn
+    level_05.tscn
     loot/loot_box.tscn
     loot/loot_vase.tscn
     loot/loot_statue.tscn
@@ -110,8 +112,11 @@ FreeBun/
     ui/hud.tscn
     ui/run_end.tscn
     ui/shop.tscn
+    ui/map_select.tscn
   scripts/
     game_manager.gd
+    levels.gd
+    level_dressing.gd
     player.gd
     grabber.gd
     loot.gd
@@ -237,9 +242,12 @@ FreeBun/
 
 ### 7.8 Levels (M3)
 
-All three levels reuse the **same room skeleton and doorway positions** so
+All levels reuse the **same room skeleton and doorway positions** so
 `NavRoute` and buddy routing stay valid; only dressing, loot, pad, hiding spots
-and monsters change.
+and monsters change. There are **5 maps** and the player can pick any of them
+from the run-end **Maps** button (`map_select.tscn`). The picker lists
+`Levels.DEFS` (name, tagline, loot, monster count, difficulty, color); choosing
+a map writes `level_index`, saves, unpauses and reloads the scene.
 
 - Room graph: SOUTH (z >= 7), MID (-3 <= z < 7), NW (z < -3, x < 0),
   NE (z < -3, x >= 0). Doorways at z = 7 and z = -3 (x = -13, 0, 13), plus the
@@ -253,6 +261,17 @@ and monsters change.
   MID (-18, 3), 17 loot (statues up to $180), **3 monsters** (THE WARDEN + THE CROOK
   watchers, THE WHISPER listener with 32 m hearing), more pillars/crates,
   4 hide spots.
+- `level_04.tscn` — "The Boiler Room": rust/steel palette, wall pipes, boiler
+  tanks and steam, pad in MID (-8, 3.5), 19 loot, 3 monsters (PIPEWORK and THE
+  STOKER watchers, CLANK listener).
+- `level_05.tscn` — "The Toy Attic": violet dusk palette, toy blocks and fairy
+  lights, pad in the NW corner (-16, -13), 21 loot, **4 monsters** (THE CHOIR,
+  MR. GRIN and THE NANNY watchers, TINY TIM listener).
+- **Dressing layer** (`level_dressing.gd`): every level has one `Dressing` node
+  with a `look` enum and palette exports. It builds the ceiling + beams, checker
+  floor tiles, wall skirting/rail, hanging lamp fixtures, wall crates/barrels,
+  theme props (rugs / ice / gold / pipes / toy blocks), and a glowing beacon with
+  corner posts and a ring over the pad. It never moves walls or doorways.
 - Every level scene contains its own monsters (root group `monster`) and its
   `ExtractionPad` (group `extraction`, mask 6). `game_manager` finds both by
   group, so adding a level needs no wiring changes beyond `LEVEL_SCENES`.
@@ -350,9 +369,9 @@ and monsters change.
 | Hide crouch depth | 0.85 m |
 | Talk noise radius / cooldown | 26 m / 2.5 s |
 | Death debris bolts | 6 |
-| Levels | 3 (Loop: Storage -> Cold Storage -> Vault -> repeat) |
-| Loot per level | 13 / 15 / 17 |
-| Monsters per level | 2 / 2 / 3 |
+| Levels | 5 (player picks any map from the run end) |
+| Loot per level | 13 / 15 / 17 / 19 / 21 |
+| Monsters per level | 2 / 2 / 3 / 3 / 4 |
 | Upgrade max level | 5 |
 | Upgrade cost growth | ×1.6 per level |
 | Upgrade bases | speed $100, vitality $120, grip $150, buddy $80 |
@@ -364,7 +383,7 @@ and monsters change.
 | M0 | Plan (this file) | plan.md committed/complete | ✅ |
 | M1 | Scaffold + playable slice | Section 6 acceptance criteria pass | 🔄 scaffold + polish built, manual playtest pending |
 | M2 | Comedy pass | Buddy carries loot ✅, subtitle barks ✅, comedic SFX ✅, ragdoll-ish death ✅, 5+ monster joke behaviors ✅ | 🔄 built, manual playtest pending |
-| M3 | Content + progression | 3 levels ✅, shop/upgrade ✅, quota curve ✅, 2 monster types ✅ | 🔄 built, manual playtest pending |
+| M3 | Content + progression | 5 levels + map picker ✅, shop/upgrade ✅, quota curve ✅, 2 monster types ✅ | 🔄 built, manual playtest pending |
 | M4 | Polish + mobile | Touch controls, settings (audio/sens), stable 30+ fps on mid mobile, tutorial hints | ⬜ |
 | M5 | Web publish | Single-threaded web export, portal QA checklist passes, submitted | ⬜ |
 | M6 | Steam prep | Windows build, store page, trailer, wishlist page | ⬜ |
@@ -479,16 +498,52 @@ and monsters change.
   forearms under `Head/Camera3D/Viewmodel` in `player.tscn` (visual only, no
   collision, shadows off). Headless import + 60 s run clean. Bottom-corner
   placement still needs a manual playtest.
+- 2026-12-10 — Map + art pass: added `level_04` (The Boiler Room) and
+  `level_05` (The Toy Attic), a shared `level_dressing.gd` (ceiling + beams,
+  checker floor, wall trim, lamp fixtures, wall crates/barrels, themed props,
+  glowing pad beacon), `Levels.DEFS` + `map_select.tscn` map picker with a Maps
+  button on the run end (choice saved as `level_index`), and a richer `ClayKit`
+  (eyebrows, claws, teeth, ear fluff, panels, patches). Headless: import clean;
+  smoke harness = 5 cards, loot 13/15/17/19/21, monsters 2/2/3/3/4, one pad per
+  map, 101-121 dressing parts; 40 s run clean. Visuals still need a manual
+  playtest.
+- 2026-12-10 — Full-game polish pass (MainMenu, Settings, Pause, Audio WAVs,
+  Navmesh, Animated Characters):
+  - Added `MainMenu` (`main_menu.tscn`) with live 3D level orbit camera, How to
+    Play overlay, and pre-run access to **Choose Map**, **Upgrade Shop**, and
+    **Settings** before starting the first run.
+  - Added `Settings` autoload + `SettingsMenu` (`settings_menu.tscn`) with
+    Master/Music/SFX volumes, Mouse Sensitivity, Invert Y, Toggle Sprint, FOV,
+    Fullscreen, VSync, Head Bobbing, Screen Shake, Subtitles, Hints, Show FPS,
+    Reset Defaults, and 2-click Reset Save Data.
+  - Finished `PauseMenu` (`Resume`, `Restart Run`, `Change Map`, `Settings`,
+    `Main Menu`, `Quit`, quick volume sliders) and added Esc back-navigation on
+    `MapSelect`, `SettingsMenu`, and `Shop`.
+  - Replaced runtime-synthesized tone beeps with 6 original seamless-looping
+    multi-instrument WAV music tracks (`menu`, `storage`, `cold`, `vault`,
+    `boiler`, `attic`) + chase intensity boost and 21 original WAV SFX in
+    `assets/audio/` (logged in `assets/CREDITS.md`).
+  - Upgraded `nav_baker.gd` to procedural box/cylinder face baking (0 GPU
+    readback warnings, aligned 0.25 voxel multiples) and added `NavigationAgent3D`
+    to `buddy.tscn` / `buddy.gd` with `NavRoute` fallback.
+  - Upgraded `ClayKit` with articulated limbs, heads, antennae, ears, eyelids,
+    jaws, and procedural locomotion/carry/chomp/blink animations in `buddy.gd` and
+    `monster.gd`; added animated player viewmodel hands, `Flashlight` (`[F]`),
+    decorated loot meshes (`Box`/`Vase`/`Statue`), HUD pad compass, damage
+    flash, reboot countdown, and safe extraction pad check (`[G]` early extract
+    below quota).
+  - Headless verification: import clean; automated verification script confirmed
+    21 SFX WAVs, menu + map music, MainMenu -> MapSelect/Settings -> Play,
+    5-level navmesh baking (247-284 polys, 0 nav warnings), articulated rigs,
+    PauseMenu flows, and extraction safety; 10 s live run clean. Manual visual,
+    audio, and gameplay feel playtest pending.
 
 ### Known deviations from the original plan
 
 - Godot 4.7 has no `SpringJoint3D`; carry uses a PD force controller instead.
-- Monster pathing is direct steering + stuck sidestep, not navmesh. M3 shipped
-  levels/progression without a baked navmesh; still the top candidate for M4.
-- Buddy navigation uses `NavRoute` (hand-built room graph + doorway waypoints)
-  instead of a baked navmesh; good enough for the shared blockout, revisit when
-  levels get irregular.
+- Buddy navigation prefers the baked `NavigationMesh` and falls back to
+  `NavRoute` before baking completes.
 - Upgrades are applied on scene load (next run) rather than live, because the
   player, buddies and grabber are rebuilt on reload; the shop states this.
-- Audio is synthesized at runtime (no files), so there is no per-sound asset
-  pipeline yet; real audio work is still open.
+- Music and SFX are original pre-rendered WAV files in `assets/audio/` (logged
+  as CC0/Original in `assets/CREDITS.md`) rather than third-party recordings.

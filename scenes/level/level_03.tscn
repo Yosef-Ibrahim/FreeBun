@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/loot/loot_box.tscn" id="1_box"]
 [ext_resource type="PackedScene" path="res://scenes/loot/loot_vase.tscn" id="2_vase"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/extraction_zone.gd" id="4_zone"]
 [ext_resource type="PackedScene" path="res://scenes/hide/hide_spot.tscn" id="5_hide"]
 [ext_resource type="PackedScene" path="res://scenes/monster/monster.tscn" id="6_monster"]
+[ext_resource type="Script" path="res://scripts/level_dressing.gd" id="7_dress"]
 
 [sub_resource type="StandardMaterial3D" id="floor_mat"]
 albedo_color = Color(0.26, 0.19, 0.16, 1)
@@ -37,7 +38,7 @@ background_mode = 1
 background_color = Color(0.12, 0.07, 0.06, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.6, 0.45, 0.4, 1)
-ambient_light_energy = 0.65
+ambient_light_energy = 0.88
 fog_enabled = true
 fog_light_color = Color(0.55, 0.38, 0.32, 1)
 fog_density = 0.022
@@ -365,3 +366,12 @@ hearing_range = 32.0
 move_speed = 2.0
 wander_speed = 1.0
 investigate_speed = 2.4
+
+[node name="Dressing" type="Node3D" parent="."]
+script = ExtResource("7_dress")
+look = 2
+wall_color = Color(0.55, 0.42, 0.36, 1)
+floor_color = Color(0.26, 0.19, 0.16, 1)
+prop_color = Color(0.68, 0.42, 0.22, 1)
+accent_color = Color(0.35, 0.95, 0.4, 1)
+lamp_color = Color(1, 0.7, 0.45, 1)

@@ -1,19 +1,37 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/loot.gd" id="1_loot"]
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_1"]
-top_radius = 0.22
-bottom_radius = 0.3
-height = 0.8
-radial_segments = 12
+top_radius = 0.2
+bottom_radius = 0.29
+height = 0.78
+radial_segments = 14
 
 [sub_resource type="CylinderShape3D" id="CylinderShape3D_1"]
 height = 0.8
 radius = 0.3
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1"]
-albedo_color = Color(0.2, 0.75, 0.7, 1)
+albedo_color = Color(0.18, 0.72, 0.68, 1)
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="gold_mat"]
+albedo_color = Color(0.95, 0.82, 0.38, 1)
+metallic = 0.4
+roughness = 0.35
+
+[sub_resource type="CylinderMesh" id="rim_mesh"]
+top_radius = 0.24
+bottom_radius = 0.21
+height = 0.1
+radial_segments = 14
+
+[sub_resource type="CylinderMesh" id="band_mesh"]
+top_radius = 0.265
+bottom_radius = 0.275
+height = 0.08
+radial_segments = 14
 
 [node name="LootVase" type="RigidBody3D"]
 mass = 6.0
@@ -28,6 +46,16 @@ display_name = "Vase"
 [node name="Mesh" type="MeshInstance3D" parent="."]
 mesh = SubResource("CylinderMesh_1")
 surface_material_override/0 = SubResource("StandardMaterial3D_1")
+
+[node name="Rim" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38, 0)
+mesh = SubResource("rim_mesh")
+surface_material_override/0 = SubResource("gold_mat")
+
+[node name="Band" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.04, 0)
+mesh = SubResource("band_mesh")
+surface_material_override/0 = SubResource("gold_mat")
 
 [node name="Collision" type="CollisionShape3D" parent="."]
 shape = SubResource("CylinderShape3D_1")

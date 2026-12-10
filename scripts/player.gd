@@ -3,6 +3,9 @@ extends CharacterBody3D
 signal health_changed(hp: float, max_hp: float)
 signal hidden_changed(is_hidden: bool)
 signal talked
+signal damaged(amount: float)
+signal respawn_tick(seconds_left: float)
+signal flashlight_changed(enabled: bool)
 
 @export var walk_speed := 5.0
 @export var sprint_speed := 7.0
@@ -14,6 +17,7 @@ signal talked
 @export var talk_noise_radius := 26.0
 @export var talk_cooldown := 2.5
 @export var hide_crouch := 0.85
+@export var step_distance := 2.2
 
 var hp := 100.0
 var alive := true
@@ -25,29 +29,57 @@ var hidden := false
 var hide_spot = null
 var aimed_hide_spot = null
 var talk_timer := 0.0
+var step_accum := 0.0
+var sprint_active := false
+var flashlight_on := true
+var bob_time := 0.0
+var shake_timer := 0.0
+var shake_strength := 0.0
+var throw_recoil := 0.0
+var left_base_pos := Vector3.ZERO
+var right_base_pos := Vector3.ZERO
+var controls_enabled := true
 
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
+@onready var flashlight: SpotLight3D = $Head/Camera3D/Flashlight
+@onready var viewmodel: Node3D = $Head/Camera3D/Viewmodel
+@onready var left_hand: Node3D = $Head/Camera3D/Viewmodel/LeftHand
+@onready var right_hand: Node3D = $Head/Camera3D/Viewmodel/RightHand
 @onready var grab_ray: RayCast3D = $Head/GrabRay
 
 func _ready() -> void:
 	grabber = $Grabber
 	spawn_position = global_position
 	head_base_y = head.position.y
+	left_base_pos = left_hand.position
+	right_base_pos = right_hand.position
 	hp = max_hp
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_apply_settings()
+	Settings.settings_changed.connect(_apply_settings)
 	health_changed.emit(hp, max_hp)
 
+func _apply_settings() -> void:
+	mouse_sensitivity = Settings.mouse_sensitivity
+	if camera != null:
+		camera.fov = Settings.fov
+
+func set_controls_enabled(enabled: bool) -> void:
+	controls_enabled = enabled
+	viewmodel.visible = enabled
+
 func _unhandled_input(event: InputEvent) -> void:
+	if not controls_enabled:
+		return
 	if event is InputEventMouseButton and event.pressed:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			return
-		if not alive:
-			return
-		if hidden:
+		if not alive or hidden:
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
+			if grabber.is_holding():
+				throw_recoil = 1.0
 			grabber.throw_item()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			grabber.toggle()
@@ -56,7 +88,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and alive:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			rotate_y(-event.relative.x * mouse_sensitivity)
-			head.rotation.x = clampf(head.rotation.x - event.relative.y * mouse_sensitivity, -1.4, 1.4)
+			var y_sign := -1.0 if Settings.invert_y else 1.0
+			head.rotation.x = clampf(head.rotation.x - event.relative.y * mouse_sensitivity * y_sign, -1.4, 1.4)
 		return
 
 	if event.is_action_pressed("grab") and alive:
@@ -73,28 +106,87 @@ func _unhandled_input(event: InputEvent) -> void:
 			grabber.drop()
 	elif event.is_action_pressed("talk") and alive:
 		_talk()
-	elif event.is_action_pressed("pause"):
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		else:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event.is_action_pressed("flashlight") and alive:
+		_toggle_flashlight()
+	elif Settings.sprint_toggle and event.is_action_pressed("sprint") and alive:
+		sprint_active = not sprint_active
 
 func _physics_process(delta: float) -> void:
 	talk_timer = maxf(talk_timer - delta, 0.0)
-	if not alive:
+	throw_recoil = maxf(throw_recoil - delta * 5.5, 0.0)
+	if shake_timer > 0.0:
+		shake_timer = maxf(shake_timer - delta, 0.0)
+
+	if not controls_enabled or not alive:
 		return
 	if hidden:
 		velocity = Vector3.ZERO
+		_update_viewmodel(delta, false, false)
 		return
 	aimed_hide_spot = _find_aimed_hide_spot()
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
-	var speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
+	if input_dir.length() < 0.1 and Settings.sprint_toggle:
+		sprint_active = false
+	var sprinting := sprint_active if Settings.sprint_toggle else Input.is_action_pressed("sprint")
+	var speed := sprint_speed if sprinting else walk_speed
 	velocity.x = direction.x * speed
 	velocity.z = direction.z * speed
 	move_and_slide()
+	_play_footsteps(delta)
+	_update_viewmodel(delta, Vector2(velocity.x, velocity.z).length() > 0.4, sprinting)
+	_update_camera_fx(delta)
+
+func _update_viewmodel(delta: float, moving: bool, sprinting: bool) -> void:
+	var speed_mult := 13.5 if sprinting else 8.5
+	if moving and is_on_floor():
+		bob_time += delta * speed_mult
+	else:
+		bob_time += delta * 2.0
+
+	var bob_amp := (0.024 if sprinting else 0.014) if (moving and Settings.head_bob) else 0.004
+	var bob_x := cos(bob_time * 0.5) * bob_amp
+	var bob_y := absf(sin(bob_time)) * bob_amp
+
+	var hold_reach := Vector3(0.06, 0.06, -0.14) if grabber.is_holding() else Vector3.ZERO
+	var recoil_vec := Vector3(0.0, 0.04, -0.16) * sin(throw_recoil * PI)
+
+	var l_target := left_base_pos + Vector3(bob_x, bob_y, 0.0) + Vector3(hold_reach.x, hold_reach.y, hold_reach.z) + recoil_vec
+	var r_target := right_base_pos + Vector3(bob_x, bob_y, 0.0) + Vector3(-hold_reach.x, hold_reach.y, hold_reach.z) + recoil_vec
+	left_hand.position = left_hand.position.lerp(l_target, minf(delta * 14.0, 1.0))
+	right_hand.position = right_hand.position.lerp(r_target, minf(delta * 14.0, 1.0))
+
+	var target_pitch := 0.25 if grabber.is_holding() else 0.0
+	left_hand.rotation.x = lerpf(left_hand.rotation.x, target_pitch - throw_recoil * 0.45, minf(delta * 12.0, 1.0))
+	right_hand.rotation.x = lerpf(right_hand.rotation.x, target_pitch - throw_recoil * 0.45, minf(delta * 12.0, 1.0))
+
+func _update_camera_fx(_delta: float) -> void:
+	if not alive:
+		return
+	var cam_offset := Vector3.ZERO
+	if Settings.head_bob and is_on_floor() and Vector2(velocity.x, velocity.z).length() > 0.4:
+		cam_offset.y = sin(bob_time * 2.0) * 0.028
+	if Settings.screen_shake and shake_timer > 0.0:
+		var mag := shake_strength * (shake_timer / 0.35)
+		cam_offset += Vector3(randf_range(-mag, mag), randf_range(-mag, mag), 0.0)
+	camera.position = cam_offset
+
+func _play_footsteps(delta: float) -> void:
+	if not is_on_floor() or velocity.length() < 1.0:
+		return
+	step_accum += velocity.length() * delta
+	if step_accum < step_distance:
+		return
+	step_accum = 0.0
+	Sfx.play("step", randf_range(0.9, 1.15), -18.0)
+
+func _toggle_flashlight() -> void:
+	flashlight_on = not flashlight_on
+	flashlight.visible = flashlight_on
+	Sfx.play("flashlight", 1.0 if flashlight_on else 0.85, -10.0)
+	flashlight_changed.emit(flashlight_on)
 
 func _find_aimed_hide_spot() -> Node:
 	if grabber.is_holding():
@@ -116,7 +208,7 @@ func enter_hide(spot) -> void:
 	rotation.y = spot.global_rotation.y + PI
 	head.position.y = head_base_y - hide_crouch
 	spot.occupy(self)
-	Sfx.play("drop", 1.5, -14.0)
+	Sfx.play("hide_in", 1.0, -10.0)
 	hidden_changed.emit(true)
 
 func exit_hide() -> void:
@@ -125,6 +217,7 @@ func exit_hide() -> void:
 	hide_spot = null
 	hidden = false
 	head.position.y = head_base_y
+	Sfx.play("hide_out", 1.0, -10.0)
 	hidden_changed.emit(false)
 
 func _talk() -> void:
@@ -139,7 +232,10 @@ func take_damage(amount: float) -> void:
 	if not alive:
 		return
 	hp = maxf(hp - amount, 0.0)
+	shake_timer = 0.35
+	shake_strength = 0.08
 	health_changed.emit(hp, max_hp)
+	damaged.emit(amount)
 	Sfx.play("hurt", randf_range(0.9, 1.1), -6.0)
 	if hp <= 0.0:
 		_die()
@@ -152,7 +248,13 @@ func _die() -> void:
 	Sfx.play("death", 1.0, -4.0)
 	_spawn_debris()
 	_tumble_camera()
-	await get_tree().create_timer(respawn_delay).timeout
+	var remaining := respawn_delay
+	while remaining > 0.0:
+		respawn_tick.emit(remaining)
+		var step := minf(0.2, remaining)
+		await get_tree().create_timer(step).timeout
+		remaining -= step
+	respawn_tick.emit(0.0)
 	_reset_camera()
 	global_position = spawn_position
 	velocity = Vector3.ZERO
@@ -214,3 +316,4 @@ func _reset_camera() -> void:
 	head.position.y = head_base_y
 	head.rotation.x = 0.0
 	camera.rotation = Vector3.ZERO
+	camera.position = Vector3.ZERO

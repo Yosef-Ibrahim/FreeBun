@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scripts/game_manager.gd" id="1_manager"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3_player"]
@@ -6,11 +6,19 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="6_hud"]
 [ext_resource type="PackedScene" path="res://scenes/ui/run_end.tscn" id="7_run_end"]
 [ext_resource type="PackedScene" path="res://scenes/ui/shop.tscn" id="8_shop"]
+[ext_resource type="PackedScene" path="res://scenes/ui/map_select.tscn" id="9_map_select"]
+[ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="10_pause"]
+[ext_resource type="PackedScene" path="res://scenes/ui/main_menu.tscn" id="11_main_menu"]
+[ext_resource type="PackedScene" path="res://scenes/ui/settings_menu.tscn" id="12_settings_menu"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_manager")
 
 [node name="LevelRoot" type="Node3D" parent="."]
+
+[node name="MenuCamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.94, 0.34, 0, -0.34, 0.94, 0, 2.5, 16.2)
+fov = 72.0
 
 [node name="Player" parent="." instance=ExtResource("3_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 14)
@@ -29,3 +37,11 @@ body_color = Color(0.92, 0.55, 0.16, 1)
 [node name="RunEnd" parent="." instance=ExtResource("7_run_end")]
 
 [node name="Shop" parent="." instance=ExtResource("8_shop")]
+
+[node name="MapSelect" parent="." instance=ExtResource("9_map_select")]
+
+[node name="PauseMenu" parent="." instance=ExtResource("10_pause")]
+
+[node name="MainMenu" parent="." instance=ExtResource("11_main_menu")]
+
+[node name="SettingsMenu" parent="." instance=ExtResource("12_settings_menu")]

@@ -58,7 +58,9 @@ right — say that explicitly instead of claiming a full playtest.
 | Talk | T (makes noise) |
 | Throw | LMB while holding |
 | Drop | Q |
-| Pause / free mouse | Esc |
+| Flashlight | F (toggle) |
+| Extract early | G (while on pad below quota) |
+| Pause menu | Esc (resume, restart, change map, settings, main menu, quit) |
 
 ## 4. Repo map
 
@@ -70,53 +72,84 @@ FreeBun/
   .gitignore               # ignores .godot/, exports, OS junk
   Play Game.bat
   Open Editor.bat
-  assets/CREDITS.md        # third-party asset log (empty so far)
+  assets/
+    CREDITS.md             # asset attribution log (original CC0 WAVs + procedural visuals)
+    audio/music/*.wav      # 6 seamless looping tracks (menu + 5 maps)
+    audio/sfx/*.wav        # 21 foley & comedy SFX files
   scenes/
-    main.tscn              # Main(game_manager) -> LevelRoot, Player, Buddy, Buddy2, HUD, RunEnd, Shop
-    player/player.tscn     # FPS body + clay hand viewmodel under Camera3D
+    main.tscn              # Main(game_manager) -> LevelRoot, MenuCamera, Player, Buddy, Buddy2, HUD, RunEnd, Shop, MapSelect, PauseMenu, MainMenu, SettingsMenu
+    player/player.tscn     # FPS body + animated clay-bot hands + Flashlight under Camera3D
     level/level_01.tscn    # Storage: pad NW, 13 loot, 2 monsters
     level/level_02.tscn    # Cold Storage: pad NE, 15 loot, 2 monsters
     level/level_03.tscn    # The Vault: pad MID, 17 loot, 3 monsters
+    level/level_04.tscn    # The Boiler Room: pad MID center, 19 loot, 3 monsters
+    level/level_05.tscn    # The Toy Attic: pad NW corner, 21 loot, 4 monsters
     loot/loot_box.tscn     # value 20, mass 2, "Box"
     loot/loot_vase.tscn    # value 50, mass 6, "Vase"
     loot/loot_statue.tscn  # value 120, mass 12, "Statue"
-    monster/monster.tscn   # group "monster"; clay body root "Mesh" + Eye/Ray + Hitbox
-    buddy/buddy.tscn       # clay body root "Mesh" + HoldPoint + NameLabel
+    monster/monster.tscn   # group "monster"; clay body root "Mesh" + Eye/Ray + NavAgent + Hitbox
+    buddy/buddy.tscn       # clay body root "Mesh" + HoldPoint + NavAgent + NameLabel
     hide/hide_spot.tscn
     ui/hud.tscn
     ui/run_end.tscn
     ui/shop.tscn           # hidden CanvasLayer; rows built at runtime
+    ui/map_select.tscn     # map chooser; accessible from MainMenu, PauseMenu, RunEnd
+    ui/pause_menu.tscn     # Esc menu: resume / restart / map / settings / main menu / quit
+    ui/main_menu.tscn      # title screen over live 3D level preview (Play/Maps/Shop/Settings/Help)
+    ui/settings_menu.tscn  # full settings (Audio/Controls/Camera & Display/HUD & Save reset)
   scripts/
-    game_manager.gd        # level loading, run timer, save, run end, shop wiring
-    player.gd              # FPS CharacterBody3D, health, hide, talk, death
+    settings.gd            # autoload Settings: persistent audio/controls/display/HUD settings
+    game_manager.gd        # menu/run flow, level loading, timer, save, UI wiring
+    levels.gd              # global class Levels: display data for every map
+    level_dressing.gd      # shared dressing node: ceiling, tiles, props, pad beacon
+    player.gd              # FPS CharacterBody3D, health, hide, talk, flashlight, bob/shake, death
     grabber.gd             # player carry (PD force), throw, drop
     loot.gd                # value/integrity/break/carrier/claimed_by
-    monster.gd             # EYES/EARS roles, wander, chase, jokes, stun, clay look
-    buddy.gd               # FOLLOW / FETCH / CARRY looting AI, clay look (BOLT/RUSTY)
-    nav_route.gd           # static room-graph doorway routing (bots)
+    monster.gd             # EYES/EARS roles, navmesh pathing, jokes, stun, articulated clay rig
+    buddy.gd               # FOLLOW / FETCH / CARRY AI, navmesh + NavRoute fallback, articulated rig
+    nav_route.gd           # static room-graph doorway routing fallback (bots)
+    nav_baker.gd           # procedural face-based NavigationMesh baker (zero GPU readback)
     hide_spot.gd           # StaticBody3D crate you can hide inside
     noise_bus.gd           # autoload NoiseBus: noise events for listener AI
-    sfx.gd                 # autoload Sfx: runtime-synthesized sounds
-    hud.gd                 # HUD API (set_money, set_hp, subtitles, ...)
-    run_end.gd             # result screen, retry/quit, Shop button
+    sfx.gd                 # autoload Sfx: loads 21 original WAV SFX files
+    music.gd               # autoload Music: seamless looping WAV tracks + chase intensity
+    main_menu.gd           # startup title menu & how-to-play overlay
+    settings_menu.gd       # full settings UI + reset defaults/progress
+    pause_menu.gd          # Esc pause menu + audio sliders
+    map_select.gd          # map picker with Esc support
+    hud.gd                 # HUD API (compass, damage flash, reboot countdown, FPS, subtitles)
+    run_end.gd             # result screen, retry/quit, Shop/Maps/MainMenu buttons
     shop.gd                # upgrade shop UI + purchase/start/back signals
     upgrades.gd            # global class Upgrades: catalog + cost curve
-    clay_kit.gd            # global class ClayKit: procedural clay look builders
-    extraction_zone.gd     # pad Area3D, player_arrived, value/count of loot inside
+    clay_kit.gd            # global class ClayKit: articulated clay-toy builders
+    extraction_zone.gd     # pad Area3D, player_arrived/left, loot_entered, value/count
 ```
 
 ## 5. Scene wiring (main.tscn + levels)
 
 - `Main` = `Node3D` with `game_manager.gd`. Children: `LevelRoot` (empty
   `Node3D`), `Player` (0, 0.1, 14), `Buddy` (3, 0.1, 13), `Buddy2` (-3, 0.1,
-  13.5), `HUD` (CanvasLayer), `RunEnd` (CanvasLayer), `Shop` (CanvasLayer).
+  13.5), `HUD` (CanvasLayer), `RunEnd` (CanvasLayer), `Shop` (CanvasLayer),
+  `MapSelect` (CanvasLayer, layer 3), `PauseMenu` (CanvasLayer, layer 4); the
+  last two use `process_mode = 3` because they work while the tree is paused.
 - **There is no level or monster in `main.tscn`.** `game_manager._ready()`
   instantiates `LEVEL_SCENES[level_index]` under `LevelRoot`, finds the pad via
   group `extraction` and monsters via group `monster`, injects `player`, sets
   each buddy's `pad_position`, and connects:
-  `buddy.comment -> hud.show_subtitle`, `player.health_changed -> hud.set_hp`,
-  `player.hidden_changed -> hud.set_hidden`, `zone.player_arrived -> _end_run`,
-  `run_end.shop_requested`, `shop.purchase_requested/start_requested/back_requested`.
+  `buddy.comment -> hud.show_subtitle`,   `player.health_changed -> hud.set_hp`, `player.hidden_changed -> hud.set_hidden`,
+  `zone.player_arrived -> _end_run`, `run_end.shop_requested`,
+  `run_end.map_requested`, `shop.purchase_requested/start_requested/back_requested`,
+  `map_select.map_chosen/back_requested`.
+- Map picker: `RunEnd` has a **Maps** button (always visible) and the pause
+  menu has **Change Map**. `game_manager` opens `MapSelect`, which lists every
+  map from `Levels.DEFS`. Choosing a map sets `level_index`, saves, unpauses and
+  reloads the scene, so the chosen map sticks until the player picks another one
+  (or wins and advances). `Back` returns to the pause menu or the run end,
+  depending on who opened the picker (`_map_from_pause`).
+- Pause: `PauseMenu` owns Esc. It pauses the tree, frees the mouse and offers
+  Resume / Restart Run / Change Map / Quit plus Music and Sounds sliders.
+  `game_manager` sets `pause_menu.can_open = false` while the run-end screen is
+  up, so Esc never fights the result screen.
 - Buddy2 overrides exports in the scene: `buddy_name = "Rusty"`, `style = 1`
   (RUSTY clay look), orange body.
 - Levels own their monsters: `monster.tscn` is always in group `monster`, so
@@ -227,9 +260,15 @@ Layer numbers in `project.godot` names:
 ### monster.gd
 - `CharacterBody3D`, role export: `WATCHER` (EYES) or `LISTENER` (EARS), plus
   `display_name`, `body_color` (material override applied at runtime), `sight_range`.
-- Direct steering (no navmesh yet). Wanders around a home anchor within
-  `wander_radius` every 3-6 s; WATCHER chases when the player is within
-  `sight_range` and LOS (`Eye/Ray`, world mask). `player.hidden` blocks vision.
+- Movement: a `NavigationAgent3D` follows the level navmesh (see 7.14).
+  Wanders around a home anchor within `wander_radius` every 3-6 s; WATCHER
+  chases when the player is within `sight_range` and LOS (`Eye/Ray`, world
+  mask). `player.hidden` blocks vision.
+- `_move_to(goal, speed, delta)` re-targets the agent every 0.25 s (or when the
+  goal moves > 1 m) and steps along the path. If the navmesh is not synced yet
+  or the path is empty, it falls back to direct steering, so monsters work even
+  if a level has no `NavBaker`.
+- The stuck-in-chase sidestep from M2 is still there as a safety net.
 - LISTENER: sight 6 m but subscribes to `NoiseBus.noise_made` (hearing 28 m),
   walks to the noise (`investigate_speed`) for 7 s, "SNIFF SNIFF" if it finds
   nothing. Loot impacts and player talking emit noise.
@@ -355,6 +394,20 @@ Layer numbers in `project.godot` names:
   (-18, 0, 3), 17 loot (statues up to $180), 4 extra pillars, 3 monsters:
   THE WARDEN (watcher, -9, 4), THE CROOK (watcher, 12, -12),
   THE WHISPER (listener, -10, 10, hearing 32).
+- `level_04` The Boiler Room: rust/steel palette, long wall pipes and boiler
+  tanks, pad in MID (-8, 0, 3.5), 19 loot (statues up to $170), 3 monsters:
+  PIPEWORK (watcher, -9, -1), THE STOKER (watcher, 12, -12),
+  CLANK (listener, -10, -10, hearing 30).
+- `level_05` The Toy Attic: violet dusk palette, floor toy blocks and fairy
+  lights, pad in the NW corner (-16, 0, -13), 21 loot (statues up to $180),
+  4 monsters: THE CHOIR (watcher, 7, 4), MR. GRIN (watcher, -9, -8),
+  THE NANNY (watcher, 12, -13), TINY TIM (listener, -12, 10, hearing 30).
+- **Dressing layer:** every level has a `Dressing` node (`level_dressing.gd`)
+  with a `look` enum and palette exports. It adds the ceiling + beams, checker
+  floor tiles, wall skirting/rail, hanging lamp fixtures, wall crates/barrels,
+  theme props (rugs / ice / gold / pipes+tanks / toy blocks+fairy lights) and a
+  glowing beacon + corner posts + ring over the extraction pad. It never moves
+  walls or doorways, so `NavRoute` stays valid.
 - Keep the south spawn area open; keep the map walkable end-to-end in under 90 s;
   keep doorways >= 2 m wide for bots and loot.
 - Adding a level = new scene + append preload to `LEVEL_SCENES` (index saved in
@@ -386,13 +439,17 @@ Layer numbers in `project.godot` names:
 | Death debris bolts | 6 |
 | Buddy follow / move / carry speed | 3.0 m / 4.2 / 3.0 (mass-scaled) |
 | Buddy search radius / max route distance | 22 m / 30 m |
-| Levels / loot / monsters | 3 / 13-15-17 / 2-2-3 |
+| Levels / loot / monsters | 5 / 13-15-17-19-21 / 2-2-3-3-4 |
 | Upgrade max level / cost growth | 5 / x1.6 |
 | Upgrade bases | speed 100, vitality 120, grip 150, buddy 80 |
 | Upgrade effects | +8% speed, +20 HP, +10% grip force, +8% buddy speed per level |
+| Navmesh cell / agent radius / height | 0.25 / 0.6 / 2.0 m |
+| Music loop / note gap | 8 s drone / 1.8-3.8 s |
+| Default music / sfx volume | 0.7 / 0.85 |
+| Footstep distance | 2.2 m |
 | Character look | procedural primitives only; roughness 0.85-1.0; ~18-22 meshes each |
 
-## 10. Current status (2026-12-10)
+## 10. Current status (2026-12-10, map + art pass)
 
 - M1 scaffold + polish round 1 complete; headless runs are clean.
 - M2 comedy pass built: procedural SFX (13 sounds, no audio files), ragdoll-ish
@@ -427,8 +484,32 @@ Layer numbers in `project.godot` names:
   0.04-2.58). Player also has a clay fist/sleeve viewmodel under
   `Head/Camera3D/Viewmodel` (visual only). Manual visual playtest pending;
   headless cannot judge the look.
+- Map + art pass (2026-12-10): `level_04` (The Boiler Room) and `level_05`
+  (The Toy Attic) added, so there are 5 maps. A shared `level_dressing.gd` node
+  now gives every map a ceiling with beams, checker floor tiles, wall trim,
+  lamp fixtures, wall crates/barrels, themed props and a glowing pad beacon.
+  `Levels.DEFS` + `MapSelect` (Maps button on the run end) let the player load
+  any map; the choice is saved as `level_index`. `ClayKit` characters got more
+  parts (eyebrows, claws, teeth, ear fluff, panels, patches). Headless: import
+  clean; smoke harness confirmed 5 picker cards, per-map loot/monster counts
+  13/15/17/19/21 and 2/2/3/3/4, one pad each and 101-121 dressing parts;
+  40 s run clean. Visual look is NOT verified (headless cannot render).
+- Pause / audio / navmesh pass (2026-12-10): real Esc pause menu (resume,
+  restart, change map, quit, music + sound sliders saved to `[audio]`);
+  layered runtime-synthesized SFX (17 sounds, new step/menu/buy/alert) with a
+  `SFX` bus; new `Music` autoload with a per-map procedural drone + notes and a
+  `Music` bus; monsters now path on a runtime-baked NavigationMesh
+  (`nav_baker.gd`, NavigationAgent3D) with direct-steering fallback. Headless:
+  import clean; harness confirmed pause/unpause, navmesh polys 226 and a
+  25-point path across the map, a monster moving 3.8 m along it, 17 SFX
+  streams, music playing, buses Music/SFX; 60 s run clean (3 benign navmesh
+  bake precision warnings). Audio quality and menu look are NOT verified by ear
+  or eye — that needs a manual playtest.
 - Known limitations / next steps:
-  - No real audio assets or music yet; all sounds are synthesized beeps.
+  - Audio is still generated in code, not recorded. It sounds richer now but
+    real recorded sounds/music would need licensed files in `assets/` plus a
+    `CREDITS.md` entry.
+  - Monsters use the navmesh, buddies still use `NavRoute`. Unify them later.
   - Monster pathing is direct steering + sidestep; can still hug walls in complex
     rooms. Navmesh was NOT shipped in M3; top candidate for M4.
   - Shop upgrades are deliberately applied on scene reload, not live.

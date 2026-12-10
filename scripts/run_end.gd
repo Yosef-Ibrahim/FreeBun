@@ -1,6 +1,8 @@
 extends CanvasLayer
 
 signal shop_requested
+signal map_requested
+signal main_menu_requested
 
 @onready var title_label: Label = $Panel/VBox/Title
 @onready var subtitle_label: Label = $Panel/VBox/Subtitle
@@ -9,12 +11,16 @@ signal shop_requested
 @onready var wallet_value: Label = $Panel/VBox/Stats/WalletRow/Value
 @onready var items_value: Label = $Panel/VBox/Stats/ItemsRow/Value
 @onready var shop_button: Button = $Panel/VBox/Buttons/Shop
+@onready var map_button: Button = $Panel/VBox/Buttons/Maps
 @onready var retry_button: Button = $Panel/VBox/Buttons/Retry
+@onready var menu_button: Button = $Panel/VBox/Buttons/MainMenu
 @onready var quit_button: Button = $Panel/VBox/Buttons/Quit
 
 func _ready() -> void:
 	shop_button.pressed.connect(_on_shop_pressed)
+	map_button.pressed.connect(_on_map_pressed)
 	retry_button.pressed.connect(_on_retry_pressed)
+	menu_button.pressed.connect(_on_menu_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
 	visible = false
 
@@ -36,11 +42,23 @@ func show_result(earned: int, quota: int, wallet: int, items: int, success: bool
 	visible = true
 
 func _on_shop_pressed() -> void:
+	Sfx.play("menu", 1.0, -10.0)
 	shop_requested.emit()
 
+func _on_map_pressed() -> void:
+	Sfx.play("menu", 1.0, -10.0)
+	map_requested.emit()
+
 func _on_retry_pressed() -> void:
+	Sfx.play("menu", 1.1, -8.0)
+	Settings.start_in_menu = false
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+func _on_menu_pressed() -> void:
+	Sfx.play("menu", 0.95, -10.0)
+	visible = false
+	main_menu_requested.emit()
 
 func _on_quit_pressed() -> void:
 	get_tree().quit()

@@ -136,19 +136,31 @@ theme_override_constants/separation = 12
 alignment = 1
 
 [node name="Shop" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(150, 44)
+custom_minimum_size = Vector2(140, 44)
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
 text = "Shop"
 
+[node name="Maps" type="Button" parent="Panel/VBox/Buttons"]
+custom_minimum_size = Vector2(140, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Maps"
+
 [node name="Retry" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(150, 44)
+custom_minimum_size = Vector2(140, 44)
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
 text = "Retry"
 
+[node name="MainMenu" type="Button" parent="Panel/VBox/Buttons"]
+custom_minimum_size = Vector2(130, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Menu"
+
 [node name="Quit" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(150, 44)
+custom_minimum_size = Vector2(140, 44)
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
 text = "Quit"

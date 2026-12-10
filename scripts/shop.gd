@@ -14,13 +14,20 @@ var rows: Dictionary = {}
 @onready var start_button: Button = $Panel/VBox/Buttons/Start
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	back_button.pressed.connect(_on_back_pressed)
 	start_button.pressed.connect(_on_start_pressed)
 	visible = false
 
-func open(wallet: int, levels: Dictionary) -> void:
+func _unhandled_input(event: InputEvent) -> void:
+	if visible and event.is_action_pressed("pause"):
+		get_viewport().set_input_as_handled()
+		_on_back_pressed()
+
+func open(wallet: int, levels: Dictionary, start_text := "Start Next Run") -> void:
 	money = wallet
 	upgrade_levels = levels
+	start_button.text = start_text
 	for id in Upgrades.DEFS:
 		_build_row(id)
 	_refresh()
@@ -89,7 +96,9 @@ func _on_buy_pressed(id: String) -> void:
 	purchase_requested.emit(id)
 
 func _on_back_pressed() -> void:
+	Sfx.play("menu", 0.95, -10.0)
 	back_requested.emit()
 
 func _on_start_pressed() -> void:
+	Sfx.play("menu", 1.1, -8.0)
 	start_requested.emit()

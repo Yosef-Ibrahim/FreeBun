@@ -1,4 +1,4 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/loot.gd" id="1_loot"]
 
@@ -9,7 +9,23 @@ size = Vector3(0.7, 0.7, 0.7)
 size = Vector3(0.7, 0.7, 0.7)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1"]
-albedo_color = Color(0.95, 0.72, 0.22, 1)
+albedo_color = Color(0.9, 0.65, 0.2, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="trim_mat"]
+albedo_color = Color(0.42, 0.27, 0.14, 1)
+roughness = 0.75
+
+[sub_resource type="StandardMaterial3D" id="brass_mat"]
+albedo_color = Color(1.0, 0.86, 0.36, 1)
+metallic = 0.45
+roughness = 0.35
+
+[sub_resource type="BoxMesh" id="band_x"]
+size = Vector3(0.74, 0.1, 0.74)
+
+[sub_resource type="BoxMesh" id="clasp_mesh"]
+size = Vector3(0.18, 0.18, 0.06)
 
 [node name="LootBox" type="RigidBody3D"]
 mass = 2.0
@@ -24,6 +40,21 @@ display_name = "Box"
 [node name="Mesh" type="MeshInstance3D" parent="."]
 mesh = SubResource("BoxMesh_1")
 surface_material_override/0 = SubResource("StandardMaterial3D_1")
+
+[node name="BandTop" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.24, 0)
+mesh = SubResource("band_x")
+surface_material_override/0 = SubResource("trim_mat")
+
+[node name="BandBot" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.24, 0)
+mesh = SubResource("band_x")
+surface_material_override/0 = SubResource("trim_mat")
+
+[node name="Clasp" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, -0.36)
+mesh = SubResource("clasp_mesh")
+surface_material_override/0 = SubResource("brass_mat")
 
 [node name="Collision" type="CollisionShape3D" parent="."]
 shape = SubResource("BoxShape3D_1")

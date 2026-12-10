@@ -47,6 +47,15 @@ var sniffed := false
 @onready var ray: RayCast3D = $Eye/Ray
 @onready var hitbox: Area3D = $Hitbox
 @onready var body_mesh: MeshInstance3D = $Mesh
+@onready var nav_agent: NavigationAgent3D = $NavAgent
+
+var nav_ok := false
+var nav_timer := 0.0
+var nav_goal := Vector3.ZERO
+var rig: Dictionary = {}
+var anim_time := 0.0
+var walk_phase := 0.0
+var chomp_timer := 0.0
 
 func _ready() -> void:
 	home = global_position
@@ -88,7 +97,7 @@ func _build_name_tag() -> void:
 	add_child(tag)
 
 func _build_look() -> void:
-	ClayKit.build_monster(body_mesh, role == Role.WATCHER, body_color)
+	rig = ClayKit.build_monster(body_mesh, role == Role.WATCHER, body_color)
 
 func _on_noise_made(position: Vector3, loudness: float, source: Node) -> void:
 	if role != Role.LISTENER or source == self:
@@ -155,14 +164,15 @@ func _physics_process(delta: float) -> void:
 		taunt_timer -= delta
 		if taunt_timer <= 0.0:
 			taunt_timer = taunt_interval
+			chomp_timer = 0.7
 			_emote("NOM NOM", 0.9)
 			Sfx.play("honk", randf_range(1.15, 1.35), -14.0)
 		if sidestep_time > 0.0:
 			sidestep_time -= delta
 			velocity = sidestep_dir * move_speed
+			move_and_slide()
 		else:
-			velocity = to_player.normalized() * move_speed
-		move_and_slide()
+			_move_to(player.global_position, move_speed, delta)
 		_face_velocity()
 		if sidestep_time <= 0.0:
 			if velocity.length() < 0.2:
@@ -185,9 +195,11 @@ func _physics_process(delta: float) -> void:
 			_start_sulk()
 			return
 		if role == Role.LISTENER and investigate_timer > 0.0:
-			_investigate()
+			_investigate(delta)
+			_animate_rig(delta)
 			return
 		_wander(delta)
+	_animate_rig(delta)
 
 func _can_see_player() -> bool:
 	if player == null or player.hidden:
@@ -198,18 +210,18 @@ func _can_see_player() -> bool:
 		return false
 	return _has_line_of_sight()
 
-func _investigate() -> void:
+func _investigate(delta: float) -> void:
 	var to_point: Vector3 = investigate_pos - global_position
 	to_point.y = 0.0
 	if to_point.length() > 1.2:
-		velocity = to_point.normalized() * investigate_speed
+		_move_to(investigate_pos, investigate_speed, delta)
 	else:
 		velocity = Vector3.ZERO
+		move_and_slide()
 		if not sniffed:
 			sniffed = true
 			_emote("SNIFF SNIFF", 1.8)
 			Sfx.play("honk", 1.6, -16.0)
-	move_and_slide()
 	_face_velocity()
 
 func _wander(delta: float) -> void:
@@ -231,10 +243,10 @@ func _wander(delta: float) -> void:
 	var to_target: Vector3 = wander_target - global_position
 	to_target.y = 0.0
 	if to_target.length() > 0.6:
-		velocity = to_target.normalized() * wander_speed
+		_move_to(wander_target, wander_speed, delta)
 	else:
 		velocity = Vector3.ZERO
-	move_and_slide()
+		move_and_slide()
 	_face_velocity()
 
 	var hit_wall := false
@@ -254,6 +266,42 @@ func _face_velocity() -> void:
 	if velocity.length() > 0.2:
 		rotation.y = atan2(-velocity.x, -velocity.z)
 
+## Walk toward `goal` using the baked navmesh, with a direct-steering fallback
+## for the first frames (or if the target is off the mesh).
+func _move_to(goal: Vector3, speed: float, delta: float) -> void:
+	if not _nav_ready():
+		_direct_move(goal, speed)
+		return
+	nav_timer -= delta
+	if nav_timer <= 0.0 or nav_goal.distance_to(goal) > 1.0:
+		nav_timer = 0.25
+		nav_goal = goal
+		nav_agent.target_position = goal
+	if nav_agent.is_navigation_finished() or nav_agent.get_current_navigation_path().size() < 2:
+		_direct_move(goal, speed)
+		return
+	var step: Vector3 = nav_agent.get_next_path_position() - global_position
+	step.y = 0.0
+	if step.length() < 0.05:
+		velocity = Vector3.ZERO
+	else:
+		velocity = step.normalized() * speed
+	move_and_slide()
+
+func _direct_move(goal: Vector3, speed: float) -> void:
+	var dir: Vector3 = goal - global_position
+	dir.y = 0.0
+	velocity = dir.normalized() * speed if dir.length() > 0.15 else Vector3.ZERO
+	move_and_slide()
+
+func _nav_ready() -> bool:
+	if nav_ok:
+		return true
+	var map := get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(map) > 0:
+		nav_ok = true
+	return nav_ok
+
 func _has_line_of_sight() -> bool:
 	ray.target_position = ray.to_local(player.global_position + Vector3(0.0, 1.2, 0.0))
 	ray.force_raycast_update()
@@ -263,6 +311,7 @@ func _on_spot() -> void:
 	if spot_cooldown > 0.0:
 		return
 	spot_cooldown = 8.0
+	chomp_timer = 0.55
 	_emote("HONK!", 1.0)
 	Sfx.play("honk", randf_range(0.9, 1.1), -8.0)
 	var tw := create_tween()
@@ -312,3 +361,60 @@ func _stun() -> void:
 	if daze_timer > 0.0:
 		return
 	_daze(stun_duration, "BONK!", "boing")
+
+func is_chasing() -> bool:
+	return was_chasing and daze_timer <= 0.0 and sulk_timer <= 0.0
+
+func _animate_rig(delta: float) -> void:
+	if rig.is_empty():
+		return
+	anim_time += delta
+	chomp_timer = maxf(chomp_timer - delta, 0.0)
+	var spd := Vector2(velocity.x, velocity.z).length()
+	var moving := spd > 0.2
+	if moving:
+		walk_phase += delta * spd * 2.2
+	var stride := sin(walk_phase) * (0.72 if was_chasing else 0.48) if moving else 0.0
+
+	if daze_timer <= 0.0 and dance_timer <= 0.0:
+		body_mesh.position.y = base_mesh_y + (absf(sin(walk_phase)) * 0.09 if moving else sin(anim_time * 2.0) * 0.025)
+
+	var left_leg: Node3D = rig.get("left_leg")
+	var right_leg: Node3D = rig.get("right_leg")
+	if left_leg != null:
+		left_leg.rotation.x = stride
+	if right_leg != null:
+		right_leg.rotation.x = -stride
+
+	var left_arm: Node3D = rig.get("left_arm")
+	var right_arm: Node3D = rig.get("right_arm")
+	var reach := 1.15 if was_chasing else 0.0
+	var arm_sway := sin(walk_phase * (1.3 if was_chasing else 1.0)) * 0.55
+	if left_arm != null:
+		left_arm.rotation.x = lerpf(left_arm.rotation.x, reach - arm_sway * (0.5 if was_chasing else 0.8), minf(delta * 8.0, 1.0))
+	if right_arm != null:
+		right_arm.rotation.x = lerpf(right_arm.rotation.x, reach + arm_sway * (0.5 if was_chasing else 0.8), minf(delta * 8.0, 1.0))
+
+	var left_ear: Node3D = rig.get("left_ear")
+	var right_ear: Node3D = rig.get("right_ear")
+	var ear_perk := 0.32 if investigate_timer > 0.0 else 0.0
+	var ear_flap := sin(anim_time * (9.0 if investigate_timer > 0.0 else 3.2)) * (0.18 if investigate_timer > 0.0 or moving else 0.06)
+	if left_ear != null:
+		left_ear.rotation.z = ear_perk + ear_flap
+	if right_ear != null:
+		right_ear.rotation.z = -ear_perk - ear_flap
+
+	var eyelid: Node3D = rig.get("eyelid")
+	if eyelid != null:
+		eyelid.position.y = 0.45 if was_chasing else (0.42 if sulk_timer > 0.0 else 0.54)
+		eyelid.rotation.z = 0.14 if was_chasing else 0.0
+
+	var eye_pupil: Node3D = rig.get("eye_pupil")
+	if eye_pupil != null:
+		eye_pupil.position.x = sin(anim_time * 3.1) * (0.015 if was_chasing else 0.045)
+
+	var jaw: Node3D = rig.get("jaw")
+	if jaw != null:
+		var chomp := absf(sin(anim_time * 18.0)) * 0.55 if chomp_timer > 0.0 else (0.18 if was_chasing else 0.04)
+		jaw.scale.y = 1.0 + chomp
+		jaw.position.y = -0.05 - chomp * 0.04
