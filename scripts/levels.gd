@@ -11,6 +11,7 @@ const DEFS := [
 		"monsters": 2,
 		"color": Color(0.92, 0.68, 0.34),
 		"difficulty": "Easy",
+		"time": 480,
 		"preview": "res://assets/previews/map_1.png",
 	},
 	{
@@ -20,6 +21,7 @@ const DEFS := [
 		"monsters": 2,
 		"color": Color(0.44, 0.74, 0.94),
 		"difficulty": "Normal",
+		"time": 480,
 		"preview": "res://assets/previews/map_2.png",
 	},
 	{
@@ -29,6 +31,7 @@ const DEFS := [
 		"monsters": 3,
 		"color": Color(1.0, 0.66, 0.36),
 		"difficulty": "Hard",
+		"time": 540,
 		"preview": "res://assets/previews/map_3.png",
 	},
 	{
@@ -38,6 +41,7 @@ const DEFS := [
 		"monsters": 3,
 		"color": Color(0.9, 0.5, 0.34),
 		"difficulty": "Hard",
+		"time": 540,
 		"preview": "res://assets/previews/map_4.png",
 	},
 	{
@@ -47,7 +51,18 @@ const DEFS := [
 		"monsters": 4,
 		"color": Color(0.76, 0.58, 0.98),
 		"difficulty": "Insane",
+		"time": 600,
 		"preview": "res://assets/previews/map_5.png",
+	},
+	{
+		"name": "The Pyramid",
+		"tagline": "A colossal 90 x 70 m tomb. Bring the cart.",
+		"loot": 23,
+		"monsters": 5,
+		"color": Color(0.95, 0.72, 0.32),
+		"difficulty": "Insane",
+		"time": 900,
+		"preview": "res://assets/previews/map_6.png",
 	},
 ]
 
@@ -59,3 +74,6 @@ static func def_at(index: int) -> Dictionary:
 
 static func title(index: int) -> String:
 	return str(def_at(index)["name"])
+
+static func run_time(index: int) -> float:
+	return float(def_at(index).get("time", 480))

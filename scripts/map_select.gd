@@ -107,8 +107,9 @@ func _make_card(index: int) -> Button:
 	info.add_child(tag_lbl)
 
 	var meta_lbl := Label.new()
-	meta_lbl.text = "%d loot  ·  %d monsters  ·  %s" % [
-		int(def["loot"]), int(def["monsters"]), str(def["difficulty"]),
+	meta_lbl.text = "%d loot  ·  %d monsters\nTime %s  ·  %s" % [
+		int(def["loot"]), int(def["monsters"]),
+		_fmt_time(float(def.get("time", 480))), str(def["difficulty"]),
 	]
 	meta_lbl.add_theme_font_size_override("font_size", 13)
 	meta_lbl.add_theme_color_override("font_color", color.lightened(0.25))
@@ -116,6 +117,10 @@ func _make_card(index: int) -> Button:
 	info.add_child(meta_lbl)
 
 	return card
+
+func _fmt_time(seconds: float) -> String:
+	var total := int(seconds)
+	return "%d:%02d" % [int(float(total) / 60.0), total % 60]
 
 func _card_style(color: Color, hover: bool, selected: bool) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()

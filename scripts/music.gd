@@ -9,6 +9,7 @@ const TRACKS := [
 	"res://assets/audio/music/vault.wav",
 	"res://assets/audio/music/boiler.wav",
 	"res://assets/audio/music/attic.wav",
+	"res://assets/audio/music/pyramid.wav",
 ]
 const MENU_TRACK := "res://assets/audio/music/menu.wav"
 

@@ -2,7 +2,7 @@ extends CharacterBody3D
 
 signal comment(text: String)
 
-enum State { FOLLOW, FETCH, CARRY }
+enum State { FOLLOW, FETCH, CARRY, ASSIST, ASSIST_CARRY }
 enum Style { BOLT, RUSTY }
 
 @export var buddy_name := "Bolt"
@@ -15,6 +15,8 @@ enum Style { BOLT, RUSTY }
 @export var carry_damping := 12.0
 @export var max_carry_force := 3000.0
 @export var search_radius := 22.0
+@export var assist_radius := 18.0
+@export var turn_speed := 8.0
 
 var state: int = State.FOLLOW
 var player
@@ -22,6 +24,7 @@ var target_loot = null
 var held = null
 var pad_position := Vector3.ZERO
 var scan_timer := 0.0
+var assist_scan := 0.0
 var talk_timer := 9.0
 var route: Array = []
 var route_index := 0
@@ -34,6 +37,8 @@ var has_destination := false
 var stuck_timer := 0.0
 var sidestep_timer := 0.0
 var sidestep_dir := Vector3.ZERO
+var stuck_cycles := 0
+var ride_timer := 0.0
 var rig: Dictionary = {}
 var anim_time := 0.0
 var walk_phase := 0.0
@@ -79,6 +84,7 @@ func _physics_process(delta: float) -> void:
 	if held != null:
 		_apply_carry_force()
 
+	var before := global_position
 	match state:
 		State.FOLLOW:
 			_state_follow(delta)
@@ -86,8 +92,12 @@ func _physics_process(delta: float) -> void:
 			_state_fetch(delta)
 		State.CARRY:
 			_state_carry(delta)
+		State.ASSIST:
+			_state_assist(delta)
+		State.ASSIST_CARRY:
+			_state_assist_carry(delta)
 
-	_face_velocity()
+	_face_motion(delta, global_position - before)
 	_animate_rig(delta)
 
 func _state_follow(delta: float) -> void:
@@ -100,6 +110,16 @@ func _state_follow(delta: float) -> void:
 		move_and_slide()
 	else:
 		_move_along_route(move_speed, delta)
+
+	assist_scan -= delta
+	if assist_scan <= 0.0:
+		assist_scan = 0.5
+		var heavy = _find_heavy_assist()
+		if heavy != null:
+			target_loot = heavy
+			_set_destination(heavy.global_position)
+			state = State.ASSIST
+			return
 
 	scan_timer -= delta
 	if scan_timer <= 0.0:
@@ -115,6 +135,8 @@ func _find_loot():
 	var best = null
 	var best_dist := search_radius * search_radius
 	for node in get_tree().get_nodes_in_group("loot"):
+		if int(node.get("required_carriers")) > 1:
+			continue
 		if node.delivered or node.carrier != null:
 			continue
 		if node.claimed_by != null and node.claimed_by != self and is_instance_valid(node.claimed_by):
@@ -125,6 +147,21 @@ func _find_loot():
 			best = node
 	return best
 
+func _find_heavy_assist():
+	if player == null or held != null or not player.alive:
+		return null
+	var grabber = player.grabber
+	if grabber == null or not is_instance_valid(grabber) or grabber.held == null:
+		return null
+	var loot = grabber.held
+	if not is_instance_valid(loot) or int(loot.get("required_carriers")) <= 1:
+		return null
+	if bool(loot.call("is_fully_carried")):
+		return null
+	if global_position.distance_to(player.global_position) > assist_radius:
+		return null
+	return loot
+
 func _state_fetch(delta: float) -> void:
 	if not is_instance_valid(target_loot):
 		_abort_fetch()
@@ -132,6 +169,16 @@ func _state_fetch(delta: float) -> void:
 	if target_loot.delivered or (target_loot.carrier != null and target_loot.carrier != self):
 		_abort_fetch()
 		return
+	assist_scan -= delta
+	if assist_scan <= 0.0:
+		assist_scan = 0.5
+		var heavy = _find_heavy_assist()
+		if heavy != null:
+			_abort_fetch()
+			target_loot = heavy
+			_set_destination(heavy.global_position)
+			state = State.ASSIST
+			return
 	if global_position.distance_to(target_loot.global_position) < 1.8:
 		_pick_up(target_loot)
 		return
@@ -151,9 +198,10 @@ func _abort_fetch() -> void:
 
 func _pick_up(body) -> void:
 	held = body
-	held.carrier = self
-	held.claimed_by = null
-	held.add_collision_exception_with(self)
+	if not bool(held.call("add_carrier", self, hold_point, carry_follow, carry_damping, max_carry_force)):
+		held = null
+		_abort_fetch()
+		return
 	target_loot = null
 	_set_destination(pad_position)
 	state = State.CARRY
@@ -181,8 +229,11 @@ func _carry_move_speed() -> float:
 
 func _deliver() -> void:
 	if held != null:
-		held.remove_collision_exception_with(self)
-		held.carrier = null
+		if held.has_method("remove_carrier"):
+			held.call("remove_carrier", self)
+		else:
+			held.remove_collision_exception_with(self)
+			held.carrier = null
 		held.delivered = true
 		held = null
 		route.clear()
@@ -194,6 +245,84 @@ func _deliver() -> void:
 		var tw := create_tween()
 		tw.tween_property(self, "hop_offset", 0.38, 0.14).set_ease(Tween.EASE_OUT)
 		tw.tween_property(self, "hop_offset", 0.0, 0.18).set_ease(Tween.EASE_IN)
+
+func _state_assist(delta: float) -> void:
+	if not is_instance_valid(target_loot):
+		_abort_assist()
+		return
+	var loot = target_loot
+	var grabber = player.grabber if player != null else null
+	if grabber == null or not is_instance_valid(grabber) or grabber.held != loot:
+		_abort_assist()
+		return
+	if bool(loot.call("is_fully_carried")):
+		_abort_assist()
+		return
+	if global_position.distance_to(loot.global_position) < 1.8:
+		_attach_assist(loot)
+		return
+	route_timer -= delta
+	if route_timer <= 0.0:
+		route_timer = 0.4
+		_set_destination(loot.global_position)
+	_move_along_route(move_speed, delta)
+
+func _attach_assist(loot) -> void:
+	held = loot
+	if not bool(held.call("add_carrier", self, hold_point, carry_follow, carry_damping, max_carry_force)):
+		held = null
+		_abort_assist()
+		return
+	target_loot = null
+	state = State.ASSIST_CARRY
+	Sfx.play("pickup", 1.1, -12.0)
+	_say("%s: I got the other side! Lift together!" % buddy_name)
+
+func _state_assist_carry(delta: float) -> void:
+	if not is_instance_valid(held) or player == null or not player.alive:
+		_detach_assist()
+		return
+	var grabber = player.grabber
+	if grabber == null or not is_instance_valid(grabber) or grabber.held != held:
+		_detach_assist()
+		return
+	if not bool(held.call("is_fully_carried")):
+		_detach_assist()
+		return
+	route_timer -= delta
+	if route_timer <= 0.0:
+		route_timer = 0.4
+		_set_destination(player.global_position)
+	if global_position.distance_to(player.global_position) > follow_distance:
+		_move_along_route(move_speed, delta)
+	else:
+		velocity = Vector3.ZERO
+		move_and_slide()
+
+func _detach_assist() -> void:
+	if held != null and is_instance_valid(held):
+		if held.has_method("remove_carrier"):
+			held.call("remove_carrier", self)
+		else:
+			held.remove_collision_exception_with(self)
+			held.carrier = null
+	held = null
+	target_loot = null
+	route.clear()
+	route_index = 0
+	has_destination = false
+	state = State.FOLLOW
+	if player != null:
+		_set_destination(player.global_position)
+
+func _abort_assist() -> void:
+	target_loot = null
+	route.clear()
+	route_index = 0
+	has_destination = false
+	state = State.FOLLOW
+	if player != null:
+		_set_destination(player.global_position)
 
 func _set_destination(target: Vector3) -> void:
 	active_destination = target
@@ -234,18 +363,17 @@ func _move_along_route(speed: float, delta: float) -> void:
 		_move_toward(route[route_index], 0.0, speed)
 
 	if velocity.length() < 0.2:
+		ride_timer = 0.0
 		stuck_timer += delta
-		if stuck_timer >= 0.9:
+		if stuck_timer >= 0.8:
 			stuck_timer = 0.0
-			sidestep_timer = 0.5
-			var forward := (active_destination - global_position)
-			forward.y = 0.0
-			if forward.length() < 0.01:
-				forward = Vector3.FORWARD
-			var side := forward.normalized().cross(Vector3.UP).normalized()
-			sidestep_dir = side * (1.0 if randf() < 0.5 else -1.0)
+			_start_sidestep()
 	else:
 		stuck_timer = maxf(stuck_timer - delta, 0.0)
+		ride_timer += delta
+		if ride_timer >= 0.8:
+			ride_timer = 0.0
+			stuck_cycles = 0
 
 func _nav_ready() -> bool:
 	if nav_ok:
@@ -258,6 +386,8 @@ func _nav_ready() -> bool:
 func _apply_carry_force() -> void:
 	if not is_instance_valid(held):
 		held = null
+		return
+	if int(held.get("required_carriers")) > 1 and (held.get("carriers") as Array).size() >= 2:
 		return
 	var to_target: Vector3 = hold_point.global_position - held.global_position
 	var desired := to_target * carry_follow
@@ -276,9 +406,69 @@ func _move_toward(target: Vector3, stop_distance: float, speed: float) -> void:
 	velocity = to_target.normalized() * speed
 	move_and_slide()
 
-func _face_velocity() -> void:
-	if velocity.length() > 0.2:
-		rotation.y = atan2(-velocity.x, -velocity.z)
+# Slide along the obstacle toward the destination instead of randomly
+# ping-ponging left/right (that flip-flop is what looked like spinning).
+func _start_sidestep() -> void:
+	if not has_destination:
+		return
+	stuck_cycles += 1
+	sidestep_timer = 0.65
+	var forward := active_destination - global_position
+	forward.y = 0.0
+	if forward.length() < 0.05:
+		forward = Vector3.FORWARD
+	forward = forward.normalized()
+	var normal := _wall_normal()
+	var dir := Vector3.ZERO
+	if normal.length() > 0.01:
+		var tangent := forward - normal * forward.dot(normal)
+		if tangent.length() > 0.1:
+			dir = tangent.normalized()
+		else:
+			dir = normal.cross(Vector3.UP).normalized() * (1.0 if randf() < 0.5 else -1.0)
+	else:
+		dir = forward.cross(Vector3.UP).normalized() * (1.0 if randf() < 0.5 else -1.0)
+	sidestep_dir = dir
+	if stuck_cycles >= 4:
+		stuck_cycles = 0
+		_recover_nudge()
+
+func _wall_normal() -> Vector3:
+	var normal := Vector3.ZERO
+	for i in get_slide_collision_count():
+		normal += get_slide_collision(i).get_normal()
+	normal.y = 0.0
+	if normal.length() < 0.01:
+		return Vector3.ZERO
+	return normal.normalized()
+
+# Last resort: hop to the nearest navmesh point toward the goal so a wedged
+# buddy (cart, crate, corner) never jiggles forever.
+func _recover_nudge() -> void:
+	var to_goal := active_destination - global_position
+	to_goal.y = 0.0
+	if to_goal.length() < 0.1:
+		return
+	var probe := global_position + to_goal.normalized() * 2.0
+	var point := probe
+	var map := get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(map) > 0:
+		point = NavigationServer3D.map_get_closest_point(map, probe)
+	global_position = Vector3(point.x, global_position.y, point.z)
+	velocity = Vector3.ZERO
+	_set_destination(active_destination)
+
+func _face_motion(delta: float, moved: Vector3) -> void:
+	var flat_speed := Vector3(moved.x, 0.0, moved.z).length() / maxf(delta, 0.0001)
+	var dir := Vector3.ZERO
+	if flat_speed > 0.4:
+		dir = moved
+	elif velocity.length() > 1.5:
+		dir = velocity
+	if dir.length() < 0.01:
+		return
+	var target_yaw := atan2(-dir.x, -dir.z)
+	rotation.y = lerp_angle(rotation.y, target_yaw, minf(turn_speed * delta, 1.0))
 
 func _say(text: String) -> void:
 	comment.emit(text)

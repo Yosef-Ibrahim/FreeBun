@@ -5,9 +5,10 @@ extends Node3D
 ## and a glowing beacon over the extraction pad.
 ## Put one of these in every level scene and pick a `look`.
 
-enum Look { STORAGE, COLD, VAULT, BOILER, ATTIC }
+enum Look { STORAGE, COLD, VAULT, BOILER, ATTIC, PYRAMID }
 
 @export var look: Look = Look.STORAGE
+@export var room_size := Vector2(44, 34)
 @export var wall_color := Color(0.56, 0.66, 0.62)
 @export var floor_color := Color(0.32, 0.26, 0.21)
 @export var prop_color := Color(0.78, 0.5, 0.24)
@@ -84,55 +85,64 @@ func _build_ceiling() -> void:
 	var ceil_color := wall_color.darkened(0.55)
 	var node := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
-	mesh.size = Vector3(44, 0.3, 34)
+	mesh.size = Vector3(room_size.x, 0.3, room_size.y)
 	node.mesh = mesh
 	node.material_override = _mat(ceil_color, 0.95)
 	node.position = Vector3(0, ceiling_height + 0.15, 0)
 	add_child(node)
 	# steel beams under the ceiling
 	var beam_color := wall_color.darkened(0.35)
-	for z in [-14.0, -7.0, 0.0, 7.0, 14.0]:
+	var beams_z := maxi(5, int(round(room_size.y / 6.8)) + 1)
+	for i in beams_z:
 		var beam := MeshInstance3D.new()
 		var bm := BoxMesh.new()
-		bm.size = Vector3(44, 0.22, 0.35)
+		bm.size = Vector3(room_size.x, 0.22, 0.35)
 		beam.mesh = bm
 		beam.material_override = _mat(beam_color, 0.8)
+		var z := -room_size.y * 0.5 + room_size.y * float(i) / float(beams_z - 1)
 		beam.position = Vector3(0, ceiling_height - 0.12, z)
 		add_child(beam)
-	for x in [-11.0, 11.0]:
+	var beams_x := maxi(3, int(round(room_size.x / 8.8)))
+	for i in beams_x:
 		var beam2 := MeshInstance3D.new()
 		var bm2 := BoxMesh.new()
-		bm2.size = Vector3(0.3, 0.2, 34)
+		bm2.size = Vector3(0.3, 0.2, room_size.y)
 		beam2.mesh = bm2
 		beam2.material_override = _mat(beam_color, 0.8)
+		var x := -room_size.x * 0.5 + room_size.x * float(i + 1) / float(beams_x + 1)
 		beam2.position = Vector3(x, ceiling_height - 0.25, 0)
 		add_child(beam2)
 
 func _build_floor_tiles() -> void:
-	var cols := 8
-	var rows := 6
-	var tile_w := 44.0 / cols
-	var tile_d := 34.0 / rows
+	var cols := maxi(8, int(round(room_size.x / 5.5)))
+	var rows := maxi(6, int(round(room_size.y / 5.7)))
+	var tile_w := room_size.x / cols
+	var tile_d := room_size.y / rows
 	var light := floor_color.lightened(0.06)
 	var dark := floor_color.darkened(0.1)
 	for c in cols:
 		for r in rows:
-			var pos := Vector3(-22.0 + tile_w * (c + 0.5), 0.012, -17.0 + tile_d * (r + 0.5))
+			var pos := Vector3(-room_size.x * 0.5 + tile_w * (c + 0.5), 0.012,
+				-room_size.y * 0.5 + tile_d * (r + 0.5))
 			var color: Color = light if (c + r) % 2 == 0 else dark
 			_add_mesh(_box(Vector3(tile_w - 0.12, 0.02, tile_d - 0.12)), color, pos, 0.98)
 
 func _build_wall_trim() -> void:
 	var trim := wall_color.lightened(0.18)
 	var dark := wall_color.darkened(0.4)
+	var half_x := room_size.x * 0.5
+	var half_z := room_size.y * 0.5
+	var lx := room_size.x - 0.4
+	var lz := room_size.y - 0.4
 	# skirting and a top rail on the outer walls
-	_add_mesh(_box(Vector3(43.6, 0.22, 0.16)), dark, Vector3(0, 0.12, -16.68), 0.85)
-	_add_mesh(_box(Vector3(43.6, 0.22, 0.16)), dark, Vector3(0, 0.12, 16.68), 0.85)
-	_add_mesh(_box(Vector3(0.16, 0.22, 33.6)), dark, Vector3(-21.68, 0.12, 0), 0.85)
-	_add_mesh(_box(Vector3(0.16, 0.22, 33.6)), dark, Vector3(21.68, 0.12, 0), 0.85)
-	_add_mesh(_box(Vector3(43.6, 0.2, 0.14)), trim, Vector3(0, 3.55, -16.7), 0.8)
-	_add_mesh(_box(Vector3(43.6, 0.2, 0.14)), trim, Vector3(0, 3.55, 16.7), 0.8)
-	_add_mesh(_box(Vector3(0.14, 0.2, 33.6)), trim, Vector3(-21.7, 3.55, 0), 0.8)
-	_add_mesh(_box(Vector3(0.14, 0.2, 33.6)), trim, Vector3(21.7, 3.55, 0), 0.8)
+	_add_mesh(_box(Vector3(lx, 0.22, 0.16)), dark, Vector3(0, 0.12, -half_z + 0.32), 0.85)
+	_add_mesh(_box(Vector3(lx, 0.22, 0.16)), dark, Vector3(0, 0.12, half_z - 0.32), 0.85)
+	_add_mesh(_box(Vector3(0.16, 0.22, lz)), dark, Vector3(-half_x + 0.32, 0.12, 0), 0.85)
+	_add_mesh(_box(Vector3(0.16, 0.22, lz)), dark, Vector3(half_x - 0.32, 0.12, 0), 0.85)
+	_add_mesh(_box(Vector3(lx, 0.2, 0.14)), trim, Vector3(0, 3.55, -half_z + 0.3), 0.8)
+	_add_mesh(_box(Vector3(lx, 0.2, 0.14)), trim, Vector3(0, 3.55, half_z - 0.3), 0.8)
+	_add_mesh(_box(Vector3(0.14, 0.2, lz)), trim, Vector3(-half_x + 0.3, 3.55, 0), 0.8)
+	_add_mesh(_box(Vector3(0.14, 0.2, lz)), trim, Vector3(half_x - 0.3, 3.55, 0), 0.8)
 	# room number plates by the doors
 	_add_mesh(_box(Vector3(1.1, 0.5, 0.06)), accent_color.darkened(0.3),
 		Vector3(-13, 3.1, 7.28), 0.6, Vector3.ZERO, Vector3.ONE, 0.6)
@@ -158,8 +168,17 @@ func _build_lamps() -> void:
 			spot + Vector3(0, -0.02, 0), 0.3, Vector3.ZERO, Vector3.ONE, 2.4)
 
 func _build_crates() -> void:
-	for i in CRATE_SPOTS.size():
-		var spot: Vector3 = CRATE_SPOTS[i]
+	var spots: Array = CRATE_SPOTS.duplicate()
+	if room_size.x > 46.0:
+		var half_x := room_size.x * 0.5
+		var half_z := room_size.y * 0.5
+		for z in [-half_z + 2.0, -half_z * 0.25, half_z * 0.35, half_z - 2.0]:
+			spots.append(Vector3(-half_x + 1.7, 0, z))
+			spots.append(Vector3(half_x - 1.7, 0, z))
+		for x in [-half_x * 0.45, half_x * 0.45]:
+			spots.append(Vector3(x, 0, -half_z + 1.7))
+	for i in spots.size():
+		var spot: Vector3 = spots[i]
 		var size := 1.1 + float(i % 3) * 0.15
 		_crate(spot, size, float(i) * 0.7)
 		if i % 4 == 0:
@@ -239,6 +258,8 @@ func _build_look_extras() -> void:
 			_build_pipes()
 		Look.ATTIC:
 			_build_toys()
+		Look.PYRAMID:
+			_build_pyramid()
 
 func _build_rugs() -> void:
 	var rug := prop_color.darkened(0.5)
@@ -301,6 +322,70 @@ func _build_toys() -> void:
 		_add_mesh(_sphere(0.09), Color(1.0, 0.9, 0.6), p, 0.3, Vector3.ZERO, Vector3.ONE, 2.0)
 	_add_mesh(_sphere(0.15), Color(1.0, 0.9, 0.65), Vector3(-6, 2.6, 5), 0.3,
 		Vector3.ZERO, Vector3.ONE, 3.0)
+
+func _build_pyramid() -> void:
+	var sand := wall_color.lightened(0.08)
+	var gold := Color(1.0, 0.8, 0.3)
+	var glyph := Color(0.28, 0.86, 0.7)
+	var half_x := room_size.x * 0.5
+	var half_z := room_size.y * 0.5
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 606060
+	# Sand drifts in the corners
+	for i in 10:
+		var p := Vector3(rng.randf_range(-half_x + 2.0, half_x - 2.0), 0.02,
+			rng.randf_range(-half_z + 2.0, half_z - 2.0))
+		_add_mesh(_sphere(rng.randf_range(0.5, 1.3)), sand.darkened(0.05),
+			p, 1.0, Vector3.ZERO, Vector3(1.6, 0.12, 1.2))
+	# Corner obelisks with glowing bands
+	for corner in [Vector3(-half_x + 2.0, 0, -half_z + 2.0),
+			Vector3(half_x - 2.0, 0, -half_z + 2.0),
+			Vector3(-half_x + 2.0, 0, half_z - 2.0),
+			Vector3(half_x - 2.0, 0, half_z - 2.0)]:
+		_add_mesh(_cyl(0.14, 0.42, 3.4, 4), sand.lightened(0.05),
+			corner + Vector3(0, 1.7, 0), 0.85, Vector3(0, PI * 0.25, 0))
+		_add_mesh(_cyl(0.1, 0.18, 0.28, 4), gold,
+			corner + Vector3(0, 3.45, 0), 0.35, Vector3(0, PI * 0.25, 0))
+		for i in 3:
+			_add_mesh(_box(Vector3(0.34, 0.06, 0.34)), glyph,
+				corner + Vector3(0, 0.9 + i * 0.7, 0), 0.4,
+				Vector3(0, PI * 0.25, 0), Vector3.ONE, 0.8)
+	# Glyph friezes on the long walls
+	for x in range(-5, 6):
+		if x == 0:
+			continue
+		var px := float(x) * 5.0
+		if absf(px) > half_x - 3.0:
+			continue
+		for side in [-1.0, 1.0]:
+			_add_mesh(_box(Vector3(1.6, 0.5, 0.08)), glyph,
+				Vector3(px, 2.6, side * (half_z - 0.32)), 0.5,
+				Vector3.ZERO, Vector3.ONE, 0.7)
+	# Braziers and sarcophagus
+	for p in [Vector3(-half_x + 3.5, 0, -4.0), Vector3(half_x - 3.5, 0, -4.0),
+			Vector3(-half_x + 3.5, 0, 4.0), Vector3(half_x - 3.5, 0, 4.0),
+			Vector3(0, 0, half_z - 5.0),
+			Vector3(14.5, 0, -9.5), Vector3(25.5, 0, -9.5)]:
+		_brazier(p)
+	var sac := Vector3(-half_x + 2.2, 0, half_z - 5.0)
+	_add_mesh(_box(Vector3(1.1, 0.55, 2.2)), sand.darkened(0.15), sac + Vector3(0, 0.28, 0), 0.9)
+	_add_mesh(_box(Vector3(1.2, 0.16, 2.3)), gold.darkened(0.15), sac + Vector3(0, 0.63, 0), 0.45)
+	_add_mesh(_sphere(0.28), gold, sac + Vector3(0, 0.85, -0.9),
+		0.4, Vector3.ZERO, Vector3(1.0, 0.8, 0.6))
+
+func _brazier(spot: Vector3) -> void:
+	_add_mesh(_cyl(0.34, 0.2, 0.9, 10), Color(0.3, 0.26, 0.22),
+		spot + Vector3(0, 0.45, 0), 0.8)
+	_add_mesh(_cyl(0.4, 0.34, 0.12, 10), Color(0.85, 0.62, 0.26),
+		spot + Vector3(0, 0.92, 0), 0.5)
+	_add_mesh(_sphere(0.18), Color(1.0, 0.62, 0.2),
+		spot + Vector3(0, 1.08, 0), 0.3, Vector3.ZERO, Vector3(1, 1.4, 1), 2.5)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.66, 0.32)
+	light.light_energy = 1.4
+	light.omni_range = 10.0
+	light.position = spot + Vector3(0, 1.4, 0)
+	add_child(light)
 
 func _sphere(radius: float) -> SphereMesh:
 	var m := SphereMesh.new()

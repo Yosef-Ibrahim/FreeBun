@@ -1,0 +1,114 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/loot.gd" id="1_loot"]
+
+[sub_resource type="StandardMaterial3D" id="gold_mat"]
+albedo_color = Color(1, 0.78, 0.25, 1)
+metallic = 0.6
+roughness = 0.28
+
+[sub_resource type="StandardMaterial3D" id="teal_mat"]
+albedo_color = Color(0.12, 0.55, 0.5, 1)
+metallic = 0.35
+roughness = 0.35
+
+[sub_resource type="SphereMesh" id="body_mesh"]
+radius = 0.3
+height = 0.34
+radial_segments = 16
+rings = 8
+
+[sub_resource type="SphereMesh" id="head_mesh"]
+radius = 0.14
+height = 0.2
+radial_segments = 12
+rings = 6
+
+[sub_resource type="BoxMesh" id="split_mesh"]
+size = Vector3(0.025, 0.06, 0.34)
+
+[sub_resource type="CylinderMesh" id="leg_mesh"]
+top_radius = 0.016
+bottom_radius = 0.032
+height = 0.26
+radial_segments = 6
+
+[sub_resource type="SphereShape3D" id="scarab_shape"]
+radius = 0.38
+
+[node name="LootScarab" type="RigidBody3D"]
+mass = 8.0
+collision_layer = 4
+collision_mask = 3
+contact_monitor = true
+max_contacts_reported = 4
+script = ExtResource("1_loot")
+base_value = 200
+display_name = "Golden Scarab"
+break_speed = 9.0
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1.15, 0, 0, 0, 0.75, 0, 0, 0, 1.5, 0, 0, 0)
+mesh = SubResource("body_mesh")
+surface_material_override/0 = SubResource("gold_mat")
+
+[node name="Split" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.28, 0)
+mesh = SubResource("split_mesh")
+surface_material_override/0 = SubResource("teal_mat")
+
+[node name="Head" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, -0.62)
+mesh = SubResource("head_mesh")
+surface_material_override/0 = SubResource("teal_mat")
+
+[node name="AntennaL" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.09, 0.14, -0.74)
+rotation = Vector3(0.7, 0, -0.35)
+mesh = SubResource("leg_mesh")
+surface_material_override/0 = SubResource("gold_mat")
+
+[node name="AntennaR" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.09, 0.14, -0.74)
+rotation = Vector3(0.7, 0, 0.35)
+mesh = SubResource("leg_mesh")
+surface_material_override/0 = SubResource("gold_mat")
+
+[node name="LegL1" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, -0.05, -0.32)
+rotation = Vector3(0, 0, 1.15)
+mesh = SubResource("leg_mesh")
+surface_material_override/0 = SubResource("teal_mat")
+
+[node name="LegL2" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.32, -0.05, 0)
+rotation = Vector3(0, 0, 1.25)
+mesh = SubResource("leg_mesh")
+surface_material_override/0 = SubResource("teal_mat")
+
+[node name="LegL3" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, -0.05, 0.32)
+rotation = Vector3(0, 0, 1.15)
+mesh = SubResource("leg_mesh")
+surface_material_override/0 = SubResource("teal_mat")
+
+[node name="LegR1" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, -0.05, -0.32)
+rotation = Vector3(0, 0, -1.15)
+mesh = SubResource("leg_mesh")
+surface_material_override/0 = SubResource("teal_mat")
+
+[node name="LegR2" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.32, -0.05, 0)
+rotation = Vector3(0, 0, -1.25)
+mesh = SubResource("leg_mesh")
+surface_material_override/0 = SubResource("teal_mat")
+
+[node name="LegR3" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, -0.05, 0.32)
+rotation = Vector3(0, 0, -1.15)
+mesh = SubResource("leg_mesh")
+surface_material_override/0 = SubResource("teal_mat")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+shape = SubResource("scarab_shape")

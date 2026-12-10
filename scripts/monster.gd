@@ -1,8 +1,10 @@
 extends CharacterBody3D
 
 enum Role { WATCHER, LISTENER }
+enum Look { DEFAULT, EGYPTIAN }
 
 @export var role: Role = Role.WATCHER
+@export var look: Look = Look.DEFAULT
 @export var display_name := "MONSTER"
 @export var body_color := Color(0.7, 0.18, 0.14)
 @export var sight_range := 12.0
@@ -10,6 +12,9 @@ enum Role { WATCHER, LISTENER }
 @export var move_speed := 2.5
 @export var wander_speed := 1.2
 @export var wander_radius := 8.0
+@export var roam_whole_map := true
+@export var roam_min_distance := 6.0
+@export var roam_max_distance := 30.0
 @export var investigate_speed := 2.2
 @export var investigate_duration := 7.0
 @export var touch_damage := 25.0
@@ -19,6 +24,7 @@ enum Role { WATCHER, LISTENER }
 @export var dance_chance := 0.25
 @export var trip_chance := 0.35
 @export var taunt_interval := 5.0
+@export var turn_speed := 7.0
 
 var player
 var daze_timer := 0.0
@@ -31,7 +37,6 @@ var trip_cooldown := 0.0
 var touch_cooldown := 0.0
 var home := Vector3.ZERO
 var wander_target := Vector3.ZERO
-var wander_timer := 0.0
 var wall_timer := 0.0
 var bounce_time := 0.0
 var was_chasing := false
@@ -43,6 +48,9 @@ var sidestep_dir := Vector3.ZERO
 var investigate_timer := 0.0
 var investigate_pos := Vector3.ZERO
 var sniffed := false
+var idle_timer := 0.0
+var idle_spin := 0.0
+var roam_speed_now := 1.2
 
 @onready var ray: RayCast3D = $Eye/Ray
 @onready var hitbox: Area3D = $Hitbox
@@ -97,7 +105,8 @@ func _build_name_tag() -> void:
 	add_child(tag)
 
 func _build_look() -> void:
-	rig = ClayKit.build_monster(body_mesh, role == Role.WATCHER, body_color)
+	rig = ClayKit.build_monster(body_mesh, role == Role.WATCHER, body_color,
+		look == Look.EGYPTIAN)
 
 func _on_noise_made(position: Vector3, loudness: float, source: Node) -> void:
 	if role != Role.LISTENER or source == self:
@@ -180,8 +189,7 @@ func _physics_process(delta: float) -> void:
 				if chase_stuck >= 0.8:
 					chase_stuck = 0.0
 					sidestep_time = 0.6
-					var side := to_player.normalized().cross(Vector3.UP).normalized()
-					sidestep_dir = side * (1.0 if randf() < 0.5 else -1.0)
+					sidestep_dir = _slide_dir(to_player)
 					_emote("BONK!", 0.8)
 					Sfx.play("trip", 1.2, -12.0)
 			else:
@@ -225,28 +233,27 @@ func _investigate(delta: float) -> void:
 	_face_velocity()
 
 func _wander(delta: float) -> void:
-	wander_timer -= delta
-	if wander_timer <= 0.0:
-		wander_timer = randf_range(3.0, 6.0)
-		wander_target = home + Vector3(
-			randf_range(-wander_radius, wander_radius), 0.0,
-			randf_range(-wander_radius, wander_radius)
-		)
-		wall_timer = 0.0
-		if randf() < dance_chance:
-			dance_timer = 1.4
-			bounce_time = 0.0
-			_emote("LA LA LA", 1.2)
-			Sfx.play("dance", 1.0, -12.0)
-			return
+	if idle_timer > 0.0:
+		idle_timer -= delta
+		velocity = Vector3.ZERO
+		rotation.y += idle_spin * delta
+		move_and_slide()
+		if idle_timer <= 0.0:
+			_pick_wander_target()
+		return
 
 	var to_target: Vector3 = wander_target - global_position
 	to_target.y = 0.0
-	if to_target.length() > 0.6:
-		_move_to(wander_target, wander_speed, delta)
+	if to_target.length() > 0.7:
+		_move_to(wander_target, roam_speed_now, delta)
 	else:
 		velocity = Vector3.ZERO
 		move_and_slide()
+		if randf() < 0.55:
+			idle_timer = randf_range(0.4, 1.4)
+			idle_spin = randf_range(-1.4, 1.4)
+		else:
+			_pick_wander_target()
 	_face_velocity()
 
 	var hit_wall := false
@@ -262,9 +269,54 @@ func _wander(delta: float) -> void:
 	else:
 		wall_timer = 0.0
 
+func _pick_wander_target() -> void:
+	idle_timer = 0.0
+	wander_target = _choose_wander_target()
+	roam_speed_now = clampf(wander_speed * randf_range(0.85, 1.5), 0.8, 2.6)
+	if randf() < dance_chance:
+		dance_timer = 1.4
+		bounce_time = 0.0
+		_emote("LA LA LA", 1.2)
+		Sfx.play("dance", 1.0, -12.0)
+
+func _choose_wander_target() -> Vector3:
+	if roam_whole_map and _nav_ready():
+		var map := get_world_3d().navigation_map
+		for i in 12:
+			var p := NavigationServer3D.map_get_random_point(map, 1, true)
+			if p == Vector3.ZERO:
+				break
+			p.y = global_position.y
+			var d := p.distance_to(global_position)
+			if d >= roam_min_distance and d <= roam_max_distance:
+				return p
+	var angle := randf() * TAU
+	var dist := sqrt(randf()) * wander_radius
+	return home + Vector3(cos(angle) * dist, 0.0, sin(angle) * dist)
+
 func _face_velocity() -> void:
 	if velocity.length() > 0.2:
-		rotation.y = atan2(-velocity.x, -velocity.z)
+		var target_yaw := atan2(-velocity.x, -velocity.z)
+		rotation.y = lerp_angle(rotation.y, target_yaw, minf(turn_speed * float(get_physics_process_delta_time()), 1.0))
+
+# Sidestep along the blocking surface instead of a random left/right flip
+# that can make a chase look like spinning in place.
+func _slide_dir(forward: Vector3) -> Vector3:
+	forward.y = 0.0
+	if forward.length() < 0.05:
+		forward = Vector3.FORWARD
+	forward = forward.normalized()
+	var normal := Vector3.ZERO
+	for i in get_slide_collision_count():
+		normal += get_slide_collision(i).get_normal()
+	normal.y = 0.0
+	if normal.length() > 0.01:
+		normal = normal.normalized()
+		var tangent := forward - normal * forward.dot(normal)
+		if tangent.length() > 0.1:
+			return tangent.normalized()
+		return normal.cross(Vector3.UP).normalized() * (1.0 if randf() < 0.5 else -1.0)
+	return forward.cross(Vector3.UP).normalized() * (1.0 if randf() < 0.5 else -1.0)
 
 ## Walk toward `goal` using the baked navmesh, with a direct-steering fallback
 ## for the first frames (or if the target is off the mesh).
@@ -326,11 +378,9 @@ func _start_sulk() -> void:
 	Sfx.play("sulk", 1.0, -10.0)
 
 func _bonk() -> void:
-	wander_timer = randf_range(3.0, 6.0)
-	wander_target = home + Vector3(
-		randf_range(-wander_radius, wander_radius), 0.0,
-		randf_range(-wander_radius, wander_radius)
-	)
+	wander_target = _choose_wander_target()
+	roam_speed_now = wander_speed * randf_range(0.9, 1.4)
+	wall_timer = 0.0
 	_daze(1.2, "??", "trip")
 
 func _daze(duration: float, text: String, sound: String) -> void:

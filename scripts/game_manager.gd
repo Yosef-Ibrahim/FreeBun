@@ -1,21 +1,23 @@
 extends Node3D
 
 const SAVE_PATH := "user://save.cfg"
-const RUN_TIME := 360.0
+const DEFAULT_RUN_TIME := 480.0
 const NAV_BAKER := preload("res://scripts/nav_baker.gd")
+const CART_SCENE := preload("res://scenes/cart.tscn")
 const LEVEL_SCENES: Array[PackedScene] = [
 	preload("res://scenes/level/level_01.tscn"),
 	preload("res://scenes/level/level_02.tscn"),
 	preload("res://scenes/level/level_03.tscn"),
 	preload("res://scenes/level/level_04.tscn"),
 	preload("res://scenes/level/level_05.tscn"),
+	preload("res://scenes/level/level_06.tscn"),
 ]
 
 var money := 0
 var quota := 100
 var level_index := 0
 var upgrades: Dictionary = {}
-var time_left := RUN_TIME
+var time_left := DEFAULT_RUN_TIME
 var running := true
 var in_menu := false
 
@@ -41,6 +43,7 @@ func _ready() -> void:
 	for id in Upgrades.DEFS:
 		upgrades[id] = 0
 	_load_save()
+	time_left = _run_time()
 
 	player = $Player
 	buddies = [$Buddy, $Buddy2]
@@ -136,12 +139,15 @@ func _start_run() -> void:
 	hud.set_objective("MAP %d/%d - %s. Bring loot to the green pad." % [
 		level_index + 1, LEVEL_SCENES.size(), Levels.title(level_index)
 	])
-	hud.show_subtitle("Bolt: Grab the loot. If something honks, get in a crate.")
+	hud.show_subtitle("Bolt: Grab the loot, team-lift the heavy stuff, and tow the cart to the green pad.")
 
 func _spawn_level() -> void:
 	var level_scene: PackedScene = LEVEL_SCENES[clampi(level_index, 0, LEVEL_SCENES.size() - 1)]
 	var level := level_scene.instantiate()
 	$LevelRoot.add_child(level)
+	var cart := CART_SCENE.instantiate()
+	level.add_child(cart)
+	cart.global_position = Vector3(8.0, 0.05, 15.0)
 	var baker := NAV_BAKER.new()
 	baker.name = "NavBaker"
 	level.add_child(baker)
@@ -176,6 +182,9 @@ func _apply_upgrades() -> void:
 			b.move_speed *= buddy_mult
 			b.carry_speed *= buddy_mult
 
+func _run_time() -> float:
+	return Levels.run_time(level_index)
+
 func _process(delta: float) -> void:
 	if in_menu:
 		_menu_cam_angle += delta * 0.12
@@ -207,8 +216,13 @@ func _process(delta: float) -> void:
 			_end_run()
 			return
 		var need := quota - pad_value
-		hud.set_carry("" if not grabber.is_holding() else "Carrying: %s  $%d" % [grabber.held.display_name, grabber.held.get_value()])
-		hud.set_prompt("On Extraction Pad — need $%d more! Drop loot or [G] Extract early" % need)
+		hud.set_carry(_carry_label(grabber))
+		var pad_hint := ""
+		if grabber.towing_cart != null:
+			pad_hint = "  [E] Release cart."
+		elif grabber.held != null and int(grabber.held.get("required_carriers")) > 1:
+			pad_hint = "  %s." % _hold_hint(grabber)
+		hud.set_prompt("On Extraction Pad — need $%d more!%s  [G] Extract early" % [need, pad_hint])
 		if Input.is_action_just_pressed("extract"):
 			_end_run()
 			return
@@ -216,21 +230,50 @@ func _process(delta: float) -> void:
 		hud.set_carry("")
 		hud.set_prompt("[E] Leave crate    [T] Talk (monsters may hear)")
 	elif grabber.is_holding():
-		var held = grabber.held
-		hud.set_prompt("[LMB] Throw    [Q] Drop")
-		if held != null:
-			hud.set_carry("Carrying: %s  $%d" % [held.display_name, held.get_value()])
+		hud.set_carry(_carry_label(grabber))
+		hud.set_prompt(_hold_hint(grabber))
 	else:
 		hud.set_carry("")
 		if player.aimed_hide_spot != null:
 			hud.set_prompt("[E] Hide")
-		elif grabber.aimed != null:
-			hud.set_prompt("[E] Grab")
+		elif grabber.aimed != null and grabber.aimed.has_method("start_tow"):
+			hud.set_prompt("[E] Tow cart")
+		elif grabber.aimed != null and grabber.aimed.is_in_group("loot"):
+			if int(grabber.aimed.get("required_carriers")) > 1:
+				hud.set_prompt("[E] Grab heavy (needs a buddy)")
+			else:
+				hud.set_prompt("[E] Grab")
 		else:
 			hud.set_prompt("")
 
 	if time_left <= 0.0:
 		_end_run()
+
+func _carry_label(grabber) -> String:
+	if grabber.towing_cart != null:
+		return "Towing cart"
+	var held = grabber.held
+	if held == null:
+		return ""
+	var required := int(held.get("required_carriers"))
+	if required > 1:
+		var have: int = (held.get("carriers") as Array).size()
+		return "HEAVY: %s  $%d  (%d/%d carriers)" % [held.display_name, held.get_value(), have, required]
+	return "Carrying: %s  $%d" % [held.display_name, held.get_value()]
+
+func _hold_hint(grabber) -> String:
+	if grabber.towing_cart != null:
+		return "[E] Release cart"
+	var held = grabber.held
+	if held == null:
+		return ""
+	var required := int(held.get("required_carriers"))
+	if required > 1:
+		var missing := required - (held.get("carriers") as Array).size()
+		if missing > 0:
+			return "[E] Drop · needs %d more carrier" % missing
+		return "[E] Drop · team lift ready"
+	return "[LMB] Throw    [Q] Drop"
 
 func _on_player_arrived_pad() -> void:
 	if not running:
@@ -336,7 +379,7 @@ func _on_run_end_map_requested() -> void:
 
 func _on_map_chosen(index: int) -> void:
 	level_index = clampi(index, 0, LEVEL_SCENES.size() - 1)
-	time_left = RUN_TIME
+	time_left = _run_time()
 	Settings.start_in_menu = false
 	_save()
 	map_select.visible = false

@@ -54,6 +54,7 @@ right — say that explicitly instead of claiming a full playtest.
 | Look | Mouse |
 | Sprint | Shift (hold) |
 | Grab / release | E or RMB (toggle) |
+| Tow cart / let go | E while aiming at the cart (E or Q to let go) |
 | Hide / leave crate | E while aiming at a hide spot (or Q to leave) |
 | Talk | T (makes noise) |
 | Throw | LMB while holding |
@@ -67,6 +68,7 @@ right — say that explicitly instead of claiming a full playtest.
 ```
 FreeBun/
   project.godot            # name, main scene, input map, layers, 1280x720, stretch canvas_items
+  icon.png                 # app/window icon (original clay bunny + golden scarab)
   plan.md                  # design/plan source of truth + milestones + status log
   AGENTS.md                # this file
   .gitignore               # ignores .godot/, exports, OS junk
@@ -74,20 +76,26 @@ FreeBun/
   Open Editor.bat
   assets/
     CREDITS.md             # asset attribution log (original CC0 WAVs + procedural visuals)
-    audio/music/*.wav      # 6 seamless looping tracks (menu + 5 maps)
+    branding/              # full-res icon source (FreeBun_icon_1024.png)
+    audio/music/*.wav      # 7 seamless looping tracks (menu + 6 maps)
     audio/sfx/*.wav        # 21 foley & comedy SFX files
     previews/map_*.png     # 400x225 in-game screenshots for the map picker
   scenes/
     main.tscn              # Main(game_manager) -> LevelRoot, MenuCamera, Player, Buddy, Buddy2, HUD, RunEnd, Shop, MapSelect, PauseMenu, MainMenu, SettingsMenu
+    cart.tscn              # shared towable hand-cart (RigidBody3D, loot bed), spawned per level
     player/player.tscn     # FPS body + animated clay-bot hands + Flashlight under Camera3D
     level/level_01.tscn    # Storage: pad NW, 13 loot, 2 monsters
     level/level_02.tscn    # Cold Storage: pad NE, 15 loot, 2 monsters
     level/level_03.tscn    # The Vault: pad MID, 17 loot, 3 monsters
     level/level_04.tscn    # The Boiler Room: pad MID center, 19 loot, 3 monsters
     level/level_05.tscn    # The Toy Attic: pad NW corner, 21 loot, 4 monsters
+    level/level_06.tscn    # The Pyramid: 90x70 huge map, pad NW, 23 loot, 5 monsters
     loot/loot_box.tscn     # value 20, mass 2, "Box"
     loot/loot_vase.tscn    # value 50, mass 6, "Vase"
     loot/loot_statue.tscn  # value 120, mass 12, "Statue"
+    loot/loot_scarab.tscn  # value 200, mass 8, "Golden Scarab"
+    loot/loot_safe.tscn    # value 280, mass 34, 2 carriers, "Pharaoh's Safe"
+    loot/loot_sarcophagus.tscn # value 320, mass 32, 2 carriers, "Golden Sarcophagus"
     monster/monster.tscn   # group "monster"; clay body root "Mesh" + Eye/Ray + NavAgent + Hitbox
     buddy/buddy.tscn       # clay body root "Mesh" + HoldPoint + NavAgent + NameLabel
     hide/hide_spot.tscn
@@ -104,8 +112,9 @@ FreeBun/
     levels.gd              # global class Levels: display data for every map
     level_dressing.gd      # shared dressing node: ceiling, tiles, props, pad beacon
     player.gd              # FPS CharacterBody3D, health, hide, talk, flashlight, bob/shake, death
-    grabber.gd             # player carry (PD force), throw, drop
-    loot.gd                # value/integrity/break/carrier/claimed_by
+    grabber.gd             # player carry (PD force), heavy team-lift, cart towing, throw/drop
+    loot.gd                # value/integrity/break/carrier/claimed_by + multi-carrier support
+    cart.gd                # towable cart: PD tow force, yaw align, wheel spin, group "cart"
     monster.gd             # EYES/EARS roles, navmesh pathing, jokes, stun, articulated clay rig
     buddy.gd               # FOLLOW / FETCH / CARRY AI, navmesh + NavRoute fallback, articulated rig
     nav_route.gd           # static room-graph doorway routing fallback (bots)
@@ -134,7 +143,8 @@ FreeBun/
   `MapSelect` (CanvasLayer, layer 3), `PauseMenu` (CanvasLayer, layer 4); the
   last two use `process_mode = 3` because they work while the tree is paused.
 - **There is no level or monster in `main.tscn`.** `game_manager._ready()`
-  instantiates `LEVEL_SCENES[level_index]` under `LevelRoot`, finds the pad via
+  instantiates `LEVEL_SCENES[level_index]` under `LevelRoot`, spawns the shared
+  `cart.tscn` as a child of that level at (8, 0.05, 15), finds the pad via
   group `extraction` and monsters via group `monster`, injects `player`, sets
   each buddy's `pad_position`, and connects:
   `buddy.comment -> hud.show_subtitle`,   `player.health_changed -> hud.set_hp`, `player.hidden_changed -> hud.set_hidden`,
@@ -157,10 +167,12 @@ FreeBun/
 - Levels own their monsters: `monster.tscn` is always in group `monster`, so
   `get_nodes_in_group("monster")` finds every instance in the loaded level.
 - Extraction pads are `Area3D` group `extraction`, mask 6, 6x6, inside each level
-  scene. Positions: L1 (-12, 0, -12), L2 (13, 0, -12), L3 (-18, 0, 3).
+  scene. Positions: L1 (-12, 0, -12), L2 (13, 0, -12), L3 (-18, 0, 3),
+  L4 (-8, 0, 3.5), L5 (-16, 0, -13), L6 (-38, 0, -28).
 - Hide-spot crates (group `hide_spots`) are instanced per level; L1/L3 use
   (-15, 9.5), (14, 3.5), (-6.5, -12), (13.5, -10.5); L2 uses
-  (-15, 9.5), (14, 3.5), (-10, -13), (18, -8).
+  (-15, 9.5), (14, 3.5), (-10, -13), (18, -8). L6 uses six spots:
+  (-32, 9.5), (36, 3.5), (-38, -12), (36, -4.8), (-41.5, 24), (41.5, 28).
 - Spawn area (south room around z 9..16) must stay walkable in every level.
 - **If you rename/reorder main children, update `game_manager`'s hard paths.**
 - **All levels must keep the same wall/doorway skeleton** (see section 8);
@@ -215,31 +227,60 @@ Layer numbers in `project.godot` names:
 - PD force controller (Godot 4.7 has no `SpringJoint3D`):
   `force = ((to_hold * hold_follow) - linear_velocity) * hold_damping * mass`,
   clamped to `max_force`.
-- Grab blocks if `body.carrier != null`; sets `held.carrier = player` and clears
-  `claimed_by`; adds collision exception with the player.
+- Grab asks the loot for a carrier slot (`add_carrier`) and blocks when full;
+  sets `carrier`/clears `claimed_by` and adds collision exceptions inside loot.
+- Heavy loot (`required_carriers > 1`): solo carry uses 55% force, a 50% force
+  cap and speed ×0.62; when a second carrier attaches, the loot applies the
+  combined force and the player speed is ×0.82. Heavy loot cannot be thrown.
+- Cart: `GrabRay` hitting a body with `start_tow` sets `towing_cart`; play speed
+  ×0.85. LMB is ignored while towing; E/Q calls `stop_tow`.
 - Throw: release + impulse `8 * mass` along camera forward. Drop: release only.
+- `player.speed_multiplier` is set by heavy carry and cart towing; always reset
+  to 1.0 on release.
 
 ### loot.gd
-- Exports `base_value`, `display_name`, `break_speed`; vars `integrity`, `broken`,
-  `carrier`, `claimed_by`, `delivered`. Join group `loot` in `_ready`.
+- Exports `base_value`, `display_name`, `break_speed`, `required_carriers`;
+  vars `integrity`, `broken`, `carrier`, `carriers`, `claimed_by`, `delivered`.
+  Join group `loot` in `_ready`.
 - Impact above `break_speed` degrades integrity; `get_value()` returns degraded
-  value. `carrier` nonserialized-ish plain var (dynamic) — the entity currently
-  carrying it; `claimed_by` is a buddy reservation; `delivered` = inside pad.
+  value. `carrier` is the current primary carrier; `carriers` is the full list
+  (max `required_carriers`). `claimed_by` is a buddy reservation; `delivered` =
+  inside pad.
+- `add_carrier(node, anchor, follow, damping, max_force)` / `remove_carrier(node)`
+  manage collision exceptions and carrier state. Heavy items (2 carriers) get a
+  single combined PD force toward the average of both anchors plus angular
+  damping; solo-force logic lives in grabber/buddy.
 - Value is paid out at run end (sum of loot in the pad), not per delivery.
 
 ### buddy.gd (two instances: Bolt, Rusty)
-- States: `FOLLOW` -> `FETCH` -> `CARRY`.
+- States: `FOLLOW` -> `FETCH` -> `CARRY`, plus `ASSIST` -> `ASSIST_CARRY` for
+  heavy team lifts.
   - FOLLOW: follows player at `follow_distance` (3 m), scans every 1 s for free
     loot within `search_radius` (22 m of the player) and within 30 m of itself.
   - FETCH: claims loot (`claimed_by = self`), walks to it; picks up within 1.8 m
-    (`carrier = self`, collision exception), then CARRY.
+    (`add_carrier(self, ...)`), then CARRY. Also re-checks every 0.5 s for a
+    heavy assist and aborts the fetch if the player needs a second carrier.
   - CARRY: carries with a PD force on `HoldPoint` (follow 10, damping 12,
     max force 3000), speed 3.0 scaled by mass, walks to the pad, delivers within
-    2 m (`delivered = true`, `carrier = null`).
+    2 m (`delivered = true`, carrier removed).
+  - ASSIST: when the player holds a `required_carriers > 1` item within
+    `assist_radius` (18 m), walks to it; within 1.8 m attaches as a second
+    carrier, then ASSIST_CARRY.
+  - ASSIST_CARRY: follows the player while the loot floats between both hold
+    points; detaches if the player releases the item or dies.
+- `_find_loot` skips `required_carriers > 1`; heavy loot is only moved by
+  assisting the player.
 - Aborts if target becomes invalid/delivered/carried by someone else, or player
   gets > 28 m away.
 - Movement uses `nav_route.gd` waypoints; route recomputed every 0.5 s in FOLLOW
   and whenever a target changes. Waypoints closer than 1.2 m are skipped.
+- Facing is smoothed (`turn_speed` 8, `_face_motion`) from the actual frame
+  displacement, not the intended velocity — this is what stops the "buddy
+  spins in place" artefact when direction intent flips while blocked.
+- Stuck recovery (`_move_along_route`): under 0.2 m/s for 0.8 s -> 0.65 s
+  sidestep along the blocking wall's tangent (via `_wall_normal()`); after 4
+  failed cycles `_recover_nudge()` hops to the closest navmesh point toward the
+  goal so a buddy wedged by the cart/crates/corners never jiggles forever.
 - Emits `comment(text)` for subtitles (idle barks + pickup/delivery lines).
 - Clay look: `style` export (`BOLT` / `RUSTY`). `_build_look()` runs in `_ready`
   and delegates to `ClayKit.build_buddy()`, which adds low-poly
@@ -248,6 +289,28 @@ Layer numbers in `project.godot` names:
   animation). `$HoldPoint` and `$NameLabel` paths are unchanged.
   Bolt: big friendly eyes, antenna ball, belly panel. Rusty: wider head,
   mismatched eyes, crooked antenna, uneven arms/feet, lighter patches.
+
+### cart.gd / cart.tscn (shared towable cart)
+- Spawned by `game_manager._spawn_level()` inside each loaded level at
+  (8, 0.05, 15); group `cart`. RigidBody3D mass 30, layer/mask 1, upright axis
+  locks on X/Z, friction physics material.
+- Collision: undercarriage + chassis + bed + 4 low rails (loot can rest in bed);
+  mesh bed/wheels/handle are visual only. Wheels spin from forward speed.
+  Body footprint is 1.3 x 2.1 m so the cart fits the 2 m doorways.
+- `start_tow(player)` / `stop_tow()`; `towing` bool. While towed, the cart records
+  the player's walked path (`_trail`, sample every 0.3 m) and a PD force pulls it
+  to the point 2.7 m back along that path (trailer-style, so it lines up with
+  doorways instead of cutting corners); a Y torque aligns yaw; player speed
+  x0.85 (reset on stop).
+- Auto-unload: `delivery_zone` is the first pad in group `extraction`. When the
+  cart is within `unload_radius` (3.2 m) of the pad center, `_unload_cargo()`
+  scans its bed bounds (±0.8 x, ±1.15 z, y 0.2-1.9), teleports every unclaimed,
+  undelivered loot body to free slots on the far side of the 6 x 6 pad, sets
+  `delivered = true` and clears `claimed_by`. The cart is then empty for the next
+  load; `unload_cooldown` (0.8 s) prevents repeat triggers. Loot on the pad is
+  counted by the pad `Area3D` as usual.
+- `grabber.gd` detects `start_tow` on the ray collider; LMB is ignored while
+  towing; E/Q or player death/hide stops the tow.
 
 ### nav_route.gd (bot pathing)
 - Static helper, class `NavRoute`. The level blockout is divided into 4 rooms:
@@ -260,22 +323,28 @@ Layer numbers in `project.godot` names:
   in the same change**, or bots will walk into walls.
 
 ### monster.gd
-- `CharacterBody3D`, role export: `WATCHER` (EYES) or `LISTENER` (EARS), plus
-  `display_name`, `body_color` (material override applied at runtime), `sight_range`.
+- `CharacterBody3D`; exports `role` (`WATCHER` / `LISTENER`), `look`
+  (`DEFAULT` / `EGYPTIAN`), `display_name`, `body_color`, `sight_range`, plus
+  roam tuning: `roam_whole_map` (true), `roam_min_distance` (6 m),
+  `roam_max_distance` (30 m).
 - Movement: a `NavigationAgent3D` follows the level navmesh (see 7.14).
-  Wanders around a home anchor within `wander_radius` every 3-6 s; WATCHER
-  chases when the player is within `sight_range` and LOS (`Eye/Ray`, world
-  mask). `player.hidden` blocks vision.
+  WATCHER chases when the player is within `sight_range` and LOS (`Eye/Ray`,
+  world mask). `player.hidden` blocks vision.
+- Roaming: picks random navmesh points 6-30 m away anywhere on the map, strolls
+  at a jittered speed (0.85-1.5x, clamped 0.8-2.6 m/s), pauses 0.4-1.4 s to look
+  around, and re-targets after arrival or a bonk. If the navmesh is not ready it
+  falls back to a random point inside `wander_radius` around `home`.
 - `_move_to(goal, speed, delta)` re-targets the agent every 0.25 s (or when the
   goal moves > 1 m) and steps along the path. If the navmesh is not synced yet
   or the path is empty, it falls back to direct steering, so monsters work even
   if a level has no `NavBaker`.
-- The stuck-in-chase sidestep from M2 is still there as a safety net.
 - LISTENER: sight 6 m but subscribes to `NoiseBus.noise_made` (hearing 28 m),
   walks to the noise (`investigate_speed`) for 7 s, "SNIFF SNIFF" if it finds
   nothing. Loot impacts and player talking emit noise.
-- Stuck in chase (velocity ~0 for 0.8 s): "BONK!" + 0.6 s sidestep, which slides
-  it around crates/pillars.
+- Stuck in chase (velocity ~0 for 0.8 s): "BONK!" + 0.6 s sidestep whose
+  direction is the wall tangent toward the player (`_slide_dir()`), so it slides
+  around crates/pillars instead of flipping left/right. Facing is smoothed
+  (`turn_speed` 7 via `lerp_angle`); the dance/idle spins stay explicit.
 - Joke set: HONK on spotting (8 s CD), "NOM NOM" taunt every 5 s in chase,
   "hmph" sulk + turn away 1.4 s when losing you, "LA LA LA" dance (spin+bounce)
   on 25% of new wander targets, wall bonk daze 1.2 s, trip "OW!" 1.4 s when slow
@@ -292,6 +361,10 @@ Layer numbers in `project.godot` names:
   `$Mesh` scale/position/rotation animations (squash, dance, spot wobble) still
   deform the whole character. Eyes cast no shadows; emote/name tags sit at
   y 2.85 / 3.35 so tall ears do not cover them.
+- `Look.EGYPTIAN` layers on top of either archetype: tail, 3 toes per foot, gold
+  pharaoh collar, gold headband, teal/gold striped nemes lappets, small gold
+  crown with a teal cobra, lapis brow (watcher) or ear cuffs + eyeliner
+  (listener). Same `$Mesh` root, so all animations/jokes still work.
 
 ### sfx.gd (autoload `Sfx`)
 - Synthesizes every sound at startup into `AudioStreamWAV` (16-bit mono, 22 050 Hz)
@@ -312,8 +385,9 @@ Layer numbers in `project.godot` names:
 - Player hides via E while aiming at it; one occupant per crate.
 
 ### game_manager.gd (levels, progression, shop flow)
-- `LEVEL_SCENES` preloads `level_01/02/03`. `level_index` (0-based) is saved and
-  clamped. `RUN_TIME = 360` s. `money`, `quota` (start 100), `upgrades`,
+- `LEVEL_SCENES` preloads `level_01` through `level_06`. `level_index` (0-based) is saved and
+  clamped. Run time is per map via `Levels.run_time(index)` (`Levels.DEFS["time"]`,
+  `DEFAULT_RUN_TIME = 480` fallback). `money`, `quota` (start 100), `upgrades`,
   `time_left`, `running`.
 - `_ready`: initialize+load save -> grab `Player/Buddy/Buddy2/HUD/RunEnd/Shop`
   by hard path -> instantiate the level under `LevelRoot` -> `zone` from group
@@ -378,15 +452,17 @@ Layer numbers in `project.godot` names:
 - `get_total_value()` / `get_loot_count()` iterate overlapping bodies with
   `has_method("get_value")`.
 
-## 8. Level layout (all levels share the skeleton)
+## 8. Level layout (all levels share the interior skeleton)
 
-- CSG-based blockout, 44 x 34 m, x in [-22, 22], z in [-17, 17].
+- CSG-based blockout. Maps 1-5 are 44 x 34 m, x in [-22, 22], z in [-17, 17].
+  `level_06` keeps the same interior walls but grows the outer footprint to
+  90 x 70 m, x in [-45, 45], z in [-35, 35].
 - Walls are CSG boxes; two internal wall rows at z = 7 and z = -3, each split into
   segments with 2 m doorways at x = -13, 0, 13 (the x = 0 gap is 4 m wide).
   North divider at x = 0 with a 4 m doorway at z in [-12, -8].
-- **Every level uses this exact skeleton** so `NavRoute` room/doorway routing
-  stays valid. Dress it with different materials, lighting/fog, pillars, crates,
-  loot, hide spots, pad and monsters.
+- **Every level keeps this exact interior skeleton** so `NavRoute` room/doorway
+  routing stays valid. Only the outer bounds, dressing, materials, lighting/fog,
+  pillars, crates, loot, hide spots, pad and monsters may change.
 - `level_01` Storage: warm palette, pad NW (-12, 0, -12), 13 loot, 2 monsters
   (EYES watcher at (0, 2), EARS listener at (10, -10)).
 - `level_02` Cold Storage: cold blue palette/fog, pad NE (13, 0, -12), 15 loot
@@ -404,16 +480,29 @@ Layer numbers in `project.godot` names:
   lights, pad in the NW corner (-16, 0, -13), 21 loot (statues up to $180),
   4 monsters: THE CHOIR (watcher, 7, 4), MR. GRIN (watcher, -9, -8),
   THE NANNY (watcher, 12, -13), TINY TIM (listener, -12, 10, hearing 30).
+- `level_06` The Pyramid: the huge 90 x 70 m map (6,300 m²), warm sandstone
+  palette/dust fog, stepped pyramid at (32, 0, -24) (9 / 6.5 / 4 m tiers + gold
+  cap), gold rim bands, emissive teal glyphs, corner obelisks, braziers,
+  sarcophagus. Pad in the far NW (-38, 0, -28), 23 loot incl. 2 Golden Scarabs
+  ($200) and 2 heavy team-lift items ($280 Pharaoh's Safe at (-42, -6), $320
+  Golden Sarcophagus at (38, -12)), 6 hide spots spread across the corners,
+  5 `look = 1` (EGYPTIAN) monsters: THE PHARAOH (watcher 30, 26),
+  THE MUMMY (watcher -36, 12), SPHINX (watcher 32, -8), TOMB KING
+  (watcher -20, -30), THE WHISPER (listener 6, -6, hearing 34). All monsters use
+  `roam_whole_map = true`. Extra outer pillars, crates and four far lamps keep
+  the ring navigable and lit.
 - **Dressing layer:** every level has a `Dressing` node (`level_dressing.gd`)
-  with a `look` enum and palette exports. It adds the ceiling + beams, checker
-  floor tiles, wall skirting/rail, hanging lamp fixtures, wall crates/barrels,
-  theme props (rugs / ice / gold / pipes+tanks / toy blocks+fairy lights) and a
-  glowing beacon + corner posts + ring over the extraction pad. It never moves
-  walls or doorways, so `NavRoute` stays valid.
+  with a `look` enum, palette exports and `room_size` (default 44 x 34; pyramid
+  90 x 70). It adds the ceiling + beams, checker floor tiles, wall
+  skirting/rail, hanging lamp fixtures, wall crates/barrels, theme props
+  (rugs / ice / gold / pipes+tanks / toy blocks+fairy lights / Egyptian sand,
+  obelisks, glyph friezes, braziers, sarcophagus) and a glowing beacon + corner
+  posts + ring over the extraction pad. It never moves walls or doorways, so
+  `NavRoute` stays valid.
 - Keep the south spawn area open; keep the map walkable end-to-end in under 90 s;
   keep doorways >= 2 m wide for bots and loot.
-- Adding a level = new scene + append preload to `LEVEL_SCENES` (index saved in
-  the save; clamp/default logic assumes 3 levels).
+- Adding a level = new scene + append preload to `LEVEL_SCENES` (the saved
+  `level_index` is clamped to `LEVEL_SCENES.size() - 1`).
 - If walls/doorways move, update `NavRoute.DOORS` and `room_of()` in the same
   change.
 
@@ -427,9 +516,16 @@ Layer numbers in `project.godot` names:
 | Hold follow / damping / max force | 12 / 10 / 4000 |
 | Throw impulse | 8 x mass |
 | Break impact speed | 8 m/s |
-| Loot value / mass | 20/2, 50/6, 120/12 |
+| Loot value / mass | 20/2, 50/6, 120/12, scarab 200/8 |
+| Heavy Safe / Sarcophagus | $280/34 kg, $320/32 kg, 2 carriers |
+| Heavy speed mult (solo / team) | 0.62 / 0.82 |
+| Buddy heavy-assist radius | 18 m |
+| Cart mass / tow speed mult | 30 kg / 0.85 |
+| Cart tow distance / force | 2.7 m / 6000 |
+| Cart trail sample / body footprint | 0.3 m / 1.3 x 2.1 m |
+| Cart auto-unload radius / cooldown | 3.2 m / 0.8 s |
 | Quota start / growth | 100 / x1.3 |
-| Run timer | 360 s |
+| Run timer (per map) | Storage/Cold 480 s, Vault/Boiler 540 s, Attic 600 s, Pyramid 900 s |
 | Player HP | 100 |
 | Monster chase / wander speed | 2.5 / 1.2 m/s (scene overrides: EYES 3.4, EARS 2.1) |
 | Monster chase range / touch / stun | 12 m / 25 dmg / 4 s |
@@ -440,8 +536,12 @@ Layer numbers in `project.godot` names:
 | Talk noise radius / cooldown | 26 m / 2.5 s |
 | Death debris bolts | 6 |
 | Buddy follow / move / carry speed | 3.0 m / 4.2 / 3.0 (mass-scaled) |
+| Buddy / monster turn speed | 8 / 7 (smooth facing, stops spinning in place) |
 | Buddy search radius / max route distance | 22 m / 30 m |
-| Levels / loot / monsters | 5 / 13-15-17-19-21 / 2-2-3-3-4 |
+| Levels / loot / monsters | 6 / 13-15-17-19-21-23 / 2-2-3-3-4-5 |
+| Monster roam hop min / max | 6 / 30 m |
+| Monster idle look-around | 0.4-1.4 s, +-1.4 rad/s |
+| Monster wander speed jitter | 0.85-1.5x (clamped 0.8-2.6 m/s) |
 | Upgrade max level / cost growth | 5 / x1.6 |
 | Upgrade bases | speed 100, vitality 120, grip 150, buddy 80 |
 | Upgrade effects | +8% speed, +20 HP, +10% grip force, +8% buddy speed per level |
@@ -451,7 +551,7 @@ Layer numbers in `project.godot` names:
 | Footstep distance | 2.2 m |
 | Character look | procedural primitives only; roughness 0.85-1.0; ~18-22 meshes each |
 
-## 10. Current status (2026-12-10, UI/UX pass)
+## 10. Current status (2026-12-11, colossal Pyramid + cart auto-unload)
 
 - M1 scaffold + polish round 1 complete; headless runs are clean.
 - M2 comedy pass built: procedural SFX (13 sounds, no audio files), ragdoll-ish
@@ -515,18 +615,93 @@ Layer numbers in `project.godot` names:
   true (persisted in `[settings] fullscreen`); the SettingsMenu toggle still
   switches back to windowed. Headless: import clean, 60 s run clean. Thumbnail
   look still needs a manual check.
+- Big-map + roaming + pyramid pass (2026-12-10): added `level_06` "The Pyramid"
+  (60 x 46 m outer footprint, same interior doorways), a stepped pyramid with
+  gold rim bands, emissive teal glyphs and a gold cap, obelisks/braziers/
+  sarcophagus dressing (`Look.PYRAMID`, size-parameterized `room_size`), a
+  `loot_scarab.tscn` ($200 Golden Scarab), 5 Egyptian-look monsters, sixth
+  `Levels.DEFS` card (`map_6.png`), and `pyramid.wav`. Monsters now roam the
+  whole map via random navmesh points (6-30 m), with idle look-around, speed
+  jitter and bonk re-targeting. Headless: import clean; harness = 5 monsters,
+  23 loot, 1 pad, 6 hides, 242 dressing parts, 36-point cross-map nav path, all
+  5 monsters moved 7.5-17.5 m in 10 s; 60 s run clean. Roam feel, Egyptian look
+  and preview framing still need a manual playtest.
+- Heavy loot + cart pass (2026-12-11):
+  - `loot.gd` gained `required_carriers` and a `carriers` array with
+    `add_carrier`/`remove_carrier`; 2+ carriers get one combined PD force toward
+    their averaged anchors. New `loot_safe.tscn` ($280, 34 kg) and
+    `loot_sarcophagus.tscn` ($320, 32 kg), both 2-carrier, replace a box and a
+    vase in The Pyramid (still 23 loot, $600 heavy).
+  - `grabber.gd` solo-drags heavy loot (55% force, speed 0.62, no throw), joins
+    team lifts (speed 0.82), and tows carts (`towing_cart`, speed 0.85).
+    `player.gd` gained `speed_multiplier`.
+  - `buddy.gd` gained ASSIST / ASSIST_CARRY: aborts fetching, walks to the
+    player's heavy item, adds itself as the second carrier and follows.
+  - Shared `cart.tscn` + `cart.gd` (upright RigidBody mass 30, loot bed, tow
+    handle) spawned inside every level at (8, 0.05, 15), group `cart`; cargo on
+    the pad counts as delivered.
+  - HUD shows heavy carrier counts, "Grab heavy (needs a buddy)", "Tow cart"
+    and release prompts.
+  - Headless: import clean; harness = 2 heavies worth $600, buddy attach
+    (2 carriers, team lift 2.70 m), drop detached both, game_manager cart spawn,
+    cart towed 1.44 m at speed 0.85 and reset; 20 s live Pyramid run clean
+    (player died/respawned twice). Manual tow/team-lift feel still pending.
+- Colossal Pyramid + cart auto-unload (2026-12-11):
+  - `level_06` grows from 60 x 46 to **90 x 70 m**: outer floor/walls and both
+    internal wall rows extended with the same doorways at x -13 / 0 / 13, so
+    `NavRoute` stays valid. Pyramid moved to (32, -24), pad to (-38, -28);
+    loot, hides, monsters, extra pillars/crates and four far lamps spread over
+    the new ring. `Levels.DEFS` tagline and `Dressing.room_size` (90 x 70)
+    updated.
+  - `cart.gd` auto-unload: within 3.2 m of the pad it dumps every unclaimed
+    loot body resting in the bed onto free pad slots (marks `delivered`), then
+    is empty for the next load; 0.8 s cooldown.
+  - Headless: import clean; harness = 90 x 70 floor, 23 loot, 5 monsters,
+    6 hides, pad (-38, -28), navmesh path spawn -> pad exists, cart dumped a
+    box onto the pad ($20, delivered, bed empty); 30 s live Pyramid run clean.
+    Big-map feel, preview framing and unload look still need a manual playtest.
+- Cart doorway fix (2026-12-11):
+  - The cart could not fit the 2 m doorways (1.7 m collision box + straight-line
+    tow that cut corners). Body is now 1.3 x 2.1 m (mesh + collision) and towing
+    follows the player's breadcrumb trail (`_trail`, 0.3 m samples), so the cart
+    lines up with doorways like a trailer. Unload bed bounds ±0.8 x / ±1.15 z.
+  - Headless: import clean; harness towed the cart through the 2 m door at
+    (-13, z 7) — player walked z 14 -> -0.9, cart ended at (-13.4, 3.2), fully
+    past the wall; 20 s live run clean. Tow feel still needs a manual playtest.
+- Longer per-map runs (2026-12-11):
+  - Run time moved from a flat 360 s to `Levels.DEFS["time"]` per map: 480 s
+    Storage/Cold Storage, 540 s Vault/Boiler Room, 600 s Toy Attic, 900 s
+    Pyramid. `game_manager._run_time()` feeds `time_left` on load and on map
+    change; `map_select` shows the time on each card. Headless: harness showed
+    `time_left = 900` and HUD "15:00" on The Pyramid; 20 s live run clean.
+- Buddy/monster spin fix (2026-12-11):
+  - "The buddy spins in place" was instant `rotation.y` snapping plus random
+    left/right stuck sidesteps ping-ponging when blocked by the cart/crates/
+    corners. `buddy.gd` now faces from the actual frame displacement
+    (`_face_motion`, `turn_speed` 8), sidesteps along the blocking wall's
+    tangent toward the goal (`_wall_normal()`), and after 4 failed cycles
+    `_recover_nudge()` hops to the closest navmesh point toward the goal.
+  - `monster.gd` got the same treatment in chase: smooth `_face_velocity()`
+    (`turn_speed` 7) and a tangent sidestep (`_slide_dir()`). Dance and idle
+    look-around spins are deliberately unchanged.
+  - Headless: import clean; stress harness (cart parked between buddy and
+    player) showed 0 spin events, worst 4 frames (~0.07 s), buddy got around
+    the cart with min_dist 1.24 m; normal runs kept both buddies delivering.
+    20 s and 30 s live runs clean. Spin feel still needs a manual playtest.
 - Known limitations / next steps:
-  - Audio is still generated in code, not recorded. It sounds richer now but
-    real recorded sounds/music would need licensed files in `assets/` plus a
-    `CREDITS.md` entry.
-  - Monsters use the navmesh, buddies still use `NavRoute`. Unify them later.
-  - Monster pathing is direct steering + sidestep; can still hug walls in complex
-    rooms. Navmesh was NOT shipped in M3; top candidate for M4.
+  - Audio is original CC0 WAV; optional future pass is recorded/licensed music.
+  - Monsters use the navmesh; buddies prefer the navmesh and fall back to
+    `NavRoute` until baking finishes. Unify the fallback later.
+  - Monster pathing still falls back to direct steering before the navmesh is
+    ready and can hug walls in tight rooms.
   - Shop upgrades are deliberately applied on scene reload, not live.
-  - No pause menu, no settings, no touch controls (M4).
+  - No touch controls yet (M4).
   - Export templates not installed; web/Windows exports not done (M5/M6).
   - `loot.gd` carrier/claimed_by are loosely typed; keep it consistent if you
-    refactor.
+    refactor. Heavy loot adds a `carriers` array on top; keep `carrier`
+    (primary) in sync via `add_carrier`/`remove_carrier`.
+  - The cart is not on the navmesh (RigidBody), so buddies/monsters walk around
+    it only via collision sidestep, not path planning.
 
 ## 11. Milestones (see plan.md for acceptance details)
 
@@ -535,7 +710,7 @@ Layer numbers in `project.godot` names:
 | M0 | Plan | done |
 | M1 | Scaffold + playable slice | scaffold done, playtest pending |
 | M2 | Comedy pass (SFX, ragdoll, 5+ monster jokes, hide/talk) | built, playtest pending |
-| M3 | Content + progression (3 levels, shop, 2 monster types) | built, playtest pending (navmesh deferred) |
+| M3 | Content + progression (6 levels, shop, 2 monster types) | built, playtest pending |
 | M4 | Polish + mobile | not started |
 | M5 | Web publish | not started |
 | M6 | Steam prep | not started |
@@ -577,6 +752,20 @@ Layer numbers in `project.godot` names:
 - Loot not delivered -> confirm the pad Area3D is in group `extraction`, mask
   includes loot (4), and `buddy.gd` reached CARRY state (claimed loot, no
   collision with player).
+- Heavy loot will not lift -> it needs `required_carriers = 2`: hold it as the
+  player, then wait for a nearby buddy (ASSIST within 18 m) to grab the other
+  side. Solo carry is intentionally slow and cannot throw.
+- Cart does nothing on E -> the cart must be a RigidBody in group `cart` with
+  `cart.gd` (`start_tow`), and the player's `GrabRay` mask must include world
+  layer 1. The grabber tows it; the cart is not in the `loot` group.
+- Cart cargo does not count -> the cart itself is not loot. The cart must reach
+  the pad (within `unload_radius`) so `_unload_cargo()` moves the bed loot onto
+  the pad and marks it `delivered`; then the pad `Area3D` counts it. Bed bounds
+  are ±0.8 x / ±1.15 z / y 0.2-1.9, and loot already carried is skipped. The
+  player must still reach the pad for the run-end trigger.
+- Cart wedges in a doorway -> the body must stay 1.3 x 2.1 m or narrower (the
+  tight doorways are 2 m) and towing must use `_trail` (the player's walked
+  path). A straight-line "2.7 m behind" target cuts corners into the jamb.
 - Run-end buttons dead -> `RunEnd` CanvasLayer must keep `process_mode = 3`
   (ALWAYS) because the tree is paused.
 - Headless prints "Loot" instead of a name -> a loot scene is missing its

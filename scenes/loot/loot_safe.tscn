@@ -1,0 +1,80 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/loot.gd" id="1_loot"]
+
+[sub_resource type="StandardMaterial3D" id="steel_mat"]
+albedo_color = Color(0.36, 0.4, 0.44, 1)
+metallic = 0.65
+roughness = 0.38
+
+[sub_resource type="StandardMaterial3D" id="gold_mat"]
+albedo_color = Color(1.0, 0.78, 0.25, 1)
+metallic = 0.65
+roughness = 0.3
+
+[sub_resource type="StandardMaterial3D" id="dark_mat"]
+albedo_color = Color(0.18, 0.19, 0.21, 1)
+metallic = 0.4
+roughness = 0.5
+
+[sub_resource type="BoxMesh" id="body_mesh"]
+size = Vector3(1.1, 1.0, 0.9)
+
+[sub_resource type="BoxMesh" id="door_mesh"]
+size = Vector3(0.86, 0.76, 0.06)
+
+[sub_resource type="BoxMesh" id="band_mesh"]
+size = Vector3(1.14, 0.12, 0.94)
+
+[sub_resource type="CylinderMesh" id="dial_mesh"]
+top_radius = 0.13
+bottom_radius = 0.13
+height = 0.07
+radial_segments = 14
+
+[sub_resource type="BoxShape3D" id="safe_shape"]
+size = Vector3(1.1, 1.0, 0.9)
+
+[node name="LootSafe" type="RigidBody3D"]
+mass = 34.0
+collision_layer = 4
+collision_mask = 3
+contact_monitor = true
+max_contacts_reported = 4
+script = ExtResource("1_loot")
+base_value = 280
+display_name = "Pharaoh's Safe"
+break_speed = 10.0
+required_carriers = 2
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("body_mesh")
+surface_material_override/0 = SubResource("steel_mat")
+
+[node name="Door" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.46)
+mesh = SubResource("door_mesh")
+surface_material_override/0 = SubResource("dark_mat")
+
+[node name="Dial" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0.16, 0.08, -0.52)
+mesh = SubResource("dial_mesh")
+surface_material_override/0 = SubResource("gold_mat")
+
+[node name="Handle" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, -0.2, 0.02, -0.51)
+mesh = SubResource("dial_mesh")
+surface_material_override/0 = SubResource("gold_mat")
+
+[node name="BandTop" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.44, 0)
+mesh = SubResource("band_mesh")
+surface_material_override/0 = SubResource("gold_mat")
+
+[node name="BandBot" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.44, 0)
+mesh = SubResource("band_mesh")
+surface_material_override/0 = SubResource("gold_mat")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+shape = SubResource("safe_shape")

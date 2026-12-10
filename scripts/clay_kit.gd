@@ -11,10 +11,18 @@ static func build_buddy(root: MeshInstance3D, rusty: bool, base: Color) -> Dicti
 		return _build_rusty(root, base)
 	return _build_bolt(root, base)
 
-static func build_monster(root: MeshInstance3D, watcher: bool, base: Color) -> Dictionary:
+static func build_monster(root: MeshInstance3D, watcher: bool, base: Color,
+		egyptian := false) -> Dictionary:
+	var rig: Dictionary
 	if watcher:
-		return _build_watcher(root, base)
-	return _build_listener(root, base)
+		rig = _build_watcher(root, base)
+	else:
+		rig = _build_listener(root, base)
+	_add_tail(root, base)
+	_add_toes(root, base)
+	if egyptian:
+		_add_egyptian(rig, root, watcher)
+	return rig
 
 # ---------------------------------------------------------------- buddies
 
@@ -336,6 +344,76 @@ static func _build_listener(root: MeshInstance3D, base: Color) -> Dictionary:
 		"left_leg": left_leg,
 		"right_leg": right_leg,
 	}
+
+# ---------------------------------------------------------------- monster extras
+
+static func _add_tail(root: Node3D, base: Color) -> void:
+	_add(root, _cylinder(0.02, 0.09, 0.42, 6), base.darkened(0.1),
+		Vector3(0, -0.3, 0.55), Vector3(1.05, 0, 0), Vector3.ONE, 0.95, false)
+	_add(root, _sphere(0.055, 0.11, 8, 4), base.lightened(0.18),
+		Vector3(0, -0.44, 0.72), Vector3.ZERO, Vector3.ONE, 0.7, false)
+
+static func _add_toes(root: Node3D, base: Color) -> void:
+	var toe := base.darkened(0.08)
+	for side in [-1.0, 1.0]:
+		for i in 3:
+			_add(root, _sphere(0.045, 0.09, 8, 4), toe,
+				Vector3(side * 0.22 + (i - 1) * 0.075, -0.62, -0.3),
+				Vector3.ZERO, Vector3(1.0, 0.7, 1.1), 0.9, false)
+
+static func _add_egyptian(rig: Dictionary, root: Node3D, watcher: bool) -> void:
+	var gold := Color(1.0, 0.79, 0.28)
+	var teal := Color(0.16, 0.62, 0.58)
+	var lapis := Color(0.2, 0.3, 0.62)
+	# Wide pharaoh collar
+	_add(root, _cylinder(0.34, 0.58, 0.16, 16), gold,
+		Vector3(0, 0.38, 0), Vector3.ZERO, Vector3.ONE, 0.45)
+	_add(root, _cylinder(0.36, 0.5, 0.05, 16), lapis,
+		Vector3(0, 0.47, 0), Vector3.ZERO, Vector3.ONE, 0.5, false)
+	var head: Node3D = rig.get("head")
+	if head == null:
+		return
+	if watcher:
+		# Nemes headband, lappets and crown
+		_add(head, _box(0.82, 0.12, 0.14), gold, Vector3(0, 0.62, -0.34),
+			Vector3.ZERO, Vector3.ONE, 0.4)
+		for side in [-1.0, 1.0]:
+			_add(head, _box(0.2, 0.6, 0.16), teal, Vector3(side * 0.45, 0.12, 0.02),
+				Vector3(0, 0, side * 0.08), Vector3.ONE, 0.85)
+			for i in 3:
+				_add(head, _box(0.21, 0.07, 0.17), gold,
+					Vector3(side * 0.45, 0.34 - i * 0.17, 0.02),
+					Vector3(0, 0, side * 0.08), Vector3.ONE, 0.45, false)
+		_add(head, _cylinder(0.2, 0.32, 0.22, 10), gold,
+			Vector3(0, 0.78, 0.04), Vector3.ZERO, Vector3.ONE, 0.4)
+		_add(head, _cylinder(0.05, 0.07, 0.2, 6), teal,
+			Vector3(0, 0.9, -0.16), Vector3(0.5, 0, 0), Vector3.ONE, 0.5, false)
+		_add(head, _sphere(0.06, 0.12, 8, 4), gold,
+			Vector3(0, 0.98, -0.23), Vector3.ZERO, Vector3.ONE, 0.3, false)
+		_add(head, _box(0.52, 0.045, 0.06), lapis,
+			Vector3(0, 0.64, -0.47), Vector3(0.25, 0, 0), Vector3.ONE, 0.7, false)
+	else:
+		# Headband, ear cuffs and small crown
+		_add(head, _box(0.9, 0.14, 0.12), gold, Vector3(0, 0.6, -0.36),
+			Vector3.ZERO, Vector3.ONE, 0.4)
+		_add(head, _box(0.92, 0.05, 0.13), teal, Vector3(0, 0.68, -0.35),
+			Vector3.ZERO, Vector3.ONE, 0.5, false)
+		for ear_key in ["left_ear", "right_ear"]:
+			var ear: Node3D = rig.get(ear_key)
+			if ear == null:
+				continue
+			_add(ear, _box(0.28, 0.1, 0.26), gold, Vector3(0, 0.18, 0),
+				Vector3.ZERO, Vector3.ONE, 0.4, false)
+			_add(ear, _box(0.3, 0.04, 0.28), teal, Vector3(0, 0.25, 0),
+				Vector3.ZERO, Vector3.ONE, 0.5, false)
+		_add(head, _cylinder(0.16, 0.26, 0.18, 10), gold,
+			Vector3(0, 0.86, 0.02), Vector3.ZERO, Vector3.ONE, 0.4)
+		_add(head, _sphere(0.055, 0.11, 8, 4), teal,
+			Vector3(0, 0.98, -0.14), Vector3.ZERO, Vector3.ONE, 0.4, false)
+		for side in [-1.0, 1.0]:
+			_add(head, _box(0.16, 0.035, 0.05), gold,
+				Vector3(side * 0.17, 0.3, -0.52), Vector3(0, 0, side * 0.25),
+				Vector3.ONE, 0.5, false)
 
 # ---------------------------------------------------------------- helpers
 

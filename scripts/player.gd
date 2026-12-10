@@ -39,6 +39,7 @@ var throw_recoil := 0.0
 var left_base_pos := Vector3.ZERO
 var right_base_pos := Vector3.ZERO
 var controls_enabled := true
+var speed_multiplier := 1.0
 
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
@@ -131,7 +132,7 @@ func _physics_process(delta: float) -> void:
 	if input_dir.length() < 0.1 and Settings.sprint_toggle:
 		sprint_active = false
 	var sprinting := sprint_active if Settings.sprint_toggle else Input.is_action_pressed("sprint")
-	var speed := sprint_speed if sprinting else walk_speed
+	var speed := (sprint_speed if sprinting else walk_speed) * speed_multiplier
 	velocity.x = direction.x * speed
 	velocity.z = direction.z * speed
 	move_and_slide()
