@@ -1,0 +1,104 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/chat_box.gd" id="1_chat"]
+
+[sub_resource type="StyleBoxFlat" id="panel_style"]
+content_margin_left = 22.0
+content_margin_top = 18.0
+content_margin_right = 22.0
+content_margin_bottom = 18.0
+bg_color = Color(0.05, 0.062, 0.085, 0.98)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 0.12)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[node name="ChatBox" type="CanvasLayer"]
+process_mode = 3
+layer = 4
+visible = false
+script = ExtResource("1_chat")
+
+[node name="Overlay" type="ColorRect" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.02, 0.03, 0.05, 0.6)
+
+[node name="Panel" type="PanelContainer" parent="."]
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -380.0
+offset_top = -250.0
+offset_right = 380.0
+offset_bottom = 250.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("panel_style")
+
+[node name="VBox" type="VBoxContainer" parent="Panel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.89, 0.6, 1)
+theme_override_font_sizes/font_size = 24
+text = "TALK TO BOLT"
+
+[node name="Hint" type="Label" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.66, 0.73, 0.82, 1)
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 2
+text = ""
+
+[node name="Log" type="RichTextLabel" parent="Panel/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+bbcode_enabled = true
+scroll_following = true
+text = ""
+
+[node name="MicStatus" type="Label" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.72, 0.55, 1)
+theme_override_font_sizes/font_size = 12
+autowrap_mode = 2
+text = ""
+
+[node name="InputRow" type="HBoxContainer" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Input" type="LineEdit" parent="Panel/VBox/InputRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Say something, or a command like \"Bolt, give me energy\""
+max_length = 120
+
+[node name="Mic" type="Button" parent="Panel/VBox/InputRow"]
+custom_minimum_size = Vector2(96, 40)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Mic"
+
+[node name="Send" type="Button" parent="Panel/VBox/InputRow"]
+custom_minimum_size = Vector2(96, 40)
+layout_mode = 2
+theme_type_variation = "AccentButton"
+theme_override_font_sizes/font_size = 16
+text = "Send"
+
+[node name="Close" type="Button" parent="Panel/VBox"]
+custom_minimum_size = Vector2(160, 38)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 15
+text = "Close (Esc)"

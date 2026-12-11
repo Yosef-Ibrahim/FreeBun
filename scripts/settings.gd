@@ -21,6 +21,18 @@ var screen_shake := true
 var subtitles := true
 var show_hints := true
 var show_fps := false
+var difficulty := 1 ## index into Difficulty.MODES (1 = Standard)
+var adaptive_assist := true
+var ui_scale := 1.0
+var subtitle_size := 18
+var reduced_motion := false
+## First-run tutorial is shown once; replaying it from Help sets this false.
+var tutorial_seen := false
+## Voice: replies are offline OS text-to-speech; input needs a local recognizer.
+var voice_replies := false
+var voice_volume := 0.8
+var voice_input := false
+var chat_text_only := false
 
 ## Session flag: true on initial launch, false across Restart / Next Run / Map pick.
 var start_in_menu := true
@@ -48,6 +60,16 @@ func load_settings() -> void:
 	subtitles = bool(cfg.get_value("settings", "subtitles", true))
 	show_hints = bool(cfg.get_value("settings", "show_hints", true))
 	show_fps = bool(cfg.get_value("settings", "show_fps", false))
+	difficulty = clampi(int(cfg.get_value("settings", "difficulty", 1)), 0, Difficulty.count() - 1)
+	adaptive_assist = bool(cfg.get_value("settings", "adaptive_assist", true))
+	ui_scale = clampf(float(cfg.get_value("settings", "ui_scale", 1.0)), 0.8, 1.15)
+	subtitle_size = clampi(int(cfg.get_value("settings", "subtitle_size", 18)), 14, 30)
+	reduced_motion = bool(cfg.get_value("settings", "reduced_motion", false))
+	tutorial_seen = bool(cfg.get_value("settings", "tutorial_seen", false))
+	voice_replies = bool(cfg.get_value("voice", "replies", false))
+	voice_volume = clampf(float(cfg.get_value("voice", "volume", 0.8)), 0.0, 1.0)
+	voice_input = bool(cfg.get_value("voice", "input", false))
+	chat_text_only = bool(cfg.get_value("voice", "text_only", false))
 
 func save() -> void:
 	var cfg := ConfigFile.new()
@@ -66,6 +88,16 @@ func save() -> void:
 	cfg.set_value("settings", "subtitles", subtitles)
 	cfg.set_value("settings", "show_hints", show_hints)
 	cfg.set_value("settings", "show_fps", show_fps)
+	cfg.set_value("settings", "difficulty", difficulty)
+	cfg.set_value("settings", "adaptive_assist", adaptive_assist)
+	cfg.set_value("settings", "ui_scale", ui_scale)
+	cfg.set_value("settings", "subtitle_size", subtitle_size)
+	cfg.set_value("settings", "reduced_motion", reduced_motion)
+	cfg.set_value("settings", "tutorial_seen", tutorial_seen)
+	cfg.set_value("voice", "replies", voice_replies)
+	cfg.set_value("voice", "volume", voice_volume)
+	cfg.set_value("voice", "input", voice_input)
+	cfg.set_value("voice", "text_only", chat_text_only)
 	cfg.save(SAVE_PATH)
 
 func apply_all() -> void:
@@ -77,6 +109,9 @@ func apply_all() -> void:
 			DisplayServer.window_set_mode(target_mode)
 		var target_vsync := DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED
 		DisplayServer.window_set_vsync_mode(target_vsync)
+	var window := get_window()
+	if window != null and not is_equal_approx(window.content_scale_factor, ui_scale):
+		window.content_scale_factor = ui_scale
 	settings_changed.emit()
 
 func reset_defaults() -> void:
@@ -94,6 +129,16 @@ func reset_defaults() -> void:
 	subtitles = true
 	show_hints = true
 	show_fps = false
+	difficulty = 1
+	adaptive_assist = true
+	ui_scale = 1.0
+	subtitle_size = 18
+	reduced_motion = false
+	tutorial_seen = false
+	voice_replies = false
+	voice_volume = 0.8
+	voice_input = false
+	chat_text_only = false
 	save()
 	apply_all()
 

@@ -60,7 +60,7 @@ theme_override_styles/panel = SubResource("panel_style")
 
 [node name="VBox" type="VBoxContainer" parent="Panel"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
 [node name="Title" type="Label" parent="Panel/VBox"]
 layout_mode = 2
@@ -68,7 +68,7 @@ theme_override_colors/font_color = Color(1, 0.88, 0.45, 1)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.55)
 theme_override_constants/shadow_offset_x = 0
 theme_override_constants/shadow_offset_y = 4
-theme_override_font_sizes/font_size = 46
+theme_override_font_sizes/font_size = 40
 horizontal_alignment = 1
 text = "FREEBUN"
 
@@ -92,47 +92,53 @@ text = "Map: The Storage (Easy)\nQuota: $100   ·   Wallet: $0"
 
 [node name="Buttons" type="VBoxContainer" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 9
+theme_override_constants/separation = 6
 
 [node name="Play" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 theme_type_variation = "AccentButton"
 theme_override_font_sizes/font_size = 22
 text = "▶  Start Run"
 
 [node name="Maps" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 theme_override_font_sizes/font_size = 19
 text = "Choose Map"
 
 [node name="Shop" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 theme_override_font_sizes/font_size = 19
 text = "Upgrade Shop"
 
 [node name="Museum" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 40)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "The Museum"
 
+[node name="Hub" type="Button" parent="Panel/VBox/Buttons"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Preparation Hub"
+
 [node name="Settings" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 theme_override_font_sizes/font_size = 19
 text = "Settings"
 
 [node name="Help" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 40)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 theme_override_font_sizes/font_size = 17
 text = "How to Play & Controls"
 
 [node name="Quit" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 40)
+custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 theme_override_font_sizes/font_size = 17
 text = "Quit"

@@ -8,14 +8,42 @@ signal back_requested
 
 var current_index := 0
 
-@onready var grid: GridContainer = $Panel/VBox/Grid
+@onready var grid: GridContainer = $Panel/VBox/Scroll/Grid
 @onready var hint: Label = $Panel/VBox/Hint
 @onready var back_button: Button = $Panel/VBox/Buttons/Back
+var _diff_row: HBoxContainer
+var _diff_title: Label
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	back_button.pressed.connect(_on_back_pressed)
+	_build_difficulty_row()
 	visible = false
+
+func _build_difficulty_row() -> void:
+	var box := VBoxContainer.new()
+	box.name = "DifficultyBox"
+	box.add_theme_constant_override("separation", 4)
+	_diff_title = Label.new()
+	_diff_title.add_theme_font_size_override("font_size", 13)
+	_diff_title.add_theme_color_override("font_color", Color(0.55, 0.62, 0.72))
+	box.add_child(_diff_title)
+	_diff_row = UITheme.difficulty_selector(Settings.difficulty, _on_difficulty_picked)
+	box.add_child(_diff_row)
+	$Panel/VBox.add_child(box)
+	$Panel/VBox.move_child(box, 1)
+
+func _on_difficulty_picked(index: int) -> void:
+	Sfx.play("menu", 1.05, -12.0)
+	Settings.difficulty = clampi(index, 0, Difficulty.count() - 1)
+	Settings.save()
+	_update_difficulty_text()
+
+func _update_difficulty_text() -> void:
+	var plan := Difficulty.run_plan(Settings.difficulty, Settings.adaptive_assist, 0, 0)
+	_diff_title.text = "DIFFICULTY  ·  %s   (time x%.2f, quota x%.2f)%s" % [
+		Difficulty.name_of(Settings.difficulty), float(plan["time"]), float(plan["quota"]),
+		"   ·   help mode on" if Settings.adaptive_assist else ""]
 
 func _unhandled_input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed("pause"):
@@ -24,7 +52,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func open(level_index: int) -> void:
 	current_index = level_index
+	_update_difficulty_text()
 	_rebuild()
+	hint.text = "Pick a difficulty above, then click a map card to start there. Esc goes back."
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -40,7 +70,7 @@ func _make_card(index: int) -> Button:
 	var selected := index == current_index
 
 	var card := Button.new()
-	card.custom_minimum_size = Vector2(416, 134)
+	card.custom_minimum_size = Vector2(416, 126)
 	card.text = ""
 	card.add_theme_stylebox_override("normal", _card_style(color, false, selected))
 	card.add_theme_stylebox_override("hover", _card_style(color, true, selected))

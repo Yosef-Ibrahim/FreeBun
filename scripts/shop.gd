@@ -30,6 +30,7 @@ func open(wallet: int, levels: Dictionary, start_text := "Start Next Run") -> vo
 	start_button.text = start_text
 	for id in Upgrades.DEFS:
 		_build_row(id)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_refresh()
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -57,6 +58,11 @@ func _build_row(id: String) -> void:
 	desc.add_theme_font_size_override("font_size", 14)
 	desc.add_theme_color_override("font_color", Color(0.7, 0.75, 0.82))
 	info.add_child(desc)
+
+	var effects := Label.new()
+	effects.add_theme_font_size_override("font_size", 13)
+	effects.add_theme_color_override("font_color", Color(0.62, 0.86, 0.72))
+	info.add_child(effects)
 	row.add_child(info)
 
 	var level_label := Label.new()
@@ -72,7 +78,7 @@ func _build_row(id: String) -> void:
 	row.add_child(buy_button)
 
 	items_box.add_child(row)
-	rows[id] = {"level": level_label, "buy": buy_button}
+	rows[id] = {"level": level_label, "buy": buy_button, "effects": effects}
 
 func _refresh() -> void:
 	wallet_label.text = "Wallet  $%d" % money
@@ -83,13 +89,18 @@ func _refresh() -> void:
 		var row: Dictionary = rows[id]
 		var level_label: Label = row["level"]
 		var buy_button: Button = row["buy"]
+		var effects_label: Label = row["effects"]
 		level_label.text = "Lv %d / %d" % [level, max_level]
+		var owned := Upgrades.effect_text(id, level)
 		if level >= max_level:
+			effects_label.text = "Permanent · maxed: %s" % owned
 			buy_button.text = "MAXED"
 			buy_button.disabled = true
 		else:
 			var cost := Upgrades.cost_for(id, level)
-			buy_button.text = "Buy  $%d" % cost
+			var next := Upgrades.effect_text(id, level + 1)
+			effects_label.text = "Permanent · now: %s  →  next: %s" % [owned, next]
+			buy_button.text = ("Buy  $%d" % cost) if money >= cost else ("Need $%d" % (cost - money))
 			buy_button.disabled = money < cost
 
 func _on_buy_pressed(id: String) -> void:

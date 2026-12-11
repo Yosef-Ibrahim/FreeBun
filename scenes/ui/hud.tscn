@@ -48,6 +48,13 @@ corner_radius_top_right = 5
 corner_radius_bottom_right = 5
 corner_radius_bottom_left = 5
 
+[sub_resource type="StyleBoxFlat" id="energy_fill"]
+bg_color = Color(0.32, 0.82, 0.98, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+
 [node name="HUD" type="CanvasLayer"]
 script = ExtResource("1_hud")
 
@@ -173,6 +180,92 @@ theme_override_font_sizes/font_size = 14
 horizontal_alignment = 2
 text = "MONSTERS  1 / 2"
 
+[node name="DifficultyChip" type="Label" parent="."]
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -260.0
+offset_top = 96.0
+offset_right = -20.0
+offset_bottom = 120.0
+grow_horizontal = 0
+theme_override_colors/font_color = Color(0.62, 0.72, 0.85, 1)
+theme_override_font_sizes/font_size = 13
+horizontal_alignment = 2
+text = "STANDARD"
+
+[node name="DeliveryPopup" type="Label" parent="."]
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -220.0
+offset_top = 136.0
+offset_right = 220.0
+offset_bottom = 166.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.55, 1, 0.65, 1)
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
+
+[node name="BuddyPanel" type="PanelContainer" parent="."]
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 20.0
+offset_top = -214.0
+offset_right = 300.0
+offset_bottom = -138.0
+grow_vertical = 0
+theme_override_styles/panel = SubResource("panel_style")
+
+[node name="VBox" type="VBoxContainer" parent="BuddyPanel"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="Title" type="Label" parent="BuddyPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.62, 0.72, 1)
+theme_override_font_sizes/font_size = 11
+text = "BUDDIES"
+
+[node name="Bolt" type="Label" parent="BuddyPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.82, 1, 1)
+theme_override_font_sizes/font_size = 15
+text = "Bolt · Following"
+
+[node name="Rusty" type="Label" parent="BuddyPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.72, 0.48, 1)
+theme_override_font_sizes/font_size = 15
+text = "Rusty · Following"
+
+[node name="ItemPopup" type="Label" parent="."]
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -240.0
+offset_top = 170.0
+offset_right = 240.0
+offset_bottom = 200.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.62, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 18
+horizontal_alignment = 1
+
+[node name="MicChip" type="Label" parent="."]
+visible = false
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -260.0
+offset_top = -76.0
+offset_right = -20.0
+offset_bottom = -52.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_colors/font_color = Color(1, 0.55, 0.5, 1)
+theme_override_font_sizes/font_size = 14
+horizontal_alignment = 2
+text = "MIC LIVE"
+
 [node name="HiddenPanel" type="PanelContainer" parent="."]
 visible = false
 anchor_left = 0.5
@@ -217,7 +310,7 @@ text = "REBOOTING... 3.0s"
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 20.0
-offset_top = -84.0
+offset_top = -126.0
 offset_right = 300.0
 offset_bottom = -20.0
 grow_vertical = 0
@@ -241,6 +334,27 @@ value = 100.0
 show_percentage = false
 theme_override_styles/background = SubResource("bar_bg")
 theme_override_styles/fill = SubResource("hp_fill")
+
+[node name="EnergyLabel" type="Label" parent="HPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.92, 0.98, 1)
+theme_override_font_sizes/font_size = 14
+text = "ENERGY  100 / 100"
+
+[node name="EnergyBar" type="ProgressBar" parent="HPanel/VBox"]
+custom_minimum_size = Vector2(0, 12)
+layout_mode = 2
+max_value = 100.0
+value = 100.0
+show_percentage = false
+theme_override_styles/background = SubResource("bar_bg")
+theme_override_styles/fill = SubResource("energy_fill")
+
+[node name="Supplies" type="Label" parent="HPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.78, 0.86, 1)
+theme_override_font_sizes/font_size = 12
+text = "Supplies: none"
 
 [node name="CarryPanel" type="PanelContainer" parent="."]
 visible = false

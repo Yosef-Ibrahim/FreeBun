@@ -17,6 +17,26 @@ func _ready() -> void:
 	var theme := _build()
 	get_tree().root.theme = theme
 
+## Shared 3-way difficulty selector. Returns a row of toggle buttons so every
+## screen that can change the mode looks and behaves the same.
+func difficulty_selector(current: int, on_pick: Callable) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var group := ButtonGroup.new()
+	for i in Difficulty.count():
+		var b := Button.new()
+		b.text = Difficulty.name_of(i)
+		b.tooltip_text = Difficulty.blurb_of(i)
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = i == current
+		b.custom_minimum_size = Vector2(0, 36)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(func() -> void: on_pick.call(i))
+		row.add_child(b)
+	return row
+
 func _build() -> Theme:
 	var t := Theme.new()
 	t.default_font_size = 16

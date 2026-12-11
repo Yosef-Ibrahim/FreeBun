@@ -21,6 +21,12 @@ enum Style { BOLT, RUSTY }
 @export var fear_cooldown := 12.0
 @export var distract_range := 4.5
 @export var distract_noise_radius := 30.0
+@export var max_energy := 100.0
+@export var energy_gift := 25.0
+@export var energy_gift_cost := 30.0
+@export var energy_regen := 5.0
+@export var gift_cooldown := 14.0
+@export var gift_range := 4.5
 
 var state: int = State.FOLLOW
 var player
@@ -30,6 +36,9 @@ var pad_position := Vector3.ZERO
 var scan_timer := 0.0
 var assist_scan := 0.0
 var talk_timer := 9.0
+var energy := 100.0
+var gift_timer := 0.0
+var regen_mult := 1.0
 var route: Array = []
 var route_index := 0
 var route_timer := 0.0
@@ -69,6 +78,7 @@ var lines := [
 @onready var name_label: Label3D = $NameLabel
 
 func _ready() -> void:
+	energy = max_energy
 	base_mesh_y = mesh.position.y
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = body_color
@@ -83,10 +93,116 @@ func _ready() -> void:
 func _build_look() -> void:
 	rig = ClayKit.build_buddy(mesh, style == Style.RUSTY, body_color)
 
+## True while a task should not be interrupted by a small energy hand-off.
+func is_busy() -> bool:
+	return state == State.CARRY or state == State.ASSIST or state == State.ASSIST_CARRY \
+		or state == State.DISTRACT or state == State.FLEE
+
+func can_give_energy(target) -> bool:
+	if target == null or not is_instance_valid(target) or not bool(target.get("alive")):
+		return false
+	if is_busy() or gift_timer > 0.0:
+		return false
+	if energy < energy_gift_cost:
+		return false
+	if global_position.distance_to(target.global_position) > gift_range:
+		return false
+	var ratio: float = target.call("energy_ratio")
+	return ratio < 0.95
+
+## Hands a spark to the player. The energy arrives with a visible arc so the
+## transfer reads as teamwork, not a menu button.
+func give_energy(target) -> bool:
+	if not can_give_energy(target):
+		return false
+	energy -= energy_gift_cost
+	gift_timer = gift_cooldown
+	var line := "%s: Take a spark, boss!" % buddy_name
+	if style == Style.RUSTY:
+		line = "%s: Here, hold still. Don't fry your bolts." % buddy_name
+	_say(line)
+	_spawn_energy_arc(target)
+	return true
+
+func _spawn_energy_arc(target) -> void:
+	var arc := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.13
+	sphere.height = 0.26
+	sphere.radial_segments = 8
+	sphere.rings = 4
+	arc.mesh = sphere
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.42, 1.0, 0.78)
+	mat.emission_enabled = true
+	mat.emission = Color(0.30, 0.95, 0.70)
+	mat.emission_energy_multiplier = 3.0
+	arc.material_override = mat
+	get_parent().add_child(arc)
+	arc.global_position = hold_point.global_position + Vector3.UP * 0.6
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.45, 1.0, 0.8)
+	light.light_energy = 2.0
+	light.omni_range = 3.5
+	arc.add_child(light)
+	Sfx.play("pickup", 1.5, -12.0)
+	var tw := create_tween()
+	# Chat can pause the tree; the spark must still travel and land.
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.tween_property(arc, "global_position", target.get_sight_point(), 0.45).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(target):
+			target.add_energy(energy_gift)
+		if is_instance_valid(arc):
+			arc.queue_free()
+	)
+
+func energy_percent() -> int:
+	return int(round(energy / maxf(max_energy, 0.001) * 100.0))
+
+## Short, honest HUD text for the current state.
+func status_text() -> String:
+	match state:
+		State.FOLLOW:
+			return "Following"
+		State.FETCH:
+			return "Fetching"
+		State.CARRY:
+			return "Carrying to pad"
+		State.ASSIST:
+			return "Coming to help"
+		State.ASSIST_CARRY:
+			return "Team lift"
+		State.STAY:
+			return "Guarding"
+		State.DISTRACT:
+			return "Distracting"
+		State.FLEE:
+			return "Running away!"
+	return "Idle"
+
+## Drops cargo, forgets its task and any loot claim (run end / scene reload).
+func release_all() -> void:
+	energy = max_energy
+	gift_timer = 0.0
+	_drop_for_command()
+	distract_target = null
+	flee_timer = 0.0
+	state = State.FOLLOW
+	route.clear()
+	route_index = 0
+
+func _exit_tree() -> void:
+	if target_loot != null and is_instance_valid(target_loot) and target_loot.get("claimed_by") == self:
+		target_loot.set("claimed_by", null)
+	target_loot = null
+
 func _physics_process(delta: float) -> void:
 	if player == null:
 		return
 	fear_cd = maxf(fear_cd - delta, 0.0)
+	gift_timer = maxf(gift_timer - delta, 0.0)
+	energy = minf(energy + energy_regen * regen_mult * delta, max_energy)
 	talk_timer -= delta
 	if talk_timer <= 0.0:
 		talk_timer = randf_range(14.0, 22.0)

@@ -44,14 +44,43 @@ func _build(data: Dictionary) -> void:
 	for key in data:
 		items += int(data[key]["count"])
 		total += int(data[key]["value"])
-	summary_label.text = "Exhibits: %d   ·   Lifetime value: $%d" % [items, total]
+	summary_label.text = "Exhibits: %d   ·   Item types: %d   ·   Lifetime value: $%d" % [
+		items, data.size(), total]
 	empty_label.visible = data.is_empty()
 	if data.is_empty():
 		return
 	var names: Array = data.keys()
 	names.sort()
+	# Group by shelf so the museum reads like a collection, not a spreadsheet.
+	var grouped: Dictionary = {}
 	for key in names:
-		grid.add_child(_card(str(key), int(data[key]["count"]), int(data[key]["value"])))
+		var shelf := _shelf_for(str(key))
+		if not grouped.has(shelf):
+			grouped[shelf] = []
+		grouped[shelf].append(key)
+	for shelf in ["Small finds", "Valuables", "Heavy pieces", "Oddities", "Other"]:
+		if not grouped.has(shelf):
+			continue
+		var header := Label.new()
+		header.text = shelf.to_upper()
+		header.custom_minimum_size = Vector2(226, 0)
+		header.add_theme_font_size_override("font_size", 12)
+		header.add_theme_color_override("font_color", Color(0.55, 0.62, 0.72))
+		grid.add_child(header)
+		for key in grouped[shelf]:
+			grid.add_child(_card(str(key), int(data[key]["count"]), int(data[key]["value"])))
+
+func _shelf_for(item_name: String) -> String:
+	match item_name.to_lower():
+		"box", "vase":
+			return "Small finds"
+		"statue", "golden scarab":
+			return "Valuables"
+		"pharaoh's safe", "golden sarcophagus":
+			return "Heavy pieces"
+		"biting box", "tamed biting box":
+			return "Oddities"
+	return "Other"
 
 func _card(item_name: String, count: int, value: int) -> Control:
 	var card := PanelContainer.new()

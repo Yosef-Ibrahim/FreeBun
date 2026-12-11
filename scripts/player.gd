@@ -7,6 +7,7 @@ signal talked
 signal damaged(amount: float)
 signal respawn_tick(seconds_left: float)
 signal flashlight_changed(enabled: bool)
+signal energy_changed(energy: float, max_energy: float)
 
 @export var walk_speed := 5.0
 @export var sprint_speed := 7.0
@@ -22,8 +23,12 @@ signal flashlight_changed(enabled: bool)
 @export var crouch_drop := 0.55
 @export var crouch_speed_mult := 0.5
 @export var crouch_step_mult := 1.7
+@export var max_energy := 100.0
+@export var sprint_drain := 12.0
+@export var energy_regen := 4.0
 
 var hp := 100.0
+var energy := 100.0
 var alive := true
 var spawn_position := Vector3.ZERO
 var grabber
@@ -45,6 +50,8 @@ var left_base_pos := Vector3.ZERO
 var right_base_pos := Vector3.ZERO
 var controls_enabled := true
 var speed_multiplier := 1.0
+## Set by game_manager from the chosen difficulty (1.0 = baseline damage).
+var damage_taken_multiplier := 1.0
 
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
@@ -61,9 +68,11 @@ func _ready() -> void:
 	left_base_pos = left_hand.position
 	right_base_pos = right_hand.position
 	hp = max_hp
+	energy = max_energy
 	_apply_settings()
 	Settings.settings_changed.connect(_apply_settings)
 	health_changed.emit(hp, max_hp)
+	energy_changed.emit(energy, max_energy)
 
 func _apply_settings() -> void:
 	mouse_sensitivity = Settings.mouse_sensitivity
@@ -143,6 +152,18 @@ func _physics_process(delta: float) -> void:
 	var sprinting := false
 	if not crouching:
 		sprinting = sprint_active if Settings.sprint_toggle else Input.is_action_pressed("sprint")
+	# Sprint burns energy. Empty tank means a walk until it recovers a little.
+	var moving := input_dir.length() > 0.1
+	if sprinting and moving and is_on_floor():
+		energy = maxf(energy - sprint_drain * delta, 0.0)
+		if energy <= 0.0:
+			sprinting = false
+		energy_changed.emit(energy, max_energy)
+	elif energy < max_energy:
+		energy = minf(energy + energy_regen * delta, max_energy)
+		energy_changed.emit(energy, max_energy)
+	if sprinting and energy <= 0.5:
+		sprinting = false
 	var speed := (sprint_speed if sprinting else walk_speed) * speed_multiplier
 	if crouching:
 		speed *= crouch_speed_mult
@@ -165,7 +186,8 @@ func _update_viewmodel(delta: float, moving: bool, sprinting: bool) -> void:
 	else:
 		bob_time += delta * 2.0
 
-	var bob_amp := (0.024 if sprinting else 0.014) if (moving and Settings.head_bob) else 0.004
+	var motion_ok := Settings.head_bob and not Settings.reduced_motion
+	var bob_amp := (0.024 if sprinting else 0.014) if (moving and motion_ok) else 0.004
 	if crouching:
 		bob_amp *= 0.55
 	var bob_x := cos(bob_time * 0.5) * bob_amp
@@ -187,9 +209,9 @@ func _update_camera_fx(_delta: float) -> void:
 	if not alive:
 		return
 	var cam_offset := Vector3.ZERO
-	if Settings.head_bob and is_on_floor() and Vector2(velocity.x, velocity.z).length() > 0.4:
+	if Settings.head_bob and not Settings.reduced_motion and is_on_floor() and Vector2(velocity.x, velocity.z).length() > 0.4:
 		cam_offset.y = sin(bob_time * 2.0) * 0.028
-	if Settings.screen_shake and shake_timer > 0.0:
+	if Settings.screen_shake and not Settings.reduced_motion and shake_timer > 0.0:
 		var mag := shake_strength * (shake_timer / 0.35)
 		cam_offset += Vector3(randf_range(-mag, mag), randf_range(-mag, mag), 0.0)
 	camera.position = cam_offset
@@ -257,17 +279,36 @@ func _talk() -> void:
 	NoiseBus.emit_noise(global_position, talk_noise_radius, self)
 	talked.emit()
 
+## Buddy energy transfer / batteries share this entry point.
+func add_energy(amount: float) -> float:
+	var before := energy
+	energy = clampf(energy + amount, 0.0, max_energy)
+	energy_changed.emit(energy, max_energy)
+	return energy - before
+
+func energy_ratio() -> float:
+	return energy / maxf(max_energy, 0.001)
+
+func heal(amount: float) -> float:
+	if not alive:
+		return 0.0
+	var before := hp
+	hp = clampf(hp + amount, 0.0, max_hp)
+	health_changed.emit(hp, max_hp)
+	return hp - before
+
 func take_damage(amount: float) -> void:
 	if not alive:
 		return
 	if crouching:
 		crouching = false
 		crouch_changed.emit(false)
-	hp = maxf(hp - amount, 0.0)
+	var applied := maxf(amount * damage_taken_multiplier, 0.0)
+	hp = maxf(hp - applied, 0.0)
 	shake_timer = 0.35
 	shake_strength = 0.08
 	health_changed.emit(hp, max_hp)
-	damaged.emit(amount)
+	damaged.emit(applied)
 	Sfx.play("hurt", randf_range(0.9, 1.1), -6.0)
 	if hp <= 0.0:
 		_die()
@@ -293,6 +334,8 @@ func _die() -> void:
 	hp = max_hp
 	alive = true
 	health_changed.emit(hp, max_hp)
+	energy = maxf(energy, max_energy * 0.35)
+	energy_changed.emit(energy, max_energy)
 
 func _spawn_debris() -> void:
 	var root := get_tree().current_scene

@@ -1,7 +1,9 @@
 extends Node3D
 
 const SAVE_PATH := "user://save.cfg"
+const SAVE_VERSION := 2
 const DEFAULT_RUN_TIME := 480.0
+const BASE_QUOTA := 100
 const NAV_BAKER := preload("res://scripts/nav_baker.gd")
 const CART_SCENE := preload("res://scenes/cart.tscn")
 const MIMIC_SCENE := preload("res://scenes/loot/loot_mimic.tscn")
@@ -43,10 +45,23 @@ var quota := 100
 var level_index := 0
 var upgrades: Dictionary = {}
 var museum: Dictionary = {}
+## Hub supplies: consumables used in a run + one-run preparation items.
+var inventory: Dictionary = Supplies.empty_inventory()
 var time_left := DEFAULT_RUN_TIME
+## Quota target for THIS run (base quota scaled by difficulty + assists).
+var run_quota := BASE_QUOTA
+var difficulty_mode := 1
 var running := true
 var in_menu := false
 var modifier: Dictionary = {}
+var run_stats: Dictionary = {
+	"runs": 0, "wins": 0, "fails": 0, "fail_streak": 0, "win_streak": 0,
+	"lifetime_earned": 0, "best_earned": 0,
+}
+var _run_plan: Dictionary = {}
+var _run_finalized := false
+var _tutorial_step := -1
+var _tutorial_time := 0.0
 
 var player
 var buddies := []
@@ -60,6 +75,11 @@ var pause_menu
 var main_menu
 var settings_menu
 var museum_ui
+var hub
+var chat_box
+var _hub_source := "run_end"
+var _chat_buddy := 0
+var _chat_context := "run"
 var zone
 var _map_source := "run_end"
 var _shop_source := "run_end"
@@ -81,7 +101,8 @@ func _ready() -> void:
 		upgrades[id] = 0
 	_load_save()
 	modifier = _today_modifier()
-	time_left = _run_time()
+	difficulty_mode = clampi(Settings.difficulty, 0, Difficulty.count() - 1)
+	_prepare_run_plan()
 
 	player = $Player
 	buddies = [$Buddy, $Buddy2]
@@ -94,10 +115,14 @@ func _ready() -> void:
 	main_menu = $MainMenu
 	settings_menu = $SettingsMenu
 	museum_ui = $Museum
+	hub = $Hub
+	chat_box = $ChatBox
 
 	_spawn_level()
 	_collect_world()
 	_apply_upgrades()
+	_apply_supplies()
+	player.damage_taken_multiplier = float(_run_plan.get("damage", 1.0))
 
 	for m in monsters:
 		m.player = player
@@ -108,6 +133,8 @@ func _ready() -> void:
 	_prepare_monster_waves()
 
 	player.health_changed.connect(hud.set_hp)
+	player.energy_changed.connect(hud.set_energy)
+	hud.set_energy(player.energy, player.max_energy)
 	player.hidden_changed.connect(hud.set_hidden)
 	player.crouch_changed.connect(hud.set_crouched)
 	player.talked.connect(_on_player_talked)
@@ -121,6 +148,19 @@ func _ready() -> void:
 	run_end.map_requested.connect(_on_run_end_map_requested)
 	run_end.museum_requested.connect(_on_run_end_museum_requested)
 	run_end.main_menu_requested.connect(_on_return_to_main_menu)
+	run_end.hub_requested.connect(_on_run_end_hub_requested)
+
+	hub.buy_requested.connect(_on_hub_buy)
+	hub.start_requested.connect(_on_hub_start)
+	hub.maps_requested.connect(_on_hub_maps)
+	hub.upgrades_requested.connect(_on_hub_upgrades)
+	hub.settings_requested.connect(_on_hub_settings)
+	hub.chat_requested.connect(func(index: int) -> void: _open_chat(index, "hub"))
+	hub.back_requested.connect(_on_hub_back)
+
+	chat_box.command_submitted.connect(_on_chat_command)
+	chat_box.closed.connect(_on_chat_closed)
+	chat_box.mic_requested.connect(_on_chat_mic)
 
 	shop.purchase_requested.connect(_on_shop_purchase)
 	shop.start_requested.connect(_on_shop_start)
@@ -139,6 +179,7 @@ func _ready() -> void:
 	main_menu.maps_requested.connect(_on_menu_maps)
 	main_menu.shop_requested.connect(_on_menu_shop)
 	main_menu.museum_requested.connect(_on_menu_museum)
+	main_menu.hub_requested.connect(func() -> void: _open_hub("menu"))
 	main_menu.settings_requested.connect(_on_menu_settings)
 	main_menu.quit_requested.connect(_on_pause_quit)
 
@@ -148,7 +189,8 @@ func _ready() -> void:
 	settings_menu.progress_reset.connect(_on_progress_reset)
 
 	hud.set_money(money)
-	hud.set_quota(quota)
+	hud.set_quota(run_quota)
+	hud.set_difficulty(Difficulty.name_of(difficulty_mode), bool(_run_plan.get("adapted", false)))
 	hud.set_hp(player.hp, player.max_hp)
 
 	if Settings.start_in_menu:
@@ -167,11 +209,12 @@ func _enter_main_menu() -> void:
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Music.play_menu()
-	main_menu.open(level_index, quota, money)
+	main_menu.open(level_index, run_quota, money, _menu_info())
 
 func _start_run() -> void:
 	in_menu = false
 	running = true
+	_run_finalized = false
 	pause_menu.can_open = true
 	hud.visible = true
 	main_menu.close()
@@ -184,10 +227,62 @@ func _start_run() -> void:
 	var night := ""
 	if not modifier.is_empty():
 		night = "   Tonight: %s." % str(modifier["name"])
-	hud.set_objective("MAP %d/%d - %s. Bring loot to the green pad.%s" % [
-		level_index + 1, LEVEL_SCENES.size(), Levels.title(level_index), night
+	var adapt_note := ""
+	if bool(_run_plan.get("adapted", false)):
+		adapt_note = "  (help mode: a little extra time)"
+	hud.set_objective("MAP %d/%d - %s  ·  %s. Bring $%d to the green pad.%s%s" % [
+		level_index + 1, LEVEL_SCENES.size(), Levels.title(level_index),
+		Difficulty.name_of(difficulty_mode), run_quota, night, adapt_note
 	])
 	hud.show_subtitle("Buddies: [Z] Fetch aim  ·  [X] Stay  ·  [C] Distract  ·  [V] Regroup")
+	_begin_tutorial()
+
+# ---------------------------------------------------------------- tutorial
+
+func _begin_tutorial() -> void:
+	_tutorial_step = -1
+	_tutorial_time = 0.0
+	if Settings.tutorial_seen or hud == null:
+		return
+	_tutorial_step = 0
+	_show_tutorial_step()
+
+func _show_tutorial_step() -> void:
+	match _tutorial_step:
+		0:
+			hud.set_objective("TUTORIAL 1/3 — WASD to move, mouse to look. Shift sprints.", 20.0)
+		1:
+			hud.set_objective("TUTORIAL 2/3 — Aim at a box and press E to grab it. Q drops it.", 20.0)
+		2:
+			hud.set_objective("TUTORIAL 3/3 — Carry loot onto the green pad. The PAD arrow leads there.", 20.0)
+
+func _update_tutorial(delta: float) -> void:
+	if _tutorial_step < 0:
+		return
+	_tutorial_time += delta
+	var grabber = player.grabber if player != null else null
+	var advanced := false
+	match _tutorial_step:
+		0:
+			advanced = Vector2(player.velocity.x, player.velocity.z).length() > 1.0
+		1:
+			advanced = grabber != null and grabber.is_holding()
+		2:
+			advanced = zone.player_inside or zone.get_total_value() > 0
+	if advanced:
+		_tutorial_step += 1
+		if _tutorial_step > 2:
+			_finish_tutorial()
+		else:
+			_show_tutorial_step()
+	elif _tutorial_time > 75.0:
+		_finish_tutorial()
+
+func _finish_tutorial() -> void:
+	_tutorial_step = -1
+	Settings.tutorial_seen = true
+	Settings.save()
+	hud.show_subtitle("Tutorial done. Esc opens the pause menu, settings and help.")
 
 func _spawn_level() -> void:
 	var level_scene: PackedScene = LEVEL_SCENES[clampi(level_index, 0, LEVEL_SCENES.size() - 1)]
@@ -205,9 +300,12 @@ func _spawn_level() -> void:
 	_place_mimic(level)
 
 func _apply_modifier_to_level(level: Node) -> void:
-	_wave_first_delay = maxf(10.0, WAVE_FIRST_DELAY + float(modifier.get("first_delay", 0.0)))
-	_wave_gap = float(modifier.get("gap", 1.0))
-	_monster_sight_mult = float(modifier.get("sight", 1.0))
+	# Daily modifier and difficulty compose multiplicatively; both are bounded.
+	_wave_first_delay = maxf(8.0, WAVE_FIRST_DELAY
+		+ float(modifier.get("first_delay", 0.0))
+		+ float(_run_plan.get("first_delay", 0.0)))
+	_wave_gap = maxf(0.4, float(modifier.get("gap", 1.0)) * float(_run_plan.get("wave_gap", 1.0)))
+	_monster_sight_mult = float(modifier.get("sight", 1.0)) * float(_run_plan.get("sight", 1.0))
 	var fog_add := float(modifier.get("fog", 0.0))
 	var ambient_add := float(modifier.get("ambient", 0.0))
 	if is_zero_approx(fog_add) and is_zero_approx(ambient_add):
@@ -279,8 +377,27 @@ func _apply_upgrades() -> void:
 			b.move_speed *= buddy_mult
 			b.carry_speed *= buddy_mult
 
+## Preparation items are used up when a run starts (they last one run only).
+func _apply_supplies() -> void:
+	var patch := int(inventory.get("patch", 0))
+	if patch > 0:
+		player.max_hp += 20.0 * patch
+		player.hp = player.max_hp
+		inventory["patch"] = 0
+	if int(inventory.get("boost", 0)) > 0:
+		player.walk_speed *= 1.10
+		player.sprint_speed *= 1.10
+		inventory["boost"] = 0
+	if int(inventory.get("sparkplug", 0)) > 0:
+		for b in buddies:
+			if is_instance_valid(b):
+				b.regen_mult *= 1.6
+		inventory["sparkplug"] = 0
+	_save()
+
 func _run_time() -> float:
-	return Levels.run_time(level_index)
+	var plan_mult := float(_run_plan.get("time", 1.0))
+	return Levels.run_time(level_index) * plan_mult
 
 # ---------------------------------------------------------------- monster waves
 
@@ -314,6 +431,16 @@ func _deactivate_monster(m) -> void:
 	if m.hitbox != null:
 		m.hitbox.monitoring = false
 	m.global_position = Vector3(0.0, -80.0, 0.0)
+
+## One run's plan: mode multipliers + bounded assistance for THIS run only.
+func _prepare_run_plan() -> void:
+	_run_plan = Difficulty.run_plan(difficulty_mode, Settings.adaptive_assist,
+		int(run_stats.get("fail_streak", 0)), int(run_stats.get("win_streak", 0)))
+	run_quota = maxi(10, int(round(float(quota) * float(_run_plan.get("quota", 1.0)))))
+	time_left = _run_time()
+	_run_finalized = false
+	if player != null:
+		player.damage_taken_multiplier = float(_run_plan.get("damage", 1.0))
 
 func _activate_monster(m, spawn: Vector3) -> void:
 	m.global_position = spawn
@@ -407,8 +534,10 @@ func _process(delta: float) -> void:
 
 	time_left = maxf(time_left - delta, 0.0)
 	hud.set_time(time_left)
+	hud.set_supplies(int(inventory.get("medkit", 0)), int(inventory.get("battery", 0)))
 	var pad_value: int = zone.get_total_value()
-	hud.set_run_progress(pad_value, quota)
+	hud.set_run_progress(pad_value, run_quota)
+	hud.on_pad_value_changed(pad_value)
 	hud.set_pad_compass(player, zone.global_position)
 
 	_chase_check_timer -= delta
@@ -420,17 +549,26 @@ func _process(delta: float) -> void:
 				any_chasing = true
 				break
 		Music.set_chase_intensity(any_chasing)
+		_update_buddy_hud()
 
 	_update_monster_waves(delta)
+	_update_tutorial(delta)
+
+	if Input.is_action_just_pressed("chat"):
+		_open_chat(0, "run")
+		return
+	if Input.is_action_just_pressed("voice_talk"):
+		_voice_push()
+		return
 
 	_handle_buddy_orders()
 
 	var grabber = player.grabber
 	if zone.player_inside:
-		if pad_value >= quota:
+		if pad_value >= run_quota:
 			_end_run()
 			return
-		var need := quota - pad_value
+		var need := run_quota - pad_value
 		hud.set_carry(_carry_label(grabber))
 		var pad_hint := ""
 		if grabber.towing_cart != null:
@@ -459,7 +597,7 @@ func _process(delta: float) -> void:
 			else:
 				hud.set_prompt("[E] Grab")
 		else:
-			hud.set_prompt("")
+			hud.set_prompt(_energy_hint() if player.energy_ratio() < 0.5 else "")
 
 	if time_left <= 0.0:
 		_end_run()
@@ -469,6 +607,10 @@ func _process(delta: float) -> void:
 func _handle_buddy_orders() -> void:
 	if not player.alive or player.hidden:
 		return
+	if Input.is_action_just_pressed("use_item"):
+		_use_item()
+	if Input.is_action_just_pressed("buddy_energy"):
+		_request_energy()
 	if Input.is_action_just_pressed("buddy_regroup"):
 		for b in buddies:
 			b.command_regroup()
@@ -501,6 +643,59 @@ func _handle_buddy_orders() -> void:
 				break
 		if not ordered:
 			hud.show_subtitle("Both buddies are busy delivering.")
+
+## H: ask the closest available buddy for a spark. Buddies refuse when busy,
+## too far away, or low on their own charge - the HUD says which.
+func _request_energy() -> void:
+	if player.energy_ratio() >= 0.95:
+		hud.show_item("Your energy is already full.")
+		return
+	var candidates: Array = []
+	for b in _buddies_by_distance(player.global_position):
+		if is_instance_valid(b):
+			candidates.append(b)
+	var spoke := false
+	for b in candidates:
+		if b.can_give_energy(player):
+			if b.give_energy(player):
+				spoke = true
+				hud.show_item("%s hands you %d energy." % [b.buddy_name, int(b.energy_gift)])
+				break
+	if spoke:
+		return
+	var closest = candidates[0] if not candidates.is_empty() else null
+	var reason := "No buddy nearby to help."
+	if closest != null:
+		if closest.is_busy():
+			reason = "%s is busy right now." % closest.buddy_name
+		elif closest.gift_timer > 0.0:
+			reason = "%s needs a moment before another spark." % closest.buddy_name
+		elif closest.energy < closest.energy_gift_cost:
+			reason = "%s is low on charge." % closest.buddy_name
+		elif closest.global_position.distance_to(player.global_position) > closest.gift_range:
+			reason = "Get closer to %s first." % closest.buddy_name
+	hud.show_item(reason)
+
+## R: use the most useful supply (med kit first when hurt, then battery).
+func _use_item() -> void:
+	var healed := 0.0
+	if player.hp < player.max_hp and int(inventory.get("medkit", 0)) > 0:
+		healed = player.heal(40.0)
+		if healed > 0.0:
+			inventory["medkit"] = int(inventory["medkit"]) - 1
+			_save()
+			hud.show_item("Med Kit used: +%d HP" % int(round(healed)))
+			Sfx.play("buy", 1.1, -9.0)
+			return
+	if player.energy_ratio() < 0.9 and int(inventory.get("battery", 0)) > 0:
+		var gained: float = player.add_energy(50.0)
+		if gained > 0.5:
+			inventory["battery"] = int(inventory["battery"]) - 1
+			_save()
+			hud.show_item("Battery used: +%d energy" % int(round(gained)))
+			Sfx.play("pickup", 1.2, -9.0)
+			return
+	hud.show_item("No supplies needed right now. Buy more in the Hub.")
 
 func _fetch_target():
 	var grabber = player.grabber
@@ -567,6 +762,26 @@ func _nearest_active_monster(radius: float):
 			best = m
 	return best
 
+func _energy_hint() -> String:
+	for b in buddies:
+		if is_instance_valid(b) and b.can_give_energy(player):
+			return "[H] %s can give you a spark" % b.buddy_name
+	return "Low energy: [R] use a supply (buy more in the Hub)"
+
+func _update_buddy_hud() -> void:
+	for b in buddies:
+		if not is_instance_valid(b):
+			continue
+		hud.set_buddy_status(str(b.buddy_name), str(b.status_text()), int(b.style) == 1,
+			int(b.energy_percent()))
+
+func _menu_info() -> Dictionary:
+	return {
+		"runs": int(run_stats.get("runs", 0)),
+		"wins": int(run_stats.get("wins", 0)),
+		"exhibits": museum.size(),
+	}
+
 func _carry_label(grabber) -> String:
 	if grabber.towing_cart != null:
 		return "Towing cart"
@@ -593,10 +808,193 @@ func _hold_hint(grabber) -> String:
 		return "[E] Drop · team lift ready"
 	return "[LMB] Throw    [Q] Drop"
 
-func _on_player_arrived_pad() -> void:
-	if not running:
+# ---------------------------------------------------------------- hub
+
+func _on_run_end_hub_requested() -> void:
+	_open_hub("run_end")
+
+func _open_hub(source: String) -> void:
+	_hub_source = source
+	run_end.visible = false
+	shop.visible = false
+	settings_menu.close()
+	main_menu.close()
+	hud.visible = false
+	pause_menu.can_open = false
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Music.play_menu()
+	hub.open(_hub_state())
+
+func _hub_state() -> Dictionary:
+	var buddy_state: Array = []
+	for b in buddies:
+		if is_instance_valid(b):
+			buddy_state.append({"name": str(b.buddy_name), "energy": int(b.energy_percent()),
+				"status": str(b.status_text())})
+	return {
+		"map": Levels.title(level_index),
+		"difficulty": Difficulty.name_of(difficulty_mode),
+		"wallet": money,
+		"hp": int(round(player.hp)), "max_hp": int(round(player.max_hp)),
+		"energy": int(round(player.energy)), "max_energy": int(round(player.max_energy)),
+		"quota": run_quota,
+		"inventory": inventory,
+		"buddies": buddy_state,
+	}
+
+func _on_hub_buy(id: String) -> void:
+	if not Supplies.has(id):
 		return
-	if zone.get_total_value() >= quota:
+	var owned := int(inventory.get(id, 0))
+	if owned >= Supplies.max_stack(id):
+		return
+	var price := Supplies.price_of(id)
+	if money < price:
+		return
+	money -= price
+	inventory[id] = owned + 1
+	_save()
+	hud.set_money(money)
+	Sfx.play("buy", 1.05, -8.0)
+	hub.refresh(_hub_state())
+
+func _on_hub_start() -> void:
+	if chat_box.visible:
+		return
+	Settings.start_in_menu = false
+	hub.visible = false
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+func _on_hub_maps() -> void:
+	_map_source = "hub"
+	map_select.open(level_index)
+
+func _on_hub_upgrades() -> void:
+	_shop_source = "hub"
+	shop.open(money, upgrades, "Start Next Run")
+
+func _on_hub_settings() -> void:
+	_settings_source = "hub"
+	settings_menu.open()
+
+func _on_hub_back() -> void:
+	hub.visible = false
+	if _hub_source == "menu":
+		_on_return_to_main_menu()
+		return
+	run_end.visible = true
+	run_end.unlock()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+# ---------------------------------------------------------------- buddy chat
+
+func _buddy_name(index: int) -> String:
+	if index >= 0 and index < buddies.size() and is_instance_valid(buddies[index]):
+		return str(buddies[index].buddy_name)
+	return "Buddy"
+
+func _open_chat(index: int, context: String) -> void:
+	_chat_context = context
+	_chat_buddy = clampi(index, 0, maxi(buddies.size() - 1, 0))
+	hub.visible = false
+	var name := _buddy_name(_chat_buddy)
+	var intro := _strip_name(BuddyDialogue.reply(_chat_buddy, "hello", {}), name)
+	chat_box.open(_chat_buddy, name, intro)
+	if context == "run":
+		get_tree().paused = true
+
+func _on_chat_closed() -> void:
+	if _chat_context == "hub":
+		_open_hub(_hub_source)
+	else:
+		get_tree().paused = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+## Push-to-talk. With no local recognizer this always falls back to typing and
+## says why - it never pretends to have heard something.
+func _voice_push() -> void:
+	var heard := Voice.listen_once(2.5)
+	_open_chat(0, "run")
+	if heard.is_empty():
+		chat_box.say("System", Voice.input_status(), -1)
+		return
+	chat_box.say("You", heard, -1)
+	_on_chat_command(heard)
+
+func _on_chat_mic() -> void:
+	var heard := Voice.listen_once(2.5)
+	chat_box.refresh_voice_state()
+	if heard.is_empty():
+		chat_box.say("System", Voice.input_status(), -1)
+		return
+	chat_box.say("You", heard, -1)
+	_on_chat_command(heard)
+
+func _on_chat_command(text: String) -> void:
+	var parsed := BuddyDialogue.parse(text)
+	var intent := str(parsed["intent"])
+	var index := int(parsed["buddy"])
+	if index < 0:
+		index = _chat_buddy
+	index = clampi(index, 0, maxi(buddies.size() - 1, 0))
+	if buddies.is_empty() or not is_instance_valid(buddies[index]):
+		chat_box.say("System", "That buddy is not here right now.", -1)
+		return
+	var buddy = buddies[index]
+	var name: String = str(buddy.buddy_name)
+	var line := _apply_chat_intent(buddy, index, intent)
+	var body := _strip_name(line, name)
+	chat_box.say(name, body, index)
+	if _chat_context == "run" and hud.visible:
+		hud.show_subtitle("%s: %s" % [name, body])
+	Voice.speak(body, index)
+
+func _apply_chat_intent(buddy, index: int, intent: String) -> String:
+	var distance: float = player.global_position.distance_to(buddy.global_position)
+	match intent:
+		"follow", "regroup":
+			buddy.command_regroup()
+		"stay":
+			buddy.command_stay()
+		"fetch":
+			var loot = _fetch_target()
+			if loot == null:
+				return "%s: Point at something loose and I'll grab it." % buddy.buddy_name
+			if not buddy.command_fetch(loot):
+				return "%s: I'm already carrying something!" % buddy.buddy_name
+		"distract":
+			var monster = _nearest_active_monster(45.0)
+			if monster == null:
+				return "%s: Nothing close enough to bother." % buddy.buddy_name
+			if not buddy.command_distract(monster):
+				return "%s: I'm busy! Distract it yourself." % buddy.buddy_name
+		"energy":
+			var full: bool = player.energy_ratio() >= 0.95
+			var can: bool = buddy.can_give_energy(player)
+			if can:
+				buddy.give_energy(player)
+			return BuddyDialogue.reply(index, "energy", {
+				"busy": buddy.is_busy(),
+				"distance": distance,
+				"range": buddy.gift_range,
+				"energy_full": full,
+				"cooldown": buddy.gift_timer > 0.0,
+				"can_give": can,
+			})
+	return BuddyDialogue.reply(index, intent, {})
+
+func _strip_name(line: String, buddy_name: String) -> String:
+	var prefix := buddy_name + ": "
+	if line.begins_with(prefix):
+		return line.substr(prefix.length())
+	return line
+
+func _on_player_arrived_pad() -> void:
+	if not running or _run_finalized:
+		return
+	if zone.get_total_value() >= run_quota:
 		_end_run()
 
 func _on_player_damaged(_amount: float) -> void:
@@ -605,45 +1003,100 @@ func _on_player_damaged(_amount: float) -> void:
 func _on_player_talked() -> void:
 	hud.show_subtitle("You: (shouting) ...something heard that")
 
+## Ends the run exactly once. Rewards follow the success rules; delivered items
+## are recorded in the museum on BOTH outcomes (partial progression), but money,
+## quota growth and level advance only happen on success.
 func _end_run() -> void:
-	if not running:
+	if not running or _run_finalized:
 		return
+	_run_finalized = true
 	running = false
 	Music.set_chase_intensity(false)
-	var earned: int = zone.get_total_value()
-	var items: int = zone.get_loot_count()
-	var current_quota := quota
+	var earned: int = zone.get_total_value() if zone != null else 0
+	var current_quota := run_quota
 	var success := earned >= current_quota
+	var known_kinds := museum.size()
+	var delivered := _record_museum()
+	var new_kinds := museum.size() - known_kinds
+
 	if success:
 		money += earned
-		quota = int(round(current_quota * 1.3))
+		quota = maxi(BASE_QUOTA, int(round(float(quota) * 1.3)))
 		level_index = (level_index + 1) % LEVEL_SCENES.size()
-		_record_museum()
+		run_stats["wins"] = int(run_stats.get("wins", 0)) + 1
+		run_stats["win_streak"] = int(run_stats.get("win_streak", 0)) + 1
+		run_stats["fail_streak"] = 0
+		run_stats["lifetime_earned"] = int(run_stats.get("lifetime_earned", 0)) + earned
+		run_stats["best_earned"] = maxi(int(run_stats.get("best_earned", 0)), earned)
 		Sfx.play("deliver", 1.1, -6.0)
 	else:
+		run_stats["fails"] = int(run_stats.get("fails", 0)) + 1
+		run_stats["fail_streak"] = int(run_stats.get("fail_streak", 0)) + 1
+		run_stats["win_streak"] = 0
 		Sfx.play("alert", 0.9, -6.0)
+	run_stats["runs"] = int(run_stats.get("runs", 0)) + 1
+
+	_release_claims()
 	_save()
-	run_end.show_result(earned, current_quota, money, items, success)
+	run_end.show_result({
+		"earned": earned,
+		"quota": current_quota,
+		"wallet": money,
+		"items": delivered,
+		"success": success,
+		"difficulty": Difficulty.name_of(difficulty_mode),
+		"museum_new": new_kinds,
+		"next_note": _next_run_note(),
+	})
 	pause_menu.can_open = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = true
 
-func _record_museum() -> void:
+## Registers every loot body that really sits on the pad. Returns the count.
+func _record_museum() -> int:
 	if zone == null:
-		return
+		return 0
+	var counted := 0
 	for body in zone.get_overlapping_bodies():
-		if not body.has_method("get_value"):
+		if body == null or not is_instance_valid(body) or not body.has_method("get_value"):
+			continue
+		if not zone.overlaps_body(body):
 			continue
 		var key := str(body.get("display_name"))
 		var entry: Dictionary = museum.get(key, {"count": 0, "value": 0})
 		entry["count"] = int(entry["count"]) + 1
-		entry["value"] = int(entry["value"]) + int(body.get_value())
+		entry["value"] = int(entry["value"]) + maxi(0, int(body.get_value()))
 		museum[key] = entry
+		counted += 1
+	return counted
+
+## Text for the run-end screen about the NEXT run (assistance is next-run only).
+func _next_run_note() -> String:
+	var plan := Difficulty.run_plan(difficulty_mode, Settings.adaptive_assist,
+		int(run_stats.get("fail_streak", 0)), int(run_stats.get("win_streak", 0)))
+	if bool(plan.get("adapted", false)):
+		return "Help mode is on: the next run gets more time and a lower quota."
+	if not Settings.adaptive_assist:
+		return "Help mode is off. Difficulty stays exactly as you picked it."
+	return ""
+
+func _release_claims() -> void:
+	for b in buddies:
+		if is_instance_valid(b) and b.has_method("release_all"):
+			b.release_all()
+	for node in get_tree().get_nodes_in_group("loot"):
+		if is_instance_valid(node) and node.get("claimed_by") != null:
+			node.set("claimed_by", null)
 
 # ---------------------------------------------------------------- menu / shop / map / settings
 
 func _on_menu_play() -> void:
 	Settings.start_in_menu = false
+	# Difficulty only applies when a run starts; a changed mode reloads the level.
+	if difficulty_mode != clampi(Settings.difficulty, 0, Difficulty.count() - 1):
+		get_tree().paused = false
+		get_tree().reload_current_scene()
+		return
 	_start_run()
 
 func _on_menu_maps() -> void:
@@ -670,7 +1123,7 @@ func _on_run_end_museum_requested() -> void:
 func _on_museum_back() -> void:
 	museum_ui.visible = false
 	if _museum_source == "menu":
-		main_menu.open(level_index, quota, money)
+		main_menu.open(level_index, run_quota, money, _menu_info())
 	else:
 		run_end.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -711,10 +1164,13 @@ func _on_shop_purchase(id: String) -> void:
 func _on_shop_back() -> void:
 	shop.visible = false
 	if _shop_source == "menu":
-		main_menu.open(level_index, quota, money)
+		main_menu.open(level_index, run_quota, money, _menu_info())
+	elif _shop_source == "hub":
+		_open_hub(_hub_source)
+		return
 	else:
 		run_end.visible = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _on_shop_start() -> void:
 	Settings.start_in_menu = false
@@ -729,7 +1185,8 @@ func _on_run_end_map_requested() -> void:
 
 func _on_map_chosen(index: int) -> void:
 	level_index = clampi(index, 0, LEVEL_SCENES.size() - 1)
-	time_left = _run_time()
+	difficulty_mode = clampi(Settings.difficulty, 0, Difficulty.count() - 1)
+	_prepare_run_plan()
 	Settings.start_in_menu = false
 	_save()
 	map_select.visible = false
@@ -740,11 +1197,13 @@ func _on_map_back() -> void:
 	map_select.visible = false
 	match _map_source:
 		"menu":
-			main_menu.open(level_index, quota, money)
+			main_menu.open(level_index, run_quota, money, _menu_info())
 		"pause":
 			pause_menu.can_open = true
 			pause_menu.is_open = true
 			pause_menu.visible = true
+		"hub":
+			_open_hub(_hub_source)
 		_:
 			run_end.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -768,7 +1227,10 @@ func _on_pause_settings() -> void:
 
 func _on_settings_back() -> void:
 	if _settings_source == "menu":
-		main_menu.open(level_index, quota, money)
+		main_menu.open(level_index, run_quota, money, _menu_info())
+	elif _settings_source == "hub":
+		_open_hub(_hub_source)
+		return
 	else:
 		pause_menu.can_open = true
 		pause_menu.is_open = true
@@ -787,29 +1249,85 @@ func _on_pause_quit() -> void:
 # ---------------------------------------------------------------- save / load
 
 func _load_save() -> void:
+	# Never wipe progress on a missing or broken file: start from safe defaults.
+	money = 0
+	quota = BASE_QUOTA
+	level_index = 0
+	museum.clear()
+	inventory = Supplies.empty_inventory()
+	_reset_run_stats()
 	var cfg := ConfigFile.new()
-	if cfg.load(SAVE_PATH) == OK:
-		money = int(cfg.get_value("progress", "money", 0))
-		quota = int(cfg.get_value("progress", "quota", 100))
-		level_index = clampi(int(cfg.get_value("progress", "level_index", 0)), 0,
-			LEVEL_SCENES.size() - 1)
-		for id in Upgrades.DEFS:
-			upgrades[id] = int(cfg.get_value("upgrades", id, 0))
-		if cfg.has_section("museum"):
-			for key in cfg.get_section_keys("museum"):
-				var pair = cfg.get_value("museum", key, [0, 0])
-				if pair is Array and pair.size() >= 2:
-					museum[str(key)] = {"count": int(pair[0]), "value": int(pair[1])}
+	if cfg.load(SAVE_PATH) != OK:
+		return
+	money = maxi(0, int(cfg.get_value("progress", "money", 0)))
+	quota = maxi(BASE_QUOTA, int(cfg.get_value("progress", "quota", BASE_QUOTA)))
+	level_index = clampi(int(cfg.get_value("progress", "level_index", 0)), 0,
+		LEVEL_SCENES.size() - 1)
+	for id in Upgrades.DEFS:
+		var max_level: int = int(Upgrades.DEFS[id]["max_level"])
+		upgrades[id] = clampi(int(cfg.get_value("upgrades", id, 0)), 0, max_level)
+	if cfg.has_section("museum"):
+		for key in cfg.get_section_keys("museum"):
+			var pair = cfg.get_value("museum", key, [0, 0])
+			if not (pair is Array) or (pair as Array).size() < 2:
+				continue
+			var count := maxi(0, int(pair[0]))
+			var value := maxi(0, int(pair[1]))
+			if count <= 0:
+				continue
+			museum[str(key)] = {"count": count, "value": value}
+	if cfg.has_section("stats"):
+		for key in run_stats:
+			run_stats[key] = maxi(0, int(cfg.get_value("stats", key, 0)))
+	if cfg.has_section("items"):
+		var raw := {}
+		for id in Supplies.DEFS:
+			raw[id] = int(cfg.get_value("items", id, 0))
+		inventory = Supplies.sanitize(raw)
+
+func _reset_run_stats() -> void:
+	run_stats = {
+		"runs": 0, "wins": 0, "fails": 0, "fail_streak": 0, "win_streak": 0,
+		"lifetime_earned": 0, "best_earned": 0,
+	}
 
 func _save() -> void:
+	_backup_save()
 	var cfg := ConfigFile.new()
-	cfg.load(SAVE_PATH)
+	cfg.load(SAVE_PATH)  # keep the [settings]/[audio] keys Settings wrote
+	cfg.set_value("meta", "version", SAVE_VERSION)
 	cfg.set_value("progress", "money", money)
 	cfg.set_value("progress", "quota", quota)
 	cfg.set_value("progress", "level_index", level_index)
-	for id in upgrades:
-		cfg.set_value("upgrades", id, upgrades[id])
+	for id in Upgrades.DEFS:
+		cfg.set_value("upgrades", id, clampi(int(upgrades.get(id, 0)), 0,
+			int(Upgrades.DEFS[id]["max_level"])))
 	for key in museum:
 		var entry: Dictionary = museum[key]
-		cfg.set_value("museum", key, [int(entry["count"]), int(entry["value"])])
-	cfg.save(SAVE_PATH)
+		cfg.set_value("museum", key, [maxi(0, int(entry["count"])),
+			maxi(0, int(entry["value"]))])
+	for key in run_stats:
+		cfg.set_value("stats", key, maxi(0, int(run_stats[key])))
+	for id in Supplies.DEFS:
+		cfg.set_value("items", id, clampi(int(inventory.get(id, 0)), 0, Supplies.max_stack(id)))
+	var err := cfg.save(SAVE_PATH)
+	if err != OK:
+		push_warning("FreeBun: could not write save (error %d)." % err)
+
+## Keep one known-good copy so a crash mid-write cannot destroy progress.
+func _backup_save() -> void:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var check := ConfigFile.new()
+	if check.load(SAVE_PATH) != OK:
+		return
+	var src := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if src == null:
+		return
+	var data := src.get_buffer(src.get_length())
+	src.close()
+	var dst := FileAccess.open(SAVE_PATH + ".bak", FileAccess.WRITE)
+	if dst == null:
+		return
+	dst.store_buffer(data)
+	dst.close()

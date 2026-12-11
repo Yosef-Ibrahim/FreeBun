@@ -11,6 +11,11 @@ extends CanvasLayer
 @onready var fps_label: Label = $FPSLabel
 @onready var hp_bar: ProgressBar = $HPanel/VBox/HPBar
 @onready var hp_label: Label = $HPanel/VBox/HPLabel
+@onready var energy_bar: ProgressBar = $HPanel/VBox/EnergyBar
+@onready var energy_label: Label = $HPanel/VBox/EnergyLabel
+@onready var supplies_label: Label = $HPanel/VBox/Supplies
+@onready var item_popup: Label = $ItemPopup
+@onready var mic_chip: Label = $MicChip
 @onready var carry_panel: PanelContainer = $CarryPanel
 @onready var carry_label: Label = $CarryPanel/CarryLabel
 @onready var flashlight_label: Label = $FlashlightLabel
@@ -22,10 +27,17 @@ extends CanvasLayer
 @onready var threat_label: Label = $ThreatPanel/Label
 @onready var respawn_panel: PanelContainer = $RespawnPanel
 @onready var respawn_label: Label = $RespawnPanel/Label
+@onready var difficulty_chip: Label = $DifficultyChip
+@onready var delivery_popup: Label = $DeliveryPopup
+@onready var bolt_label: Label = $BuddyPanel/VBox/Bolt
+@onready var rusty_label: Label = $BuddyPanel/VBox/Rusty
 
 var subtitle_timer := 0.0
 var objective_timer := 0.0
 var flash_alpha := 0.0
+var delivery_timer := 0.0
+var item_timer := 0.0
+var _last_pad_value := 0
 
 func _ready() -> void:
 	_apply_settings()
@@ -39,12 +51,54 @@ func _apply_settings() -> void:
 		subtitle_label.text = ""
 	if not Settings.show_hints:
 		objective_label.text = ""
+	subtitle_label.add_theme_font_size_override("font_size", Settings.subtitle_size)
 
 func set_money(value: int) -> void:
 	money_label.text = "MONEY  $%d" % value
 
 func set_quota(value: int) -> void:
 	quota_label.text = "QUOTA  $%d" % value
+
+func set_difficulty(difficulty_name: String, adapted: bool) -> void:
+	difficulty_chip.text = difficulty_name.to_upper()
+	if adapted:
+		difficulty_chip.text += "  ·  HELP ON"
+
+## Shows a small "+$X delivered" pulse when the pad value goes up.
+func on_pad_value_changed(value: int) -> void:
+	if value > _last_pad_value:
+		delivery_popup.text = "+$%d reached the pad" % (value - _last_pad_value)
+		delivery_popup.modulate.a = 1.0
+		delivery_timer = 1.8
+	_last_pad_value = value
+
+func set_buddy_status(name_text: String, status_text: String, warm: bool,
+		energy_percent := -1) -> void:
+	var line := "%s · %s" % [name_text, status_text]
+	if energy_percent >= 0:
+		line += "   %d%%" % energy_percent
+	if warm:
+		rusty_label.text = line
+	else:
+		bolt_label.text = line
+
+func set_energy(energy: float, max_energy: float) -> void:
+	energy_bar.max_value = maxf(max_energy, 1.0)
+	energy_bar.value = clampf(energy, 0.0, max_energy)
+	energy_label.text = "ENERGY  %d / %d" % [int(round(energy)), int(round(max_energy))]
+	energy_label.modulate = Color(1.0, 0.55, 0.5) if energy <= max_energy * 0.2 else Color(0.55, 0.92, 0.98)
+
+## Short, non-blocking line for item / energy feedback.
+func show_item(text: String) -> void:
+	item_popup.text = text
+	item_popup.modulate.a = 1.0
+	item_timer = 1.8
+
+func set_supplies(medkits: int, batteries: int) -> void:
+	supplies_label.text = "[R] Med Kit x%d  ·  Battery x%d" % [medkits, batteries]
+
+func set_mic_active(active: bool) -> void:
+	mic_chip.visible = active
 
 func set_run_progress(value: int, quota: int) -> void:
 	run_bar.max_value = maxf(float(quota), 1.0)
@@ -134,13 +188,13 @@ func set_threat(active: int, total: int) -> void:
 	else:
 		threat_label.modulate = Color(0.62, 0.9, 0.68)
 
-func set_objective(text: String) -> void:
+func set_objective(text: String, seconds := 8.0) -> void:
 	if not Settings.show_hints:
 		objective_label.text = ""
 		return
 	objective_label.text = text
 	objective_label.modulate.a = 1.0
-	objective_timer = 8.0
+	objective_timer = seconds
 
 func show_subtitle(text: String) -> void:
 	if not Settings.subtitles:
@@ -169,3 +223,15 @@ func _process(delta: float) -> void:
 			objective_label.modulate.a = maxf(objective_timer / 2.0, 0.0)
 		if objective_timer <= 0.0:
 			objective_label.text = ""
+
+	if delivery_timer > 0.0:
+		delivery_timer -= delta
+		delivery_popup.modulate.a = clampf(delivery_timer / 0.6, 0.0, 1.0)
+		if delivery_timer <= 0.0:
+			delivery_popup.text = ""
+
+	if item_timer > 0.0:
+		item_timer -= delta
+		item_popup.modulate.a = clampf(item_timer / 0.6, 0.0, 1.0)
+		if item_timer <= 0.0:
+			item_popup.text = ""
