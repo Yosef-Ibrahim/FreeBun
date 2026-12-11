@@ -88,8 +88,9 @@ func open(level_index: int, quota: int, wallet: int, info: Dictionary = {}) -> v
 	var def: Dictionary = Levels.def_at(level_index)
 	var progress := ""
 	if not info.is_empty():
-		progress = "   ·   Runs: %d   ·   Clears: %d   ·   Exhibits: %d" % [
-			int(info.get("runs", 0)), int(info.get("wins", 0)), int(info.get("exhibits", 0))]
+		progress = "   ·   Runs: %d   ·   Clears: %d   ·   Item types: %d   ·   Total finds: %d" % [
+			int(info.get("runs", 0)), int(info.get("wins", 0)),
+			int(info.get("types", 0)), int(info.get("finds", 0))]
 	info_label.text = "Selected Map: %s (%s)   ·   Difficulty: %s\nQuota: $%d   ·   Wallet: $%d%s" % [
 		str(def["name"]), str(def["difficulty"]), Difficulty.name_of(Settings.difficulty),
 		quota, wallet, progress

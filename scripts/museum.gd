@@ -44,8 +44,8 @@ func _build(data: Dictionary) -> void:
 	for key in data:
 		items += int(data[key]["count"])
 		total += int(data[key]["value"])
-	summary_label.text = "Exhibits: %d   ·   Item types: %d   ·   Lifetime value: $%d" % [
-		items, data.size(), total]
+	summary_label.text = "Item types: %d   ·   Total finds: %d   ·   Lifetime value: $%d" % [
+		data.size(), items, total]
 	empty_label.visible = data.is_empty()
 	if data.is_empty():
 		return

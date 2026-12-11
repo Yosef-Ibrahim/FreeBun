@@ -775,11 +775,19 @@ func _update_buddy_hud() -> void:
 		hud.set_buddy_status(str(b.buddy_name), str(b.status_text()), int(b.style) == 1,
 			int(b.energy_percent()))
 
+## Total number of finds in the museum (every delivered item, not just types).
+func _museum_finds() -> int:
+	var total := 0
+	for key in museum:
+		total += int(museum[key].get("count", 0))
+	return total
+
 func _menu_info() -> Dictionary:
 	return {
 		"runs": int(run_stats.get("runs", 0)),
 		"wins": int(run_stats.get("wins", 0)),
-		"exhibits": museum.size(),
+		"types": museum.size(),
+		"finds": _museum_finds(),
 	}
 
 func _carry_label(grabber) -> String:

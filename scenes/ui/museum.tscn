@@ -61,7 +61,7 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.72, 0.8, 0.9, 1)
 theme_override_font_sizes/font_size = 17
 horizontal_alignment = 1
-text = "Exhibits: 0   ·   Lifetime value: $0"
+text = "Item types: 0   ·   Total finds: 0   ·   Lifetime value: $0"
 
 [node name="Empty" type="Label" parent="Panel/VBox"]
 layout_mode = 2
