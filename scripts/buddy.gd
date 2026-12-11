@@ -2,7 +2,7 @@ extends CharacterBody3D
 
 signal comment(text: String)
 
-enum State { FOLLOW, FETCH, CARRY, ASSIST, ASSIST_CARRY }
+enum State { FOLLOW, FETCH, CARRY, ASSIST, ASSIST_CARRY, STAY, DISTRACT, FLEE }
 enum Style { BOLT, RUSTY }
 
 @export var buddy_name := "Bolt"
@@ -17,6 +17,10 @@ enum Style { BOLT, RUSTY }
 @export var search_radius := 22.0
 @export var assist_radius := 18.0
 @export var turn_speed := 8.0
+@export var fear_radius := 9.0
+@export var fear_cooldown := 12.0
+@export var distract_range := 4.5
+@export var distract_noise_radius := 30.0
 
 var state: int = State.FOLLOW
 var player
@@ -39,6 +43,12 @@ var sidestep_timer := 0.0
 var sidestep_dir := Vector3.ZERO
 var stuck_cycles := 0
 var ride_timer := 0.0
+var fear_cd := 0.0
+var flee_timer := 0.0
+var flee_from = null
+var flee_return: int = State.FOLLOW
+var distract_target = null
+var distract_noise := 0.0
 var rig: Dictionary = {}
 var anim_time := 0.0
 var walk_phase := 0.0
@@ -76,6 +86,7 @@ func _build_look() -> void:
 func _physics_process(delta: float) -> void:
 	if player == null:
 		return
+	fear_cd = maxf(fear_cd - delta, 0.0)
 	talk_timer -= delta
 	if talk_timer <= 0.0:
 		talk_timer = randf_range(14.0, 22.0)
@@ -83,6 +94,9 @@ func _physics_process(delta: float) -> void:
 
 	if held != null:
 		_apply_carry_force()
+
+	if state != State.FLEE and state != State.ASSIST_CARRY and state != State.DISTRACT:
+		_check_fear()
 
 	var before := global_position
 	match state:
@@ -96,6 +110,13 @@ func _physics_process(delta: float) -> void:
 			_state_assist(delta)
 		State.ASSIST_CARRY:
 			_state_assist_carry(delta)
+		State.STAY:
+			velocity = Vector3.ZERO
+			move_and_slide()
+		State.DISTRACT:
+			_state_distract(delta)
+		State.FLEE:
+			_state_flee(delta)
 
 	_face_motion(delta, global_position - before)
 	_animate_rig(delta)
@@ -209,7 +230,7 @@ func _pick_up(body) -> void:
 	_say("%s: Got it. I'm taking this one to the pad." % buddy_name)
 
 func _state_carry(delta: float) -> void:
-	if held != null and not is_instance_valid(held):
+	if held == null or not is_instance_valid(held):
 		held = null
 		route.clear()
 		route_index = 0
@@ -324,6 +345,167 @@ func _abort_assist() -> void:
 	if player != null:
 		_set_destination(player.global_position)
 
+# ---------------------------------------------------------------- player orders
+
+func command_fetch(loot) -> bool:
+	if state == State.CARRY or state == State.ASSIST_CARRY:
+		return false
+	if loot == null or not is_instance_valid(loot) or not loot.is_in_group("loot"):
+		return false
+	if bool(loot.get("delivered")) or loot.get("carrier") != null:
+		return false
+	if loot.get("claimed_by") != null and loot.get("claimed_by") != self:
+		return false
+	if int(loot.get("required_carriers")) > 1:
+		return false
+	_drop_for_command()
+	target_loot = loot
+	loot.claimed_by = self
+	_set_destination(loot.global_position)
+	state = State.FETCH
+	_say("%s: Fetching %s!" % [buddy_name, str(loot.get("display_name"))])
+	return true
+
+func command_stay() -> void:
+	if state == State.CARRY or state == State.ASSIST_CARRY:
+		_say("%s: Busy with this one first!" % buddy_name)
+		return
+	_drop_for_command()
+	distract_target = null
+	has_destination = false
+	state = State.STAY
+	velocity = Vector3.ZERO
+	_say("%s: Fine. Guarding this spot." % buddy_name)
+
+func command_distract(monster) -> bool:
+	if monster == null or not is_instance_valid(monster):
+		return false
+	if state == State.CARRY or state == State.ASSIST_CARRY or state == State.FLEE:
+		return false
+	_drop_for_command()
+	distract_target = monster
+	distract_noise = 0.0
+	state = State.DISTRACT
+	_say("%s: Hey! Over here, big ugly!" % buddy_name)
+	return true
+
+func command_regroup() -> void:
+	if state == State.CARRY or state == State.ASSIST_CARRY:
+		_say("%s: Delivering first, then I'm on my way!" % buddy_name)
+		return
+	distract_target = null
+	flee_timer = 0.0
+	_drop_for_command()
+	if player != null:
+		_set_destination(player.global_position)
+	state = State.FOLLOW
+	_say("%s: Right behind you!" % buddy_name)
+
+func _drop_for_command() -> void:
+	if target_loot != null and is_instance_valid(target_loot) and target_loot.claimed_by == self:
+		target_loot.claimed_by = null
+	target_loot = null
+	if held == null:
+		return
+	if is_instance_valid(held):
+		if held.has_method("remove_carrier"):
+			held.call("remove_carrier", self)
+		else:
+			held.remove_collision_exception_with(self)
+			held.carrier = null
+		held.claimed_by = null
+	held = null
+	route.clear()
+	route_index = 0
+	has_destination = false
+
+# ---------------------------------------------------------------- fear
+
+func _check_fear() -> void:
+	if fear_cd > 0.0:
+		return
+	var threat = _nearest_monster(fear_radius)
+	if threat != null:
+		_get_scared(threat)
+
+func _nearest_monster(radius: float):
+	var best = null
+	var best_d := radius * radius
+	for node in get_tree().get_nodes_in_group("monster"):
+		if not is_instance_valid(node) or not bool(node.get("visible")):
+			continue
+		if node.process_mode == Node.PROCESS_MODE_DISABLED:
+			continue
+		# The Collector only grabs loot; it is not scary.
+		if int(node.get("role")) == 2:
+			continue
+		var daze = node.get("daze_timer")
+		if daze != null and float(daze) > 0.0:
+			continue
+		var d: float = global_position.distance_squared_to(node.global_position)
+		if d < best_d:
+			best_d = d
+			best = node
+	return best
+
+func _get_scared(monster) -> void:
+	fear_cd = fear_cooldown
+	flee_from = monster
+	flee_return = State.STAY if state == State.STAY else State.FOLLOW
+	_drop_for_command()
+	distract_target = null
+	state = State.FLEE
+	flee_timer = 2.0
+	_say("%s: AAAH! Not my problem!" % buddy_name)
+	Sfx.play("honk", randf_range(1.3, 1.5), -7.0)
+
+func _state_flee(delta: float) -> void:
+	flee_timer -= delta
+	if flee_timer <= 0.0 or not is_instance_valid(flee_from):
+		flee_from = null
+		state = flee_return
+		if player != null:
+			_set_destination(player.global_position)
+		return
+	var away: Vector3 = global_position - flee_from.global_position
+	away.y = 0.0
+	if away.length() < 0.2:
+		away = Vector3.FORWARD
+	_move_toward(global_position + away.normalized() * 3.0, 0.0, move_speed * 1.15)
+
+# ---------------------------------------------------------------- distract
+
+func _state_distract(delta: float) -> void:
+	if not is_instance_valid(distract_target) or not bool(distract_target.get("visible")):
+		_abort_distract()
+		return
+	var dist: float = global_position.distance_to(distract_target.global_position)
+	if dist < 2.8:
+		_get_scared(distract_target)
+		return
+	if dist < distract_range:
+		velocity = Vector3.ZERO
+		move_and_slide()
+		distract_noise -= delta
+		if distract_noise <= 0.0:
+			distract_noise = 1.4
+			Sfx.play("talk", randf_range(1.05, 1.2), -6.0)
+			NoiseBus.emit_noise(global_position, distract_noise_radius, self)
+			if distract_target.has_method("lure_to"):
+				distract_target.call("lure_to", global_position, 4.0)
+		return
+	route_timer -= delta
+	if route_timer <= 0.0:
+		route_timer = 0.4
+		_set_destination(distract_target.global_position)
+	_move_along_route(move_speed * 1.05, delta)
+
+func _abort_distract() -> void:
+	distract_target = null
+	if player != null:
+		_set_destination(player.global_position)
+	state = State.FOLLOW
+
 func _set_destination(target: Vector3) -> void:
 	active_destination = target
 	has_destination = true
@@ -386,6 +568,12 @@ func _nav_ready() -> bool:
 func _apply_carry_force() -> void:
 	if not is_instance_valid(held):
 		held = null
+		return
+	var carrier_list = held.get("carriers")
+	if carrier_list is Array and not (carrier_list as Array).has(self):
+		# Someone (or something) took it out of our hands.
+		held = null
+		state = State.FOLLOW
 		return
 	if int(held.get("required_carriers")) > 1 and (held.get("carriers") as Array).size() >= 2:
 		return

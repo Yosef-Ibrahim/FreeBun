@@ -2,6 +2,7 @@ extends CanvasLayer
 
 signal shop_requested
 signal map_requested
+signal museum_requested
 signal main_menu_requested
 
 @onready var title_label: Label = $Panel/VBox/Title
@@ -12,6 +13,7 @@ signal main_menu_requested
 @onready var items_value: Label = $Panel/VBox/Stats/ItemsRow/Value
 @onready var shop_button: Button = $Panel/VBox/Buttons/Shop
 @onready var map_button: Button = $Panel/VBox/Buttons/Maps
+@onready var museum_button: Button = $Panel/VBox/Buttons/Museum
 @onready var retry_button: Button = $Panel/VBox/Buttons/Retry
 @onready var menu_button: Button = $Panel/VBox/Buttons/MainMenu
 @onready var quit_button: Button = $Panel/VBox/Buttons/Quit
@@ -19,6 +21,7 @@ signal main_menu_requested
 func _ready() -> void:
 	shop_button.pressed.connect(_on_shop_pressed)
 	map_button.pressed.connect(_on_map_pressed)
+	museum_button.pressed.connect(_on_museum_pressed)
 	retry_button.pressed.connect(_on_retry_pressed)
 	menu_button.pressed.connect(_on_menu_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
@@ -48,6 +51,10 @@ func _on_shop_pressed() -> void:
 func _on_map_pressed() -> void:
 	Sfx.play("menu", 1.0, -10.0)
 	map_requested.emit()
+
+func _on_museum_pressed() -> void:
+	Sfx.play("menu", 1.0, -10.0)
+	museum_requested.emit()
 
 func _on_retry_pressed() -> void:
 	Sfx.play("menu", 1.1, -8.0)

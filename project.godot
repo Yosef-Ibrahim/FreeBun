@@ -17,6 +17,7 @@ Settings="*res://scripts/settings.gd"
 Sfx="*res://scripts/sfx.gd"
 NoiseBus="*res://scripts/noise_bus.gd"
 Music="*res://scripts/music.gd"
+UITheme="*res://scripts/ui_theme.gd"
 
 [display]
 
@@ -53,6 +54,11 @@ sprint={
 "events": [Object(InputEventKey,"physical_keycode":4194325)
 ]
 }
+crouch={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":4194326)
+]
+}
 grab={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":69)
@@ -81,6 +87,26 @@ flashlight={
 extract={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":71)
+]
+}
+buddy_fetch={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":90)
+]
+}
+buddy_stay={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":88)
+]
+}
+buddy_distract={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":67)
+]
+}
+buddy_regroup={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":86)
 ]
 }
 

@@ -4,6 +4,31 @@ const SAVE_PATH := "user://save.cfg"
 const DEFAULT_RUN_TIME := 480.0
 const NAV_BAKER := preload("res://scripts/nav_baker.gd")
 const CART_SCENE := preload("res://scenes/cart.tscn")
+const MIMIC_SCENE := preload("res://scenes/loot/loot_mimic.tscn")
+const COLLECTOR_SCENE := preload("res://scenes/monster/monster.tscn")
+const WAVE_FIRST_DELAY := 45.0
+const WAVE_MIN_INTERVAL := 65.0
+const WAVE_MAX_INTERVAL := 95.0
+const WAVE_INITIAL_ACTIVE := 1
+const MONSTER_SPAWNS: Array[Vector3] = [
+	Vector3(-13, 0.1, 7), Vector3(0, 0.1, 7), Vector3(13, 0.1, 7),
+	Vector3(-13, 0.1, -3), Vector3(0, 0.1, -3), Vector3(13, 0.1, -3),
+	Vector3(0, 0.1, -10), Vector3(-19, 0.1, 14), Vector3(19, 0.1, 14),
+]
+# One light nightly twist, picked from the calendar date so the whole day shares
+# it. Values are additive/multiplicative tweaks, never hardcoded into systems.
+const MODIFIERS := [
+	{"id": "clear", "name": "Clear Night", "desc": "No modifiers tonight. Classic run.",
+		"fog": 0.0, "ambient": 0.0, "first_delay": 0.0, "gap": 1.0, "sight": 1.0},
+	{"id": "fog", "name": "Fog Rolls In", "desc": "Thick fog. Monsters spot you later, but you see less.",
+		"fog": 0.012, "ambient": -0.1, "first_delay": 0.0, "gap": 1.0, "sight": 0.92},
+	{"id": "rush", "name": "Rush Hour", "desc": "The first monster arrives early and waves come faster.",
+		"fog": 0.0, "ambient": 0.0, "first_delay": -25.0, "gap": 0.68, "sight": 1.0},
+	{"id": "blackout", "name": "Power Cut", "desc": "Backup lights are dead. Flashlight recommended.",
+		"fog": 0.0, "ambient": -0.5, "first_delay": 0.0, "gap": 1.0, "sight": 1.0},
+	{"id": "jumpy", "name": "Jumpy Monsters", "desc": "Nervous monsters see 25% farther.",
+		"fog": 0.0, "ambient": 0.0, "first_delay": 0.0, "gap": 1.0, "sight": 1.25},
+]
 const LEVEL_SCENES: Array[PackedScene] = [
 	preload("res://scenes/level/level_01.tscn"),
 	preload("res://scenes/level/level_02.tscn"),
@@ -17,9 +42,11 @@ var money := 0
 var quota := 100
 var level_index := 0
 var upgrades: Dictionary = {}
+var museum: Dictionary = {}
 var time_left := DEFAULT_RUN_TIME
 var running := true
 var in_menu := false
+var modifier: Dictionary = {}
 
 var player
 var buddies := []
@@ -32,17 +59,28 @@ var map_select
 var pause_menu
 var main_menu
 var settings_menu
+var museum_ui
 var zone
 var _map_source := "run_end"
 var _shop_source := "run_end"
 var _settings_source := "pause"
+var _museum_source := "menu"
 var _chase_check_timer := 0.0
 var _menu_cam_angle := 0.0
+var _wave_timer := 0.0
+var _wave_first_delay := WAVE_FIRST_DELAY
+var _wave_gap := 1.0
+var _monster_sight_mult := 1.0
+var _monster_queue: Array = []
+var _monsters_active := 0
+var monsters_total := 0
+var _collector_spawned := false
 
 func _ready() -> void:
 	for id in Upgrades.DEFS:
 		upgrades[id] = 0
 	_load_save()
+	modifier = _today_modifier()
 	time_left = _run_time()
 
 	player = $Player
@@ -55,6 +93,7 @@ func _ready() -> void:
 	pause_menu = $PauseMenu
 	main_menu = $MainMenu
 	settings_menu = $SettingsMenu
+	museum_ui = $Museum
 
 	_spawn_level()
 	_collect_world()
@@ -66,9 +105,11 @@ func _ready() -> void:
 		b.player = player
 		b.pad_position = zone.global_position
 		b.comment.connect(hud.show_subtitle)
+	_prepare_monster_waves()
 
 	player.health_changed.connect(hud.set_hp)
 	player.hidden_changed.connect(hud.set_hidden)
+	player.crouch_changed.connect(hud.set_crouched)
 	player.talked.connect(_on_player_talked)
 	player.damaged.connect(_on_player_damaged)
 	player.respawn_tick.connect(hud.set_respawn_countdown)
@@ -78,6 +119,7 @@ func _ready() -> void:
 
 	run_end.shop_requested.connect(_on_shop_requested)
 	run_end.map_requested.connect(_on_run_end_map_requested)
+	run_end.museum_requested.connect(_on_run_end_museum_requested)
 	run_end.main_menu_requested.connect(_on_return_to_main_menu)
 
 	shop.purchase_requested.connect(_on_shop_purchase)
@@ -96,8 +138,11 @@ func _ready() -> void:
 	main_menu.play_requested.connect(_on_menu_play)
 	main_menu.maps_requested.connect(_on_menu_maps)
 	main_menu.shop_requested.connect(_on_menu_shop)
+	main_menu.museum_requested.connect(_on_menu_museum)
 	main_menu.settings_requested.connect(_on_menu_settings)
 	main_menu.quit_requested.connect(_on_pause_quit)
+
+	museum_ui.back_requested.connect(_on_museum_back)
 
 	settings_menu.back_requested.connect(_on_settings_back)
 	settings_menu.progress_reset.connect(_on_progress_reset)
@@ -136,10 +181,13 @@ func _start_run() -> void:
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	Music.play_theme(level_index)
-	hud.set_objective("MAP %d/%d - %s. Bring loot to the green pad." % [
-		level_index + 1, LEVEL_SCENES.size(), Levels.title(level_index)
+	var night := ""
+	if not modifier.is_empty():
+		night = "   Tonight: %s." % str(modifier["name"])
+	hud.set_objective("MAP %d/%d - %s. Bring loot to the green pad.%s" % [
+		level_index + 1, LEVEL_SCENES.size(), Levels.title(level_index), night
 	])
-	hud.show_subtitle("Bolt: Grab the loot, team-lift the heavy stuff, and tow the cart to the green pad.")
+	hud.show_subtitle("Buddies: [Z] Fetch aim  ·  [X] Stay  ·  [C] Distract  ·  [V] Regroup")
 
 func _spawn_level() -> void:
 	var level_scene: PackedScene = LEVEL_SCENES[clampi(level_index, 0, LEVEL_SCENES.size() - 1)]
@@ -148,9 +196,58 @@ func _spawn_level() -> void:
 	var cart := CART_SCENE.instantiate()
 	level.add_child(cart)
 	cart.global_position = Vector3(8.0, 0.05, 15.0)
+	cart.apply_upgrades(int(upgrades.get("cart", 0)), int(upgrades.get("cage", 0)) > 0,
+		int(upgrades.get("lamp", 0)) > 0)
 	var baker := NAV_BAKER.new()
 	baker.name = "NavBaker"
 	level.add_child(baker)
+	_apply_modifier_to_level(level)
+	_place_mimic(level)
+
+func _apply_modifier_to_level(level: Node) -> void:
+	_wave_first_delay = maxf(10.0, WAVE_FIRST_DELAY + float(modifier.get("first_delay", 0.0)))
+	_wave_gap = float(modifier.get("gap", 1.0))
+	_monster_sight_mult = float(modifier.get("sight", 1.0))
+	var fog_add := float(modifier.get("fog", 0.0))
+	var ambient_add := float(modifier.get("ambient", 0.0))
+	if is_zero_approx(fog_add) and is_zero_approx(ambient_add):
+		return
+	for env_node in level.find_children("*", "WorldEnvironment", true, false):
+		var env: Environment = env_node.get("environment")
+		if env == null:
+			continue
+		if not is_zero_approx(fog_add):
+			env.fog_enabled = true
+			env.fog_density = maxf(env.fog_density + fog_add, 0.002)
+		if not is_zero_approx(ambient_add):
+			env.ambient_light_energy = maxf(env.ambient_light_energy + ambient_add, 0.15)
+
+# One plain box per level is actually a mimic: it bites the first player who
+# grabs it, then settles down as a (slightly cheaper) tamed curiosity.
+func _place_mimic(level: Node) -> void:
+	var boxes: Array = []
+	for node in get_tree().get_nodes_in_group("loot"):
+		if not is_instance_valid(node) or not level.is_ancestor_of(node):
+			continue
+		if str(node.get("display_name")) != "Box":
+			continue
+		if int(node.get("required_carriers")) > 1:
+			continue
+		boxes.append(node)
+	if boxes.is_empty():
+		return
+	var old: Node3D = boxes[randi() % boxes.size()]
+	var xform := old.global_transform
+	old.get_parent().remove_child(old)
+	old.queue_free()
+	var mimic := MIMIC_SCENE.instantiate()
+	level.add_child(mimic)
+	(mimic as Node3D).global_transform = xform
+
+func _today_modifier() -> Dictionary:
+	var date := Time.get_date_dict_from_system()
+	var day_index: int = int(date["year"]) * 372 + int(date["month"]) * 31 + int(date["day"])
+	return MODIFIERS[posmod(day_index, MODIFIERS.size())]
 
 func _collect_world() -> void:
 	var zones := get_tree().get_nodes_in_group("extraction")
@@ -185,6 +282,120 @@ func _apply_upgrades() -> void:
 func _run_time() -> float:
 	return Levels.run_time(level_index)
 
+# ---------------------------------------------------------------- monster waves
+
+# The map starts calm: one monster (or none) is out, the rest crawl in from
+# far-away doors every minute or so, so the pressure builds during the run.
+func _prepare_monster_waves() -> void:
+	monsters_total = monsters.size()
+	_monsters_active = 0
+	_monster_queue.clear()
+	_collector_spawned = false
+	for i in monsters.size():
+		var m = monsters[i]
+		if i < WAVE_INITIAL_ACTIVE:
+			_monsters_active += 1
+			if m.has_method("is_chasing"):
+				m.visible = true
+			m.sight_range *= _monster_sight_mult
+		else:
+			_deactivate_monster(m)
+			_monster_queue.append(m)
+	_wave_timer = _wave_first_delay
+	if hud != null and hud.has_method("set_threat"):
+		hud.set_threat(_monsters_active, monsters_total)
+
+func _deactivate_monster(m) -> void:
+	if m == null:
+		return
+	m.visible = false
+	m.process_mode = Node.PROCESS_MODE_DISABLED
+	m.collision_layer = 0
+	if m.hitbox != null:
+		m.hitbox.monitoring = false
+	m.global_position = Vector3(0.0, -80.0, 0.0)
+
+func _activate_monster(m, spawn: Vector3) -> void:
+	m.global_position = spawn
+	m.home = spawn
+	m.collector_nest = spawn
+	m.wander_target = spawn
+	m.nav_ok = false
+	m.visible = true
+	m.process_mode = Node.PROCESS_MODE_INHERIT
+	m.collision_layer = 8
+	if m.hitbox != null:
+		m.hitbox.monitoring = true
+	m.player = player
+	m.sight_range *= _monster_sight_mult
+
+func _update_monster_waves(delta: float) -> void:
+	if _monster_queue.is_empty():
+		return
+	_wave_timer -= delta
+	if _wave_timer > 0.0:
+		return
+	var count := 1
+	if _monster_queue.size() >= 2 and (_monsters_active >= 3 or randf() < 0.3):
+		count = 2
+	count = mini(count, _monster_queue.size())
+	for i in count:
+		var m = _monster_queue.pop_front()
+		_activate_monster(m, _monster_spawn_point())
+		_monsters_active += 1
+	if not _collector_spawned:
+		_collector_spawned = true
+		_spawn_collector()
+	_wave_timer = randf_range(WAVE_MIN_INTERVAL, WAVE_MAX_INTERVAL) * _wave_gap
+	hud.set_threat(_monsters_active, monsters_total)
+	Sfx.play("alert", 0.85, -9.0)
+	if _monster_queue.is_empty():
+		hud.show_subtitle("That is all of them... the whole place is crawling now.")
+	else:
+		hud.show_subtitle("Something skittered in from the dark.  (%d monster%s loose)" % [
+			_monsters_active, "" if _monsters_active == 1 else "s"
+		])
+
+func _monster_spawn_point() -> Vector3:
+	var map := get_world_3d().navigation_map
+	for i in 16:
+		var p := NavigationServer3D.map_get_random_point(map, 1, true)
+		if p == Vector3.ZERO:
+			break
+		p.y = 0.1
+		if p.distance_to(player.global_position) > 26.0:
+			return p
+	var best: Vector3 = MONSTER_SPAWNS[0]
+	var best_dist := -1.0
+	for candidate in MONSTER_SPAWNS:
+		var d := candidate.distance_to(player.global_position)
+		if d > best_dist:
+			best_dist = d
+			best = candidate
+	return Vector3(best.x, 0.1, best.z)
+
+# The Collector sneaks in with the first wave and drags loose loot into a nest
+# near its spawn. It is slow, ignores the player, and can be caged out of carts.
+func _spawn_collector() -> void:
+	var level: Node = zone.get_parent() if zone != null else $LevelRoot.get_child(0)
+	if level == null or not is_instance_valid(level):
+		return
+	var m = COLLECTOR_SCENE.instantiate()
+	m.set("role", 2)  # Monster.Role.COLLECTOR
+	m.set("display_name", "THE COLLECTOR")
+	m.set("body_color", Color(0.93, 0.72, 0.18))
+	m.set("sight_range", 9.0)
+	m.set("move_speed", 3.1)
+	m.set("wander_speed", 1.5)
+	level.add_child(m)
+	_activate_monster(m, _monster_spawn_point())
+	monsters.append(m)
+	monsters_total += 1
+	_monsters_active += 1
+	hud.set_threat(_monsters_active, monsters_total)
+	hud.show_subtitle("Something with pockets crawled in. Guard the shiny stuff.")
+	Sfx.play("alert", 1.2, -7.0)
+
 func _process(delta: float) -> void:
 	if in_menu:
 		_menu_cam_angle += delta * 0.12
@@ -209,6 +420,10 @@ func _process(delta: float) -> void:
 				any_chasing = true
 				break
 		Music.set_chase_intensity(any_chasing)
+
+	_update_monster_waves(delta)
+
+	_handle_buddy_orders()
 
 	var grabber = player.grabber
 	if zone.player_inside:
@@ -248,6 +463,109 @@ func _process(delta: float) -> void:
 
 	if time_left <= 0.0:
 		_end_run()
+
+# Z/X/C/V give the buddies simple orders: fetch the aimed item, guard a spot,
+# distract a monster, or regroup. Commands are ignored while they already carry.
+func _handle_buddy_orders() -> void:
+	if not player.alive or player.hidden:
+		return
+	if Input.is_action_just_pressed("buddy_regroup"):
+		for b in buddies:
+			b.command_regroup()
+		hud.show_subtitle("Buddies regroup on you.")
+	elif Input.is_action_just_pressed("buddy_stay"):
+		for b in buddies:
+			b.command_stay()
+		hud.show_subtitle("Bolt: Guarding!   Rusty: Guarding-ish!")
+	elif Input.is_action_just_pressed("buddy_distract"):
+		var monster = _nearest_active_monster(45.0)
+		if monster == null:
+			hud.show_subtitle("No monster close enough to distract.")
+			return
+		var sent := false
+		for b in buddies:
+			if b.command_distract(monster):
+				sent = true
+		if sent:
+			hud.show_subtitle("Buddies: HEY UGLY! Over here!")
+	elif Input.is_action_just_pressed("buddy_fetch"):
+		var loot = _fetch_target()
+		if loot == null:
+			hud.show_subtitle("Aim at a loose item to send a buddy.")
+			return
+		var ordered := false
+		for buddy in _buddies_by_distance(loot.global_position):
+			if buddy.command_fetch(loot):
+				hud.show_subtitle("%s: On it - %s!" % [buddy.buddy_name, str(loot.get("display_name"))])
+				ordered = true
+				break
+		if not ordered:
+			hud.show_subtitle("Both buddies are busy delivering.")
+
+func _fetch_target():
+	var grabber = player.grabber
+	var aimed = grabber.aimed if grabber != null else null
+	if aimed != null and is_instance_valid(aimed) and aimed.is_in_group("loot"):
+		if not bool(aimed.get("delivered")) and aimed.get("carrier") == null \
+				and int(aimed.get("required_carriers")) <= 1 \
+				and aimed.get("claimed_by") == null:
+			return aimed
+	var best = null
+	var best_d := 20.0 * 20.0
+	for node in get_tree().get_nodes_in_group("loot"):
+		if not is_instance_valid(node) or bool(node.get("delivered")):
+			continue
+		if node.get("carrier") != null or node.get("claimed_by") != null:
+			continue
+		if int(node.get("required_carriers")) > 1:
+			continue
+		var d: float = player.global_position.distance_squared_to(node.global_position)
+		if d < best_d:
+			best_d = d
+			best = node
+	return best
+
+func _buddies_by_distance(point: Vector3) -> Array:
+	var sorted: Array = []
+	for b in buddies:
+		if is_instance_valid(b):
+			sorted.append(b)
+	sorted.sort_custom(func(a, b) -> bool:
+		return a.global_position.distance_squared_to(point) < b.global_position.distance_squared_to(point)
+	)
+	return sorted
+
+func _nearest_buddy(point: Vector3):
+	var best = null
+	var best_d := INF
+	for b in buddies:
+		if not is_instance_valid(b):
+			continue
+		var d: float = b.global_position.distance_squared_to(point)
+		if d < best_d:
+			best_d = d
+			best = b
+	return best
+
+func _nearest_active_monster(radius: float):
+	var best = null
+	var best_d := radius * radius
+	for m in monsters:
+		if not is_instance_valid(m) or not bool(m.get("visible")):
+			continue
+		if m.process_mode == Node.PROCESS_MODE_DISABLED:
+			continue
+		# The Collector ignores lures and a dazed monster is not worth distracting.
+		if int(m.get("role")) == 2:
+			continue
+		var daze = m.get("daze_timer")
+		if daze != null and float(daze) > 0.0:
+			continue
+		var d: float = player.global_position.distance_squared_to(m.global_position)
+		if d < best_d:
+			best_d = d
+			best = m
+	return best
 
 func _carry_label(grabber) -> String:
 	if grabber.towing_cart != null:
@@ -300,6 +618,7 @@ func _end_run() -> void:
 		money += earned
 		quota = int(round(current_quota * 1.3))
 		level_index = (level_index + 1) % LEVEL_SCENES.size()
+		_record_museum()
 		Sfx.play("deliver", 1.1, -6.0)
 	else:
 		Sfx.play("alert", 0.9, -6.0)
@@ -308,6 +627,18 @@ func _end_run() -> void:
 	pause_menu.can_open = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = true
+
+func _record_museum() -> void:
+	if zone == null:
+		return
+	for body in zone.get_overlapping_bodies():
+		if not body.has_method("get_value"):
+			continue
+		var key := str(body.get("display_name"))
+		var entry: Dictionary = museum.get(key, {"count": 0, "value": 0})
+		entry["count"] = int(entry["count"]) + 1
+		entry["value"] = int(entry["value"]) + int(body.get_value())
+		museum[key] = entry
 
 # ---------------------------------------------------------------- menu / shop / map / settings
 
@@ -324,6 +655,25 @@ func _on_menu_shop() -> void:
 	_shop_source = "menu"
 	main_menu.close()
 	shop.open(money, upgrades, "Start Run")
+
+func _on_menu_museum() -> void:
+	_museum_source = "menu"
+	main_menu.close()
+	museum_ui.open(museum)
+
+func _on_run_end_museum_requested() -> void:
+	_museum_source = "run_end"
+	run_end.visible = false
+	shop.visible = false
+	museum_ui.open(museum)
+
+func _on_museum_back() -> void:
+	museum_ui.visible = false
+	if _museum_source == "menu":
+		main_menu.open(level_index, quota, money)
+	else:
+		run_end.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _on_menu_settings() -> void:
 	_settings_source = "menu"
@@ -445,6 +795,11 @@ func _load_save() -> void:
 			LEVEL_SCENES.size() - 1)
 		for id in Upgrades.DEFS:
 			upgrades[id] = int(cfg.get_value("upgrades", id, 0))
+		if cfg.has_section("museum"):
+			for key in cfg.get_section_keys("museum"):
+				var pair = cfg.get_value("museum", key, [0, 0])
+				if pair is Array and pair.size() >= 2:
+					museum[str(key)] = {"count": int(pair[0]), "value": int(pair[1])}
 
 func _save() -> void:
 	var cfg := ConfigFile.new()
@@ -454,4 +809,7 @@ func _save() -> void:
 	cfg.set_value("progress", "level_index", level_index)
 	for id in upgrades:
 		cfg.set_value("upgrades", id, upgrades[id])
+	for key in museum:
+		var entry: Dictionary = museum[key]
+		cfg.set_value("museum", key, [int(entry["count"]), int(entry["value"])])
 	cfg.save(SAVE_PATH)

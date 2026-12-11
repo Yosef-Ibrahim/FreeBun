@@ -18,6 +18,8 @@ extends CanvasLayer
 @onready var subtitle_panel: PanelContainer = $SubtitlePanel
 @onready var subtitle_label: Label = $SubtitlePanel/Subtitle
 @onready var hidden_panel: PanelContainer = $HiddenPanel
+@onready var crouch_panel: PanelContainer = $CrouchPanel
+@onready var threat_label: Label = $ThreatPanel/Label
 @onready var respawn_panel: PanelContainer = $RespawnPanel
 @onready var respawn_label: Label = $RespawnPanel/Label
 
@@ -117,6 +119,20 @@ func set_prompt(text: String) -> void:
 
 func set_hidden(is_hidden: bool) -> void:
 	hidden_panel.visible = is_hidden
+	if is_hidden:
+		crouch_panel.visible = false
+
+func set_crouched(is_crouching: bool) -> void:
+	crouch_panel.visible = is_crouching and not hidden_panel.visible
+
+func set_threat(active: int, total: int) -> void:
+	threat_label.text = "MONSTERS  %d / %d" % [active, total]
+	if active >= 3:
+		threat_label.modulate = Color(1.0, 0.42, 0.38)
+	elif active >= 2:
+		threat_label.modulate = Color(1.0, 0.72, 0.32)
+	else:
+		threat_label.modulate = Color(0.62, 0.9, 0.68)
 
 func set_objective(text: String) -> void:
 	if not Settings.show_hints:

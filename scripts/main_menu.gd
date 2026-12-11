@@ -7,6 +7,7 @@ extends CanvasLayer
 signal play_requested
 signal maps_requested
 signal shop_requested
+signal museum_requested
 signal settings_requested
 signal quit_requested
 
@@ -16,6 +17,7 @@ signal quit_requested
 @onready var play_button: Button = $Panel/VBox/Buttons/Play
 @onready var maps_button: Button = $Panel/VBox/Buttons/Maps
 @onready var shop_button: Button = $Panel/VBox/Buttons/Shop
+@onready var museum_button: Button = $Panel/VBox/Buttons/Museum
 @onready var settings_button: Button = $Panel/VBox/Buttons/Settings
 @onready var help_button: Button = $Panel/VBox/Buttons/Help
 @onready var quit_button: Button = $Panel/VBox/Buttons/Quit
@@ -35,6 +37,10 @@ func _ready() -> void:
 	shop_button.pressed.connect(func() -> void:
 		Sfx.play("menu", 1.0, -10.0)
 		shop_requested.emit()
+	)
+	museum_button.pressed.connect(func() -> void:
+		Sfx.play("menu", 1.0, -10.0)
+		museum_requested.emit()
 	)
 	settings_button.pressed.connect(func() -> void:
 		Sfx.play("menu", 1.0, -10.0)

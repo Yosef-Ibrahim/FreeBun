@@ -9,7 +9,7 @@ var upgrade_levels: Dictionary = {}
 var rows: Dictionary = {}
 
 @onready var wallet_label: Label = $Panel/VBox/Wallet
-@onready var items_box: VBoxContainer = $Panel/VBox/Items
+@onready var items_box: VBoxContainer = $Panel/VBox/Scroll/Items
 @onready var back_button: Button = $Panel/VBox/Buttons/Back
 @onready var start_button: Button = $Panel/VBox/Buttons/Start
 

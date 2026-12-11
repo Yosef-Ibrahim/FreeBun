@@ -2,6 +2,7 @@ extends CharacterBody3D
 
 signal health_changed(hp: float, max_hp: float)
 signal hidden_changed(is_hidden: bool)
+signal crouch_changed(is_crouching: bool)
 signal talked
 signal damaged(amount: float)
 signal respawn_tick(seconds_left: float)
@@ -18,6 +19,9 @@ signal flashlight_changed(enabled: bool)
 @export var talk_cooldown := 2.5
 @export var hide_crouch := 0.85
 @export var step_distance := 2.2
+@export var crouch_drop := 0.55
+@export var crouch_speed_mult := 0.5
+@export var crouch_step_mult := 1.7
 
 var hp := 100.0
 var alive := true
@@ -26,6 +30,7 @@ var grabber
 var head_base_y := 1.55
 var death_tween: Tween
 var hidden := false
+var crouching := false
 var hide_spot = null
 var aimed_hide_spot = null
 var talk_timer := 0.0
@@ -127,18 +132,31 @@ func _physics_process(delta: float) -> void:
 	aimed_hide_spot = _find_aimed_hide_spot()
 	if not is_on_floor():
 		velocity.y -= gravity * delta
+	var want_crouch := Input.is_action_pressed("crouch") and is_on_floor()
+	if want_crouch != crouching:
+		crouching = want_crouch
+		crouch_changed.emit(crouching)
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
 	if input_dir.length() < 0.1 and Settings.sprint_toggle:
 		sprint_active = false
-	var sprinting := sprint_active if Settings.sprint_toggle else Input.is_action_pressed("sprint")
+	var sprinting := false
+	if not crouching:
+		sprinting = sprint_active if Settings.sprint_toggle else Input.is_action_pressed("sprint")
 	var speed := (sprint_speed if sprinting else walk_speed) * speed_multiplier
+	if crouching:
+		speed *= crouch_speed_mult
 	velocity.x = direction.x * speed
 	velocity.z = direction.z * speed
 	move_and_slide()
+	_update_stance(delta)
 	_play_footsteps(delta)
 	_update_viewmodel(delta, Vector2(velocity.x, velocity.z).length() > 0.4, sprinting)
 	_update_camera_fx(delta)
+
+func _update_stance(delta: float) -> void:
+	var target := head_base_y - (crouch_drop if crouching else 0.0)
+	head.position.y = lerpf(head.position.y, target, minf(delta * 12.0, 1.0))
 
 func _update_viewmodel(delta: float, moving: bool, sprinting: bool) -> void:
 	var speed_mult := 13.5 if sprinting else 8.5
@@ -148,6 +166,8 @@ func _update_viewmodel(delta: float, moving: bool, sprinting: bool) -> void:
 		bob_time += delta * 2.0
 
 	var bob_amp := (0.024 if sprinting else 0.014) if (moving and Settings.head_bob) else 0.004
+	if crouching:
+		bob_amp *= 0.55
 	var bob_x := cos(bob_time * 0.5) * bob_amp
 	var bob_y := absf(sin(bob_time)) * bob_amp
 
@@ -178,10 +198,11 @@ func _play_footsteps(delta: float) -> void:
 	if not is_on_floor() or velocity.length() < 1.0:
 		return
 	step_accum += velocity.length() * delta
-	if step_accum < step_distance:
+	var step_len := step_distance * (crouch_step_mult if crouching else 1.0)
+	if step_accum < step_len:
 		return
 	step_accum = 0.0
-	Sfx.play("step", randf_range(0.9, 1.15), -18.0)
+	Sfx.play("step", randf_range(0.9, 1.15), -28.0 if crouching else -18.0)
 
 func _toggle_flashlight() -> void:
 	flashlight_on = not flashlight_on
@@ -202,6 +223,9 @@ func enter_hide(spot) -> void:
 	if spot.occupant != null:
 		return
 	hidden = true
+	if crouching:
+		crouching = false
+		crouch_changed.emit(false)
 	hide_spot = spot
 	grabber.drop()
 	velocity = Vector3.ZERO
@@ -221,6 +245,10 @@ func exit_hide() -> void:
 	Sfx.play("hide_out", 1.0, -10.0)
 	hidden_changed.emit(false)
 
+# Monsters raycast at this point, so crouching behind cover actually hides you.
+func get_sight_point() -> Vector3:
+	return head.global_position
+
 func _talk() -> void:
 	if talk_timer > 0.0:
 		return
@@ -232,6 +260,9 @@ func _talk() -> void:
 func take_damage(amount: float) -> void:
 	if not alive:
 		return
+	if crouching:
+		crouching = false
+		crouch_changed.emit(false)
 	hp = maxf(hp - amount, 0.0)
 	shake_timer = 0.35
 	shake_strength = 0.08

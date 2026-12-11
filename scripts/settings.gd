@@ -102,4 +102,5 @@ func reset_save_progress() -> void:
 	cfg.load(SAVE_PATH)
 	cfg.erase_section("progress")
 	cfg.erase_section("upgrades")
+	cfg.erase_section("museum")
 	cfg.save(SAVE_PATH)

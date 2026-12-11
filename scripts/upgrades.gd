@@ -25,6 +25,24 @@ const DEFS := {
 		"base_cost": 80,
 		"max_level": 5,
 	},
+	"cart": {
+		"name": "Mighty Wheels",
+		"desc": "+8% cart tow force and +3% tow speed per level",
+		"base_cost": 120,
+		"max_level": 5,
+	},
+	"cage": {
+		"name": "Locked Cargo Cage",
+		"desc": "Steel bars over the cart bed - the Collector cannot steal cargo",
+		"base_cost": 160,
+		"max_level": 1,
+	},
+	"lamp": {
+		"name": "Cart Headlamp",
+		"desc": "A warm lamp on the handle that lights the road ahead",
+		"base_cost": 90,
+		"max_level": 1,
+	},
 }
 
 static func cost_for(id: String, level: int) -> int:

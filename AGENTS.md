@@ -53,12 +53,14 @@ right — say that explicitly instead of claiming a full playtest.
 | Move | WASD |
 | Look | Mouse |
 | Sprint | Shift (hold) |
+| Crouch | Ctrl (hold; lowers head + quiet steps, breaks monster sight behind cover) |
 | Grab / release | E or RMB (toggle) |
 | Tow cart / let go | E while aiming at the cart (E or Q to let go) |
 | Hide / leave crate | E while aiming at a hide spot (or Q to leave) |
 | Talk | T (makes noise) |
 | Throw | LMB while holding |
 | Drop | Q |
+| Buddy orders (nearest buddy) | Z fetch · X stay · C distract · V regroup |
 | Flashlight | F (toggle) |
 | Extract early | G (while on pad below quota) |
 | Pause menu | Esc (resume, restart, change map, settings, main menu, quit) |
@@ -81,7 +83,7 @@ FreeBun/
     audio/sfx/*.wav        # 21 foley & comedy SFX files
     previews/map_*.png     # 400x225 in-game screenshots for the map picker
   scenes/
-    main.tscn              # Main(game_manager) -> LevelRoot, MenuCamera, Player, Buddy, Buddy2, HUD, RunEnd, Shop, MapSelect, PauseMenu, MainMenu, SettingsMenu
+    main.tscn              # Main(game_manager) -> LevelRoot, MenuCamera, Player, Buddy, Buddy2, HUD, RunEnd, Shop, MapSelect, PauseMenu, MainMenu, SettingsMenu, Museum
     cart.tscn              # shared towable hand-cart (RigidBody3D, loot bed), spawned per level
     player/player.tscn     # FPS body + animated clay-bot hands + Flashlight under Camera3D
     level/level_01.tscn    # Storage: pad NW, 13 loot, 2 monsters
@@ -96,6 +98,7 @@ FreeBun/
     loot/loot_scarab.tscn  # value 200, mass 8, "Golden Scarab"
     loot/loot_safe.tscn    # value 280, mass 34, 2 carriers, "Pharaoh's Safe"
     loot/loot_sarcophagus.tscn # value 320, mass 32, 2 carriers, "Golden Sarcophagus"
+    loot/loot_mimic.tscn   # inherited from loot_box: "Biting Box", value 60, bites carriers
     monster/monster.tscn   # group "monster"; clay body root "Mesh" + Eye/Ray + NavAgent + Hitbox
     buddy/buddy.tscn       # clay body root "Mesh" + HoldPoint + NavAgent + NameLabel
     hide/hide_spot.tscn
@@ -104,19 +107,23 @@ FreeBun/
     ui/shop.tscn           # hidden CanvasLayer; rows built at runtime
     ui/map_select.tscn     # map chooser; accessible from MainMenu, PauseMenu, RunEnd
     ui/pause_menu.tscn     # Esc menu: resume / restart / map / settings / main menu / quit
-    ui/main_menu.tscn      # title screen over live 3D level preview (Play/Maps/Shop/Settings/Help)
+    ui/main_menu.tscn      # title screen over live 3D level preview (Play/Maps/Shop/Settings/Help/Museum)
     ui/settings_menu.tscn  # full settings (Audio/Controls/Camera & Display/HUD & Save reset)
+    ui/museum.tscn         # collected-loot museum screen (layer 3, ALWAYS)
   scripts/
     settings.gd            # autoload Settings: persistent audio/controls/display/HUD settings
+    ui_theme.gd            # autoload UITheme: global Theme (gold/teal, fonts, buttons, panels)
     game_manager.gd        # menu/run flow, level loading, timer, save, UI wiring
     levels.gd              # global class Levels: display data for every map
     level_dressing.gd      # shared dressing node: ceiling, tiles, props, pad beacon
     player.gd              # FPS CharacterBody3D, health, hide, talk, flashlight, bob/shake, death
     grabber.gd             # player carry (PD force), heavy team-lift, cart towing, throw/drop
     loot.gd                # value/integrity/break/carrier/claimed_by + multi-carrier support
+    loot_mimic.gd          # "Biting Box": bites its carrier after a delay, then tames
     cart.gd                # towable cart: PD tow force, yaw align, wheel spin, group "cart"
-    monster.gd             # EYES/EARS roles, navmesh pathing, jokes, stun, articulated clay rig
-    buddy.gd               # FOLLOW / FETCH / CARRY AI, navmesh + NavRoute fallback, articulated rig
+    monster.gd             # WATCHER/LISTENER/COLLECTOR roles, navmesh pathing, jokes, stun, clay rig
+    buddy.gd               # FOLLOW/FETCH/CARRY/ASSIST/STAY/DISTRACT/FLEE AI, orders + fear
+    museum.gd              # museum screen: delivered-loot cards, swatches, totals
     nav_route.gd           # static room-graph doorway routing fallback (bots)
     nav_baker.gd           # procedural face-based NavigationMesh baker (zero GPU readback)
     hide_spot.gd           # StaticBody3D crate you can hide inside
@@ -140,16 +147,21 @@ FreeBun/
 - `Main` = `Node3D` with `game_manager.gd`. Children: `LevelRoot` (empty
   `Node3D`), `Player` (0, 0.1, 14), `Buddy` (3, 0.1, 13), `Buddy2` (-3, 0.1,
   13.5), `HUD` (CanvasLayer), `RunEnd` (CanvasLayer), `Shop` (CanvasLayer),
-  `MapSelect` (CanvasLayer, layer 3), `PauseMenu` (CanvasLayer, layer 4); the
-  last two use `process_mode = 3` because they work while the tree is paused.
+  `MapSelect` (CanvasLayer, layer 3), `PauseMenu` (CanvasLayer, layer 4),
+  `MainMenu`, `SettingsMenu`, `Museum` (CanvasLayer, layer 3). Every UI
+  CanvasLayer uses `process_mode = 3` (ALWAYS) so it works while the tree is
+  paused.
 - **There is no level or monster in `main.tscn`.** `game_manager._ready()`
   instantiates `LEVEL_SCENES[level_index]` under `LevelRoot`, spawns the shared
-  `cart.tscn` as a child of that level at (8, 0.05, 15), finds the pad via
-  group `extraction` and monsters via group `monster`, injects `player`, sets
-  each buddy's `pad_position`, and connects:
+  `cart.tscn` as a child of that level at (8, 0.05, 15) and applies cart
+  upgrades, applies the daily modifier to the level environment, swaps one box
+  for the mimic, finds the pad via group `extraction` and monsters via group
+  `monster`, injects `player`, sets each buddy's `pad_position`, and connects:
   `buddy.comment -> hud.show_subtitle`,   `player.health_changed -> hud.set_hp`, `player.hidden_changed -> hud.set_hidden`,
   `zone.player_arrived -> _end_run`, `run_end.shop_requested`,
-  `run_end.map_requested`, `shop.purchase_requested/start_requested/back_requested`,
+  `run_end.map_requested`, `run_end.museum_requested`,
+  `main_menu.museum_requested`, `museum.back_requested`,
+  `shop.purchase_requested/start_requested/back_requested`,
   `map_select.map_chosen/back_requested`.
 - Map picker: `RunEnd` has a **Maps** button (always visible) and the pause
   menu has **Change Map**. `game_manager` opens `MapSelect`, which lists every
@@ -206,7 +218,11 @@ Layer numbers in `project.godot` names:
   (z -2.2), `GrabRay`, and `Grabber` child.
 - Walk 5.0, sprint 7.0, mouse sensitivity 0.002, max HP 100.
 - `signal health_changed(hp, max_hp)`, `signal hidden_changed(is_hidden)`,
-  `signal talked`.
+  `signal crouch_changed(is_crouching)`, `signal talked`.
+- Crouch (Ctrl hold): head drops `crouch_drop` (0.55 m) via `_update_stance`,
+  walk speed ×0.5, footsteps ×1.7 apart and 10 dB quieter, sprint disabled.
+  `get_sight_point()` returns the head position so monsters aim their LOS ray
+  at the crouched head (low cover blocks it).
 - Hide: `GrabRay` (mask includes world) aiming at a group `hide_spots` body sets
   `aimed_hide_spot`; E calls `enter_hide(spot)` (teleports inside, crouches camera,
   blocks movement/actions, sets `hidden = true`), E/Q leaves via `exit_hide()`.
@@ -252,9 +268,18 @@ Layer numbers in `project.godot` names:
   damping; solo-force logic lives in grabber/buddy.
 - Value is paid out at run end (sum of loot in the pad), not per delivery.
 
+### loot_mimic.gd / loot_mimic.tscn ("Biting Box")
+- Inherits `loot.gd` (`extends "res://scripts/loot.gd"`), value 60, mass 2,
+  display name "Biting Box", scene inherits `loot_box.tscn` so collision stays
+  identical. `_ready` calls `super._ready()` and adds a face under `$Mesh`.
+- While a `player`-group node is a carrier, it wiggles; after `bite_delay`
+  (1.2 s) it bites: 10 damage, noise burst, honk, drops the holder, clears all
+  carriers, `tamed = true`, renames "Tamed Biting Box" and greys the face.
+  A tamed mimic is ordinary loot and can be delivered normally.
+
 ### buddy.gd (two instances: Bolt, Rusty)
 - States: `FOLLOW` -> `FETCH` -> `CARRY`, plus `ASSIST` -> `ASSIST_CARRY` for
-  heavy team lifts.
+  heavy team lifts, and player orders `STAY` / `DISTRACT` / `FLEE`.
   - FOLLOW: follows player at `follow_distance` (3 m), scans every 1 s for free
     loot within `search_radius` (22 m of the player) and within 30 m of itself.
   - FETCH: claims loot (`claimed_by = self`), walks to it; picks up within 1.8 m
@@ -268,6 +293,26 @@ Layer numbers in `project.godot` names:
     carrier, then ASSIST_CARRY.
   - ASSIST_CARRY: follows the player while the loot floats between both hold
     points; detaches if the player releases the item or dies.
+  - STAY: stands still, clears the fetch claim; regroup (V) or a new fetch
+    order resumes work.
+  - DISTRACT (C): `command_distract(monster)` walks to within `distract_range`
+    (4.5 m), shouts (`Sfx` talk + `NoiseBus.emit_noise` 30 m) and calls
+    `monster.lure_to()` every 1.4 s; if the monster closes within 2.8 m the
+    buddy gets scared.
+  - FLEE: `_check_fear()` triggers when a real monster (WATCHER/LISTENER — the
+    Collector is skipped) is within `fear_radius` (9 m), drops cargo/claims,
+    runs 2 s at 1.15x speed, then returns to STAY/FOLLOW; `fear_cooldown` 12 s.
+- Orders (`command_fetch/stay/distract/regroup`) come from `game_manager`'s
+  Z/X/C/V handling. Fetch is refused while CARRY/ASSIST_CARRY (the order handler
+  tries both buddies by distance so a busy one does not swallow it) and
+  `command_fetch` refuses loot already claimed by someone else. Distract is
+  refused while CARRY/ASSIST_CARRY or FLEE.
+- The aimed fetch target is skipped when it is heavy (`required_carriers > 1`)
+  or claimed; the fallback is the nearest free light item, so Z never silently
+  no-ops.
+- If a carried item loses this buddy from its `carriers` list (mimic bite),
+  `_apply_carry_force` clears the hold and returns to FOLLOW instead of pulling
+  thin air.
 - `_find_loot` skips `required_carriers > 1`; heavy loot is only moved by
   assisting the player.
 - Aborts if target becomes invalid/delivered/carried by someone else, or player
@@ -295,13 +340,32 @@ Layer numbers in `project.godot` names:
   (8, 0.05, 15); group `cart`. RigidBody3D mass 30, layer/mask 1, upright axis
   locks on X/Z, friction physics material.
 - Collision: undercarriage + chassis + bed + 4 low rails (loot can rest in bed);
-  mesh bed/wheels/handle are visual only. Wheels spin from forward speed.
-  Body footprint is 1.3 x 2.1 m so the cart fits the 2 m doorways.
-- `start_tow(player)` / `stop_tow()`; `towing` bool. While towed, the cart records
-  the player's walked path (`_trail`, sample every 0.3 m) and a PD force pulls it
-  to the point 2.7 m back along that path (trailer-style, so it lines up with
-  doorways instead of cutting corners); a Y torque aligns yaw; player speed
-  x0.85 (reset on stop).
+  mesh bed/wheels/handle are visual only, 1.3 x 2.1 m. The **collision** box is
+  slimmed to 1.0 x 2.0 m so it clears the 2 m doorways; friction 0.3,
+  `can_sleep = false`, and `contact_monitor = true` + `max_contacts_reported = 8`
+  (required: `_integrate_forces` reads contact normals for the wedge logic).
+  Wheels spin from forward speed.
+- Upgrade hooks: `apply_upgrades(wheels_level, cage, lamp)` (called by
+  `game_manager._spawn_level`) scales tow force x1.08 and speed x1.03 per
+  wheels level; `cage_active` draws bars over the bed and makes
+  `is_protected(item)` shield bed cargo from The Collector; the lamp adds a
+  warm `SpotLight3D` at the handle.
+- `start_tow(player)` / `stop_tow()`; `towing` bool. The cart records the
+  player's walked path (`_trail`, sample every 0.3 m). Its tow target blends
+  between the trail point 2.7 m behind and a point 2.7 m ahead along the travel
+  direction (`_side` −1..1, picked from which side the cart sits on; push works
+  as well as pull). A PD force drives it, speed-capped at `max_tow_speed` (6 m/s)
+  so it cannot slam walls and break cargo; a Y torque aligns yaw to
+  `_travel_dir`; player speed x0.85 (reset on stop).
+- Anti-wedge (`_apply_tow_force` + `_integrate_forces`): under `stuck_speed`
+  (0.15 m/s) for `stuck_time` (0.55 s) next to a wall counts as wedged. Then the
+  tow force is projected off the wall plane, a lane-centring offset from lateral
+  raycasts (`_lane_offset`, ±1.2 m) steers the cart to the middle of the free
+  doorway span (decays after it frees), and a wall-tangent `slide_assist_force`
+  pushes it off the jamb. After `escape_time` (3 s) the cart is warped (inside
+  `_integrate_forces`) to the walked path behind the player, yaw along travel,
+  and switches to pull. This (with the trail tow) is what makes cargoed carts
+  pass the 2 m doors reliably.
 - Auto-unload: `delivery_zone` is the first pad in group `extraction`. When the
   cart is within `unload_radius` (3.2 m) of the pad center, `_unload_cargo()`
   scans its bed bounds (±0.8 x, ±1.15 z, y 0.2-1.9), teleports every unclaimed,
@@ -323,13 +387,19 @@ Layer numbers in `project.godot` names:
   in the same change**, or bots will walk into walls.
 
 ### monster.gd
-- `CharacterBody3D`; exports `role` (`WATCHER` / `LISTENER`), `look`
-  (`DEFAULT` / `EGYPTIAN`), `display_name`, `body_color`, `sight_range`, plus
-  roam tuning: `roam_whole_map` (true), `roam_min_distance` (6 m),
+- `CharacterBody3D`; exports `role` (`WATCHER` / `LISTENER` / `COLLECTOR`),
+  `look` (`DEFAULT` / `EGYPTIAN`), `display_name`, `body_color`, `sight_range`,
+  plus roam tuning: `roam_whole_map` (true), `roam_min_distance` (6 m),
   `roam_max_distance` (30 m).
 - Movement: a `NavigationAgent3D` follows the level navmesh (see 7.14).
   WATCHER chases when the player is within `sight_range` and LOS (`Eye/Ray`,
-  world mask). `player.hidden` blocks vision.
+  world mask). `player.hidden` blocks vision. The LOS ray aims at
+  `player.get_sight_point()` (the head), and crouching multiplies the effective
+  range by `crouch_sight_mult` (0.55), so low cover hides a crouched player.
+- Arrival waves (director in `game_manager`): only one monster starts active;
+  the rest are parked off-map (`process_mode = DISABLED`, layer 0, hitbox off)
+  and released later, so `monsters` in this file can list inactive ones. Do not
+  assume every node in group `monster` is simulating.
 - Roaming: picks random navmesh points 6-30 m away anywhere on the map, strolls
   at a jittered speed (0.85-1.5x, clamped 0.8-2.6 m/s), pauses 0.4-1.4 s to look
   around, and re-targets after arrival or a bonk. If the navmesh is not ready it
@@ -341,6 +411,16 @@ Layer numbers in `project.godot` names:
 - LISTENER: sight 6 m but subscribes to `NoiseBus.noise_made` (hearing 28 m),
   walks to the noise (`investigate_speed`) for 7 s, "SNIFF SNIFF" if it finds
   nothing. Loot impacts and player talking emit noise.
+- COLLECTOR ("THE COLLECTOR"): spawned by `game_manager` with the first wave.
+  Wanders and scans every 1.2 s for free, undelivered, unclaimed loot within
+  24 m (at least 5 m from the pad, at least 3 m from its own nest, not inside a
+  caged cart). Steals it by teleporting it near its nest (`collector_nest`, its
+  spawn point), clears `carrier`/`claimed_by`, emotes "MINE MINE MINE", then
+  hunts the next one; 4 s steal cooldown. It abandons a target the moment a
+  buddy claims it. `_loot_caged()` loops group `cart` and calls
+  `is_protected()`.
+- `lure_to(position, seconds)` sends any role to investigate a spot (used by the
+  buddy distract order). Investigate timer now applies to all roles.
 - Stuck in chase (velocity ~0 for 0.8 s): "BONK!" + 0.6 s sidestep whose
   direction is the wall tangent toward the player (`_slide_dir()`), so it slides
   around crates/pillars instead of flipping left/right. Facing is smoothed
@@ -358,6 +438,8 @@ Layer numbers in `project.godot` names:
   WATCHER = brick red, one huge glossy
   eye (iris/pupil/catchlight), floppy ears, tiny legs, big clay feet; LISTENER =
   purple, oversized floppy ears with pink inners, tiny squinty eyes, wide mouth.
+  COLLECTOR keeps the watcher look plus `_build_sack()`: a cloth sphere sack,
+  gold torus strap and three coin cylinders under `$Mesh`.
   `$Mesh` scale/position/rotation animations (squash, dance, spot wobble) still
   deform the whole character. Eyes cast no shadows; emote/name tags sit at
   y 2.85 / 3.35 so tall ears do not cover them.
@@ -389,21 +471,48 @@ Layer numbers in `project.godot` names:
   clamped. Run time is per map via `Levels.run_time(index)` (`Levels.DEFS["time"]`,
   `DEFAULT_RUN_TIME = 480` fallback). `money`, `quota` (start 100), `upgrades`,
   `time_left`, `running`.
-- `_ready`: initialize+load save -> grab `Player/Buddy/Buddy2/HUD/RunEnd/Shop`
-  by hard path -> instantiate the level under `LevelRoot` -> `zone` from group
+- `_ready`: initialize+load save -> pick the date-seeded daily modifier ->
+  grab `Player/Buddy/Buddy2/HUD/RunEnd/Shop/Museum` by hard path -> instantiate
+  the level under `LevelRoot` -> spawn the cart and call `apply_upgrades` ->
+  `_apply_modifier_to_level` -> `_place_mimic` -> `zone` from group
   `extraction`, `monsters` from group `monster` -> apply upgrades -> inject
   `player` into monsters/buddies and set `buddy.pad_position = zone.global_position`
   (buddy `_ready` runs before the level exists, so this assignment is required).
 - `_process` updates timer, HUD run progress (`zone.get_total_value()` vs quota),
-  grab prompt and carry label.
+  grab prompt and carry label, and handles buddy orders (Z/X/C/V via
+  `_handle_buddy_orders`: fetch uses `_fetch_target()` (aimed loose/light item
+  or nearest free one) and tries `_buddies_by_distance()` until a buddy
+  accepts; distract uses `_nearest_active_monster()` which skips the Collector
+  and dazed monsters).
+- Daily modifier (`MODIFIERS`, index = `year*372 + month*31 + day` mod count):
+  Clear Night / Fog Rolls In (fog 0.012, sight x0.92) / Rush Hour (first wave
+  20 s, gap x0.68) / Power Cut (ambient -0.5) / Jumpy Monsters (sight x1.25).
+  It writes `_wave_first_delay`, `_wave_gap`, `_monster_sight_mult` and tweaks
+  the level `WorldEnvironment` fog/ambient; the objective names it.
+- `_place_mimic(level)` swaps one level-owned loot named "Box" for
+  `loot_mimic.tscn` at the same transform (still counts as one loot).
+- Monster waves: `_prepare_monster_waves()` (after `_collect_world`) keeps
+  `WAVE_INITIAL_ACTIVE` (1) monster live, deactivates the rest into
+  `_monster_queue`, sets `_wave_timer = _wave_first_delay` and pushes the HUD
+  threat counter. `_update_monster_waves(delta)` pops 1 (sometimes 2) at a time
+  every 65-95 s x `_wave_gap`, places them at `_monster_spawn_point()` (random
+  navmesh point > 26 m from the player, else the farthest `MONSTER_SPAWNS`
+  doorway), re-enables process/layer/hitbox, plays the alert SFX and shows a
+  subtitle. On the first release it also spawns The Collector once
+  (`_spawn_collector`, role COLLECTOR, name "THE COLLECTOR"). `hud.set_threat(
+  active, total)` is refreshed on release.
 - Run end when player enters pad (`zone.player_arrived`) or timer hits 0.
   - Earned = total `get_value()` of loot bodies overlapping the pad (includes
     buddy deliveries). Items = count of loot in the pad.
   - Success if earned >= quota: `money += earned`, `quota = round(quota * 1.3)`,
-    `level_index = (level_index + 1) % 3`.
+    `level_index = (level_index + 1) % LEVEL_SCENES.size()`, then
+    `_record_museum()` accumulates delivered `display_name`s into `museum`.
   - Always saves, shows `RunEnd.show_result(...)`, frees mouse, sets
-    `get_tree().paused = true` (RunEnd/Shop CanvasLayers have `process_mode = 3`,
-    ALWAYS, so their buttons still work).
+    `get_tree().paused = true` (UI CanvasLayers are ALWAYS, so buttons work).
+- Museum wiring: MainMenu and RunEnd both emit `museum_requested`;
+  `_on_menu_museum` / `_on_run_end_museum_requested` open the `Museum` layer via
+  `museum_ui.open(museum)`; `museum_ui.back_requested` hides it and restores
+  the calling screen.
 - Shop handlers: `_on_shop_requested` hides run end and opens the shop;
   `_on_shop_purchase(id)` validates level/cost, deducts, increments, saves and
   re-opens (refreshes) the shop; `_on_shop_back` returns to run end;
@@ -414,15 +523,21 @@ Layer numbers in `project.godot` names:
   not stack across reloads.
 - Save: `ConfigFile` at `user://save.cfg`:
   - `[progress]` `money`, `quota`, `level_index`
-  - `[upgrades]` `speed`, `vitality`, `grip`, `buddy` (0..5)
-  Missing keys default, so older saves load.
+  - `[upgrades]` `speed`, `vitality`, `grip`, `buddy`, `cart` (0..5),
+    `cage`, `lamp` (0..1)
+  - `[museum]` display name -> `[count, total value]` (guarded by
+    `has_section`, so older saves load)
 
 ### shop.gd + upgrades.gd
 - `upgrades.gd` global class `Upgrades`: `DEFS` (id -> name/desc/base_cost/
   max_level) and `cost_for(id, level) = round(base_cost * 1.6 ^ level)`.
-- IDs: `speed` ($100), `vitality` ($120), `grip` ($150), `buddy` ($80); max 5.
+- IDs: `speed` ($100), `vitality` ($120), `grip` ($150), `buddy` ($80),
+  `cart` ($120, max 5: +8% tow force +3% speed/lvl), `cage` ($160, max 1:
+  Locked Cargo Cage blocks Collector steals), `lamp` ($90, max 1: Cart
+  Headlamp spotlight).
 - `shop.tscn`: hidden `CanvasLayer`, `process_mode = 3`, layer 2, `Overlay`,
-  `Panel/VBox/{Title,Wallet,Hint,Items,Buttons/{Back,Start}}`.
+  `Panel/VBox/{Title,Wallet,Hint,Scroll/Items,Buttons/{Back,Start}}`
+  (the item list scrolls; 7 rows do not fit otherwise).
 - `shop.gd` builds one row per `Upgrades.DEFS` id at runtime (title, desc, level,
   Buy button) and disables unaffordable/maxed buttons. Signals:
   `purchase_requested(id)`, `start_requested`, `back_requested`. The shop never
@@ -435,17 +550,28 @@ Layer numbers in `project.godot` names:
   `set_money(int)`, `set_quota(int)`, `set_run_progress(value, quota)`,
   `set_time(seconds)` (turns red <= 30 s), `set_hp(hp, max_hp)`,
   `set_carry(text)` (hides panel when empty), `set_prompt(text)`,
-  `set_hidden(bool)`, `set_objective(text)` (fades after 8 s),
-  `show_subtitle(text)` (4 s).
+  `set_hidden(bool)`, `set_crouched(bool)` (crouch indicator, hidden while in a
+  crate), `set_threat(active, total)` (monster counter, green/amber/red),
+  `set_objective(text)` (fades after 8 s), `show_subtitle(text)` (4 s).
 - Node paths: `TopLeft/VBox/{Money,Quota,RunBar,RunLabel}`, `TimerPanel/Timer`,
   `Objective`, `HPanel/VBox/{HPBar,HPLabel}`, `CarryPanel/CarryLabel`, `Prompt`,
-  `SubtitlePanel/Subtitle`, `HiddenPanel`.
+  `SubtitlePanel/Subtitle`, `HiddenPanel`, `ThreatPanel/Label`, `CrouchPanel`.
 - `Crosshair` Control runs `crosshair.gd` (`_draw` dot + ticks, mouse_filter 2).
 
 ### run_end.gd
 - `show_result(earned, quota, wallet, items, success)` fills `Panel/VBox/...`,
   colors title green/red. `Retry` unpauses and reloads current scene; `Quit`
   quits. `process_mode = 3` so it works while the tree is paused.
+- Buttons row is a 3-column `GridContainer`: Shop (success only), Maps,
+  Museum, Retry, Main Menu, Quit; emits `shop_requested`, `map_requested`,
+  `museum_requested`.
+
+### museum.gd / museum.tscn
+- CanvasLayer (layer 3, `process_mode = 3`), hidden; `open(data)` takes the
+  `[museum]` dictionary (display name -> [count, value]) and builds summary
+  totals + one card per item (colour swatch hashed from the name, name,
+  "xN", "$V") in a `HFlowContainer`; shows an empty-state hint when nothing is
+  collected yet. `Back` emits `back_requested`; Esc also closes.
 
 ### extraction_zone.gd
 - `Area3D`; emits `player_arrived` when a body in group `player` enters.
@@ -521,9 +647,16 @@ Layer numbers in `project.godot` names:
 | Heavy speed mult (solo / team) | 0.62 / 0.82 |
 | Buddy heavy-assist radius | 18 m |
 | Cart mass / tow speed mult | 30 kg / 0.85 |
-| Cart tow distance / force | 2.7 m / 6000 |
-| Cart trail sample / body footprint | 0.3 m / 1.3 x 2.1 m |
+| Cart tow distance / force / speed cap | 2.7 m / 6000 / 6 m/s |
+| Cart trail sample / collision / visual footprint | 0.3 m / 1.0 x 2.0 m / 1.3 x 2.1 m |
+| Cart stuck detect / lane shift / escape warp | 0.15 m/s x 0.55 s / ±1.2 m / 3 s |
 | Cart auto-unload radius / cooldown | 3.2 m / 0.8 s |
+| Cart upgrade wheels / cage / lamp | +8% force, +3% speed per lvl (max 5) / 1 / 1 |
+| Buddy fear radius / flee / cooldown | 9 m / 2 s at 1.15x / 12 s |
+| Buddy distract reach / noise radius | 26 m / 30 m |
+| Collector scan / steal cooldown / reach | 1.2 s / 4 s / 24 m; nest 3 m, pad ring 5 m |
+| Mimic value / bite delay / bite damage | 60 / 1.2 s / 10 HP |
+| Daily modifier | date-seeded: fog sight 0.92, rush first 20 s + gap x0.68, blackout ambient -0.5, jumpy sight 1.25 |
 | Quota start / growth | 100 / x1.3 |
 | Run timer (per map) | Storage/Cold 480 s, Vault/Boiler 540 s, Attic 600 s, Pyramid 900 s |
 | Player HP | 100 |
@@ -532,6 +665,11 @@ Layer numbers in `project.godot` names:
 | EYES sight | 14 m |
 | EARS sight / hearing | 6 m / 28 m |
 | Monster dance / trip chance | 0.25 / 0.35 |
+| Crouch drop / speed / step spacing | 0.55 m / x0.5 / x1.7 |
+| Crouched monster sight multiplier | x0.55 |
+| Monster wave first release / interval | 45 s / 65-95 s |
+| Monster wave initial active / pair chance | 1 / 30% (always 2 once 3 loose) |
+| Wave spawn min distance from player | 26 m |
 | Hide crouch | 0.85 m |
 | Talk noise radius / cooldown | 26 m / 2.5 s |
 | Death debris bolts | 6 |
@@ -542,16 +680,16 @@ Layer numbers in `project.godot` names:
 | Monster roam hop min / max | 6 / 30 m |
 | Monster idle look-around | 0.4-1.4 s, +-1.4 rad/s |
 | Monster wander speed jitter | 0.85-1.5x (clamped 0.8-2.6 m/s) |
-| Upgrade max level / cost growth | 5 / x1.6 |
-| Upgrade bases | speed 100, vitality 120, grip 150, buddy 80 |
-| Upgrade effects | +8% speed, +20 HP, +10% grip force, +8% buddy speed per level |
+| Upgrade max level / cost growth | 5 / x1.6 (cage 1, lamp 1) |
+| Upgrade bases | speed 100, vitality 120, grip 150, buddy 80, cart 120, cage 160, lamp 90 |
+| Upgrade effects | +8% speed, +20 HP, +10% grip force, +8% buddy speed, +8% cart force / +3% cart speed; cage/lamp are one-off unlocks |
 | Navmesh cell / agent radius / height | 0.25 / 0.6 / 2.0 m |
 | Music loop / note gap | 8 s drone / 1.8-3.8 s |
 | Default music / sfx volume | 0.7 / 0.85 |
 | Footstep distance | 2.2 m |
 | Character look | procedural primitives only; roughness 0.85-1.0; ~18-22 meshes each |
 
-## 10. Current status (2026-12-11, colossal Pyramid + cart auto-unload)
+## 10. Current status (2026-12-11, monster waves + crouch + realism/UI pass)
 
 - M1 scaffold + polish round 1 complete; headless runs are clean.
 - M2 comedy pass built: procedural SFX (13 sounds, no audio files), ragdoll-ish
@@ -688,6 +826,82 @@ Layer numbers in `project.godot` names:
     player) showed 0 spin events, worst 4 frames (~0.07 s), buddy got around
     the cart with min_dist 1.24 m; normal runs kept both buddies delivering.
     20 s and 30 s live runs clean. Spin feel still needs a manual playtest.
+- Cart anti-wedge pass (2026-12-11):
+  - The trailer trail alone still let cargoed carts grind on the wall face
+    beside a 2 m door (the walked line can sit ~0.9 m off the free span). The
+    cart now reads contact normals (`contact_monitor` + `max_contacts_reported`),
+    detects being wedged (slow + touching a wall), projects the tow force off
+    the wall plane, centres itself in the doorway via lateral raycasts
+    (`_lane_offset`), and gets a wall-tangent slide push. Tow target also works
+    while pushing (cart ahead of the player), speed is capped at 6 m/s, and the
+    warp rescue (3 s) needs no touch from the player. Collision box slimmed to
+    1.0 x 2.0 m (visuals stay 1.3 x 2.1 m); friction 0.3.
+  - Headless: import clean; harness ran six doorway scenarios (straight pull
+    with offset, corner approach, push jammed in the door, hugging the jamb,
+    45-degree diagonal, and the north wall row): **all six passed with zero
+    rescue warps**; 60 s live run clean (only the known benign exit leak).
+    Tow feel through doors still needs a manual playtest.
+- Monster waves + crouch + realism/UI pass (2026-12-11):
+  - Waves: `game_manager` keeps one monster active and parks the rest hidden
+    off-map; after 45 s it releases one (sometimes two) every 65-95 s at a
+    random navmesh point > 26 m from the player, with an alert sound, subtitle
+    and HUD threat counter (`ThreatPanel`).
+  - Crouch: Ctrl holds the head 0.55 m lower, walks at 0.5x, spaces and quiets
+    footsteps, disables sprint. Monsters raycast at `player.get_sight_point()`
+    (head) and see 0.55x as far, so low cover works. `CrouchPanel` shows state.
+  - Realism: `level_dressing.gd` now applies procedural noise albedo + normal
+    maps (triplanar) to CSG walls/floor and to crates/barrels/floor tiles, sets
+    a FILMIC tonemap + minimum ambient on the level `WorldEnvironment`, gives
+    hanging lamps real `OmniLight3D`s, and adds posters, sconces, ceiling
+    conduits, stocked shelves, look-specific big props (workbench, generator,
+    freezers, vault door, toy chests, gold reliefs) and small floor clutter with
+    keep-out zones (spawn, pad, doorways). All new props are visual only, so
+    NavRoute/cart/loot routing is unchanged.
+  - UI: `UITheme` autoload builds one global `Theme` (gold/teal, rounded panels,
+    shadows, consistent font sizes) on the window root; menu/HUD/shop/pause/run
+    end/map screens pick it up; primary buttons use `AccentButton`.
+  - Headless: import clean; 60 s run clean (only the known benign exit leak);
+    user save untouched (money 282, quota 1063, level 5). Wave pacing, crouch
+    feel, prop look and the theme still need a manual playtest — headless cannot
+    judge visuals or feel.
+- Brainstorm implementation pass (2026-12-11, buddy orders + collector + mimic
+  + museum + cart upgrades + daily modifiers):
+  - Buddy orders on Z/X/C/V (fetch / stay / distract / regroup) plus fear:
+    a buddy drops cargo and flees 2 s when any monster closes within 9 m
+    (12 s cooldown), then returns to what it was told to do. Orders are refused
+    while carrying. Mimic bites make carriers notice their slot is gone.
+  - THE COLLECTOR (third monster role): released with the first wave, steals
+    free loot within 24 m and teleports it to its nest; a Locked Cargo Cage
+    protects cart cargo. `lure_to()` lets distract orders drag monsters away.
+  - Biting Box mimic: one level box becomes a mimic; carried for 1.2 s it bites
+    (10 HP + noise), then tames into sellable loot.
+  - Museum: successful runs record delivered items into `[museum]`; Main Menu
+    and Run End open the new Museum screen with swatches, counts and totals.
+  - Shop now has 7 tracks (Mighty Wheels, Locked Cargo Cage, Cart Headlamp);
+    the row list scrolls.
+  - Daily modifier from the real date (Clear Night / Fog Rolls In / Rush Hour /
+    Power Cut / Jumpy Monsters) adjusting fog, ambient, wave timing and sight,
+    named in the run objective.
+  - Headless: import clean; smoke probe 24/24 PASS (modifier, mimic swap/bite,
+    cart force 8400 + cage protection, fetch/stay/regroup, collector
+    spawn/role/target, museum record + card, fear FLEE then recover); 60 s live
+    run clean (only the known benign exit leak); save untouched. Order/fear feel
+    and all new visuals still need a manual playtest.
+- Logic-error pass (2026-12-11, collector/mimic/buddy-order edge cases):
+  - The Collector no longer re-steals the pile at its own nest (3 m exclusion),
+    keeps a 5 m ring around the pad (the 6 x 6 pad's corners reach 4.24 m), and
+    abandons a target as soon as a buddy claims it; `_steal` clears both
+    `carrier` and `claimed_by`.
+  - Buddy fear ignores the harmless Collector; distract orders skip the
+    Collector and dazed monsters; `command_distract` is refused while FLEE.
+  - Fetch orders try both buddies by distance until one accepts (announcing
+    when both are busy); `_fetch_target` skips heavy/claimed aims and falls back
+    to the nearest free light loot; `command_fetch` refuses foreign claims.
+  - Headless: import clean; new logic probe 22/22 PASS (nest/pad/claimed steal
+    rules, no Collector fear, distract filters, heavy/claimed aim fallback,
+    busy-nearest fetch routing, foreign-claim refusal, museum save -> load round
+    trip); 30 s live run clean (only the known benign exit leak); user save
+    backed up, byte-compared and restored.
 - Known limitations / next steps:
   - Audio is original CC0 WAV; optional future pass is recorded/licensed music.
   - Monsters use the navmesh; buddies prefer the navmesh and fall back to
@@ -763,9 +977,12 @@ Layer numbers in `project.godot` names:
   the pad and marks it `delivered`; then the pad `Area3D` counts it. Bed bounds
   are ±0.8 x / ±1.15 z / y 0.2-1.9, and loot already carried is skipped. The
   player must still reach the pad for the run-end trigger.
-- Cart wedges in a doorway -> the body must stay 1.3 x 2.1 m or narrower (the
-  tight doorways are 2 m) and towing must use `_trail` (the player's walked
-  path). A straight-line "2.7 m behind" target cuts corners into the jamb.
+- Cart wedges in a doorway -> the collision box must stay 1.0 x 2.0 m (the tight
+  doorways are 2 m), `contact_monitor`/`max_contacts_reported` must stay on
+  (`_integrate_forces` reads the wall normal from them), and towing must use the
+  `_trail`/lane logic. If it still catches, check that the level walls really
+  leave a 2 m gap and that no static prop (crate, hide spot) pokes into it;
+  the lane raycasts only see collision layer 1.
 - Run-end buttons dead -> `RunEnd` CanvasLayer must keep `process_mode = 3`
   (ALWAYS) because the tree is paused.
 - Headless prints "Loot" instead of a name -> a loot scene is missing its
@@ -793,3 +1010,23 @@ Layer numbers in `project.godot` names:
   `shop.purchase_requested`. Upgrades are visible only after the next run loads.
 - Level does not advance -> only successful runs advance `level_index`; failure
   retries the same level/quota. Verify save `[progress] level_index`.
+- Buddy orders do nothing -> `project.godot` must have `buddy_fetch/stay/
+  distract/regroup` actions; `game_manager._handle_buddy_orders` calls the
+  nearest buddy that can accept. Fetch is refused while carrying/team-lifting;
+  distract is also refused while fleeing.
+- Collector never steals -> it ignores claimed/delivered loot, anything within
+  5 m of the pad and anything within 3 m of its own nest; check the loot is
+  free and the cart cage is not active.
+- Buddy order silently does nothing -> fetch ignores heavy (`required_carriers
+  > 1`) and claimed items and falls back to the nearest free light loot; if
+  both buddies are carrying, the HUD says so.
+- Buried loot near the pad is safe from the Collector -> the 5 m pad ring is
+  intentional (the 6 x 6 pad's corners reach 4.24 m).
+- Mimic never bites -> it only bites a carrier in group `player`; a buddy
+  carrying it does not trigger the bite (by design). Check `bite_delay`.
+- Museum empty after a win -> `_record_museum()` reads `zone` overlaps at run
+  end; loot must actually be on the pad. The screen reads the saved
+  `[museum]` dictionary, which is only written on success.
+- Cart upgrades missing -> `game_manager._spawn_level` calls
+  `cart.apply_upgrades(...)` from `[upgrades] cart/cage/lamp`; the shop must
+  have purchased them, and they apply on the next run load.

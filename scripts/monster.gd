@@ -1,6 +1,6 @@
 extends CharacterBody3D
 
-enum Role { WATCHER, LISTENER }
+enum Role { WATCHER, LISTENER, COLLECTOR }
 enum Look { DEFAULT, EGYPTIAN }
 
 @export var role: Role = Role.WATCHER
@@ -25,6 +25,7 @@ enum Look { DEFAULT, EGYPTIAN }
 @export var trip_chance := 0.35
 @export var taunt_interval := 5.0
 @export var turn_speed := 7.0
+@export var crouch_sight_mult := 0.55
 
 var player
 var daze_timer := 0.0
@@ -51,6 +52,10 @@ var sniffed := false
 var idle_timer := 0.0
 var idle_spin := 0.0
 var roam_speed_now := 1.2
+var collector_scan := 0.0
+var collector_cd := 0.0
+var collector_target = null
+var collector_nest := Vector3.ZERO
 
 @onready var ray: RayCast3D = $Eye/Ray
 @onready var hitbox: Area3D = $Hitbox
@@ -67,6 +72,7 @@ var chomp_timer := 0.0
 
 func _ready() -> void:
 	home = global_position
+	collector_nest = home
 	wander_target = home
 	base_mesh_y = body_mesh.position.y
 	var mat := StandardMaterial3D.new()
@@ -105,8 +111,52 @@ func _build_name_tag() -> void:
 	add_child(tag)
 
 func _build_look() -> void:
-	rig = ClayKit.build_monster(body_mesh, role == Role.WATCHER, body_color,
+	rig = ClayKit.build_monster(body_mesh, role != Role.LISTENER, body_color,
 		look == Look.EGYPTIAN)
+	if role == Role.COLLECTOR:
+		_build_sack()
+
+# A loot sack + gold strap so the Collector reads instantly on the map.
+func _build_sack() -> void:
+	var sack := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.4
+	sphere.height = 0.9
+	sphere.radial_segments = 12
+	sphere.rings = 6
+	sack.mesh = sphere
+	var cloth := StandardMaterial3D.new()
+	cloth.albedo_color = Color(0.33, 0.23, 0.13)
+	cloth.roughness = 1.0
+	sack.material_override = cloth
+	sack.position = Vector3(0.0, 0.62, 0.55)
+	body_mesh.add_child(sack)
+	var strap := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.3
+	torus.outer_radius = 0.4
+	torus.rings = 16
+	torus.ring_segments = 8
+	strap.mesh = torus
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(0.95, 0.75, 0.25)
+	gold.metallic = 0.6
+	gold.roughness = 0.35
+	strap.material_override = gold
+	strap.position = Vector3(0.0, 0.72, 0.25)
+	strap.rotation.x = deg_to_rad(78.0)
+	body_mesh.add_child(strap)
+	for i in 3:
+		var coin := MeshInstance3D.new()
+		var disc := CylinderMesh.new()
+		disc.top_radius = 0.09
+		disc.bottom_radius = 0.09
+		disc.height = 0.025
+		disc.radial_segments = 10
+		coin.mesh = disc
+		coin.material_override = gold
+		coin.position = Vector3(-0.18 + 0.18 * i, 1.02, 0.48 + 0.05 * i)
+		body_mesh.add_child(coin)
 
 func _on_noise_made(position: Vector3, loudness: float, source: Node) -> void:
 	if role != Role.LISTENER or source == self:
@@ -163,6 +213,11 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 
+	if role == Role.COLLECTOR:
+		_collector_process(delta)
+		_animate_rig(delta)
+		return
+
 	var to_player: Vector3 = player.global_position - global_position
 	to_player.y = 0.0
 	var distance: float = to_player.length()
@@ -202,7 +257,8 @@ func _physics_process(delta: float) -> void:
 			was_chasing = false
 			_start_sulk()
 			return
-		if role == Role.LISTENER and investigate_timer > 0.0:
+		if investigate_timer > 0.0:
+			# Listeners reach this from noise; watchers only when a buddy lures them.
 			_investigate(delta)
 			_animate_rig(delta)
 			return
@@ -214,7 +270,10 @@ func _can_see_player() -> bool:
 		return false
 	var to_player: Vector3 = player.global_position - global_position
 	to_player.y = 0.0
-	if to_player.length() > sight_range:
+	var reach := sight_range
+	if player.get("crouching") == true:
+		reach *= crouch_sight_mult
+	if to_player.length() > reach:
 		return false
 	return _has_line_of_sight()
 
@@ -231,6 +290,111 @@ func _investigate(delta: float) -> void:
 			_emote("SNIFF SNIFF", 1.8)
 			Sfx.play("honk", 1.6, -16.0)
 	_face_velocity()
+
+# Buddy distraction: walk toward this point for a few seconds instead of the
+# player's last known position.
+func lure_to(position: Vector3, seconds := 5.0) -> void:
+	investigate_pos = position
+	investigate_timer = maxf(investigate_timer, seconds)
+	sniffed = false
+
+# ---------------------------------------------------------------- collector
+
+func _collector_process(delta: float) -> void:
+	collector_cd = maxf(collector_cd - delta, 0.0)
+	if collector_target != null:
+		_collector_seek(delta)
+		return
+	_wander(delta)
+	collector_scan -= delta
+	if collector_scan > 0.0 or collector_cd > 0.0:
+		return
+	collector_scan = 1.2
+	var loot = _find_steal_target()
+	if loot != null:
+		collector_target = loot
+		_emote("SHINY!", 1.4)
+
+func _collector_seek(delta: float) -> void:
+	if not is_instance_valid(collector_target):
+		collector_target = null
+		return
+	if bool(collector_target.get("delivered")):
+		collector_target = null
+		return
+	if (collector_target.get("carriers") as Array).size() > 0:
+		collector_target = null
+		return
+	if collector_target.get("claimed_by") != null:
+		collector_target = null
+		return
+	var to_loot: Vector3 = collector_target.global_position - global_position
+	to_loot.y = 0.0
+	if to_loot.length() < 1.7:
+		_steal(collector_target)
+		return
+	if to_loot.length() > 26.0:
+		collector_target = null
+		return
+	_move_to(collector_target.global_position, move_speed * 1.1, delta)
+	_face_velocity()
+
+func _steal(loot) -> void:
+	var nest := collector_nest + Vector3(randf_range(-1.4, 1.4), 0.0, randf_range(-1.4, 1.4))
+	var map := get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(map) > 0:
+		var snapped := NavigationServer3D.map_get_closest_point(map, Vector3(nest.x, global_position.y, nest.z))
+		nest = Vector3(snapped.x, 0.0, snapped.z)
+	loot.global_position = Vector3(nest.x, 0.8, nest.z)
+	loot.linear_velocity = Vector3.ZERO
+	loot.angular_velocity = Vector3.ZERO
+	loot.set("claimed_by", null)
+	loot.set("carrier", null)
+	collector_target = null
+	collector_cd = 4.0
+	_emote("MINE MINE MINE", 1.8)
+	Sfx.play("honk", 0.85, -5.0)
+	NoiseBus.emit_noise(nest, 18.0, self)
+
+func _find_steal_target():
+	var best = null
+	var best_d := 24.0 * 24.0
+	var pad_pos = null
+	var zones := get_tree().get_nodes_in_group("extraction")
+	if zones.size() > 0 and zones[0] is Node3D:
+		pad_pos = zones[0].global_position
+	for node in get_tree().get_nodes_in_group("loot"):
+		if not is_instance_valid(node):
+			continue
+		if bool(node.get("delivered")):
+			continue
+		if (node.get("carriers") as Array).size() > 0:
+			continue
+		if node.get("claimed_by") != null:
+			continue
+		if node.global_position.y > 1.6:
+			continue
+		# Never re-steal the pile it already stacked at its own nest.
+		var to_nest := Vector2(node.global_position.x - collector_nest.x, node.global_position.z - collector_nest.z)
+		if to_nest.length() < 3.0:
+			continue
+		if pad_pos != null:
+			var flat := Vector2(node.global_position.x - pad_pos.x, node.global_position.z - pad_pos.z)
+			if flat.length() < 5.0:
+				continue
+		if _loot_caged(node):
+			continue
+		var d: float = global_position.distance_squared_to(node.global_position)
+		if d < best_d:
+			best_d = d
+			best = node
+	return best
+
+func _loot_caged(item) -> bool:
+	for cart in get_tree().get_nodes_in_group("cart"):
+		if cart.has_method("is_protected") and cart.is_protected(item):
+			return true
+	return false
 
 func _wander(delta: float) -> void:
 	if idle_timer > 0.0:
@@ -355,7 +519,10 @@ func _nav_ready() -> bool:
 	return nav_ok
 
 func _has_line_of_sight() -> bool:
-	ray.target_position = ray.to_local(player.global_position + Vector3(0.0, 1.2, 0.0))
+	var target: Vector3 = player.global_position + Vector3(0.0, 1.2, 0.0)
+	if player.has_method("get_sight_point"):
+		target = player.get_sight_point()
+	ray.target_position = ray.to_local(target)
 	ray.force_raycast_update()
 	return not ray.is_colliding()
 

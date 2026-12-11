@@ -130,26 +130,35 @@ theme_override_font_sizes/font_size = 18
 horizontal_alignment = 2
 text = "0"
 
-[node name="Buttons" type="HBoxContainer" parent="Panel/VBox"]
+[node name="Buttons" type="GridContainer" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 10
+columns = 3
 alignment = 1
 
 [node name="Shop" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(140, 44)
+custom_minimum_size = Vector2(150, 44)
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
 text = "Shop"
 
 [node name="Maps" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(140, 44)
+custom_minimum_size = Vector2(150, 44)
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
 text = "Maps"
 
+[node name="Museum" type="Button" parent="Panel/VBox/Buttons"]
+custom_minimum_size = Vector2(150, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "Museum"
+
 [node name="Retry" type="Button" parent="Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(140, 44)
 layout_mode = 2
+theme_type_variation = "AccentButton"
 theme_override_font_sizes/font_size = 20
 text = "Retry"
 

@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/game_manager.gd" id="1_manager"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3_player"]
@@ -10,6 +10,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="10_pause"]
 [ext_resource type="PackedScene" path="res://scenes/ui/main_menu.tscn" id="11_main_menu"]
 [ext_resource type="PackedScene" path="res://scenes/ui/settings_menu.tscn" id="12_settings_menu"]
+[ext_resource type="PackedScene" path="res://scenes/ui/museum.tscn" id="13_museum"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_manager")
@@ -45,3 +46,5 @@ body_color = Color(0.92, 0.55, 0.16, 1)
 [node name="MainMenu" parent="." instance=ExtResource("11_main_menu")]
 
 [node name="SettingsMenu" parent="." instance=ExtResource("12_settings_menu")]
+
+[node name="Museum" parent="." instance=ExtResource("13_museum")]

@@ -17,15 +17,18 @@ corner_radius_top_left = 16
 corner_radius_top_right = 16
 corner_radius_bottom_right = 16
 corner_radius_bottom_left = 16
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 14
+shadow_offset = Vector2(0, 5)
 
 [sub_resource type="StyleBoxFlat" id="info_style"]
 content_margin_left = 16.0
 content_margin_top = 12.0
 content_margin_right = 16.0
 content_margin_bottom = 12.0
-bg_color = Color(0.09, 0.11, 0.16, 0.92)
+bg_color = Color(0.075, 0.095, 0.13, 0.95)
 border_width_left = 3
-border_color = Color(0.35, 0.9, 0.55, 0.85)
+border_color = Color(0.3, 0.86, 0.6, 0.85)
 corner_radius_top_left = 10
 corner_radius_top_right = 10
 corner_radius_bottom_right = 10
@@ -62,6 +65,9 @@ theme_override_constants/separation = 12
 [node name="Title" type="Label" parent="Panel/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.88, 0.45, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.55)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
 theme_override_font_sizes/font_size = 46
 horizontal_alignment = 1
 text = "FREEBUN"
@@ -91,6 +97,7 @@ theme_override_constants/separation = 9
 [node name="Play" type="Button" parent="Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
+theme_type_variation = "AccentButton"
 theme_override_font_sizes/font_size = 22
 text = "▶  Start Run"
 
@@ -105,6 +112,12 @@ custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 theme_override_font_sizes/font_size = 19
 text = "Upgrade Shop"
+
+[node name="Museum" type="Button" parent="Panel/VBox/Buttons"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "The Museum"
 
 [node name="Settings" type="Button" parent="Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(0, 44)
@@ -130,10 +143,10 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -330.0
-offset_top = -245.0
-offset_right = 330.0
-offset_bottom = 245.0
+offset_left = -360.0
+offset_top = -300.0
+offset_right = 360.0
+offset_bottom = 300.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_styles/panel = SubResource("panel_style")
@@ -155,14 +168,25 @@ size_flags_vertical = 3
 theme_override_colors/font_color = Color(0.88, 0.91, 0.96, 1)
 theme_override_font_sizes/font_size = 16
 autowrap_mode = 2
-text = "• WASD: Move    |    Shift: Sprint    |    Mouse: Look
+text = "• WASD: Move    |    Shift: Sprint    |    Ctrl (hold): Crouch low
 • E / Right-Click: Grab or release loot    |    Q: Drop gently
 • Left-Click (while holding): Throw loot (fast throws STUN monsters!)
 • E (aiming at a crate): Hide inside! Monsters cannot see you.
+• Crouch behind cover (Ctrl): monsters lose sight of your head — stay low and quiet.
 • F: Toggle Flashlight    |    T: Talk (attracts EARS monsters!)
 • G (on green pad): Extract early if below quota    |    Esc: Pause
 
-Bring loot onto the glowing green Extraction Pad (Bolt & Rusty will help carry items too!). Once the run value hits the quota, walk onto the pad to extract!"
+BUDDY ORDERS
+• Z: send a buddy to the item you are aiming at
+• X: both buddies guard this spot    |    V: both buddies regroup on you
+• C: both buddies distract the nearest monster (they may get scared!)
+Buddies also panic and drop cargo when a monster gets close.
+
+Monsters arrive in waves; THE COLLECTOR sneaks in with the first wave and drags
+loose loot to its nest (cage your cart to stop it!). One box per map is a MIMIC
+that bites when carried. Fill the MUSEUM from the main menu with extracted
+treasure. Bring loot onto the glowing green Extraction Pad — once its value hits
+the quota, step onto the pad to extract!"
 
 [node name="CloseHelp" type="Button" parent="HelpPanel/VBox"]
 custom_minimum_size = Vector2(180, 44)
