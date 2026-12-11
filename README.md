@@ -9,10 +9,44 @@ renderer, 60 Hz physics. Original IP — mechanics are inspired by the extractio
 loot loop of games like R.E.P.O., but all names, art, sounds and code here are
 original.
 
-> **Status:** M3 (6 levels + map picker + upgrade shop + progression, heavy
-> team lifts, towable cart, timed monster arrivals, crouch stealth, realism/UI
-> pass, buddy orders, The Collector, mimic loot, museum, daily modifiers) built
-> and verified headless. Manual playtest of feel/UI/audio is still pending.
+> **Status:** Milestone 1 on top of M3: three difficulty modes with bounded
+> next-run help, partial progression (delivered items reach the museum even on a
+> failed quota), hardened save with a backup copy, buddy HUD and reliability
+> fixes, and a UI pass over every screen, plus a first-run tutorial. Added after
+> that: stamina and buddy energy hand-offs, a between-run Preparation Hub with
+> five supplies, buddy chat with spoken replies, and an honest microphone
+> fallback. Verified headless with automated probes and checked on screen in the
+> real game; manual playtest of feel and audio is still pending.
+
+## What's new (December 2026)
+
+- **Energy and buddy spark** — you now have a stamina bar. Sprinting drains it;
+  a nearby buddy gives you 25 of its own charge when you press **H**. The buddy
+  must be close, charged, off cooldown (14 s) and not carrying loot. A visible
+  spark travels from the buddy to you, so the help is a shared resource, not a
+  free refill.
+- **Preparation Hub between runs** — the results screen and the main menu now
+  open a hub with your wallet, map, difficulty, health, energy and quota. It has
+  four stations: Infirmary (med kit $60, patch $120), Charging Bay (battery $80),
+  Prep (boost $140) and Buddy Corner (spark plug $100). You can also talk to
+  Bolt and Rusty, open shop/maps/settings, and start the next run.
+- **Supplies** — med kit and battery are used with **R** during a run; patch,
+  boost and spark plug are spent when the next run starts. They are saved in a
+  new `[items]` section.
+- **Buddy chat** — press **Enter** to type a request such as `Bolt, come here`
+  or `Rusty, give me energy`. The text runs the same commands as Z/X/C/V/H, and
+  each buddy answers in its own voice depending on whether it is busy, far away,
+  out of charge or on cooldown. The run pauses while you type.
+- **Spoken replies** — optional offline text-to-speech with its own volume and an
+  off switch, plus subtitles. Microphone input is opt-in and push-to-talk (**Y**).
+  Godot has no built-in speech recognizer, so the microphone button says so and
+  hands you the text box instead.
+- **Difficulty, partial progress, save safety** — three difficulty modes with
+  bounded next-run help, museum items kept after a failed quota, and a save file
+  written with a `.bak` copy and clamped values.
+- **Docs** — `plan.md` now also holds the Phase 0 audits for standalone/LAN
+  builds (section 15) and for the mobile port (section 16). `AGENTS.md` has a rule
+  that any test must back up and restore the player save.
 
 ## Features
 
@@ -52,6 +86,34 @@ original.
   gets steadily more crowded. A HUD counter shows how many are loose.
 - **Daily modifier** — the day's date picks a light twist (clear night, thick
   fog, rush hour, power cut, jumpy monsters), announced when the run starts.
+- **Buddy energy hand-off** — you have a stamina bar; sprinting burns it, and a
+  nearby buddy will give you a spark of their own charge when you ask (H). They
+  need to be close, unburdened, charged and off cooldown, so the refill is a
+  teamwork decision, not a free heal button.
+- **Prep Hub between runs** — after every result you land in a preparation
+  area: wallet and equipment at a glance, a station-grouped shop (med kits,
+  batteries, armour patches, buddy spark plugs, next-run speed boost), Bolt and
+  Rusty to chat with, then map, difficulty and Start Next Run.
+- **Talk to your buddies** — press Enter and type ("Bolt, come here", "Rusty,
+  give me energy", "stay here", "fetch that box"); the request runs through the
+  same command system as the keys, and each buddy answers in its own voice,
+  depending on whether it is busy, far away, empty or on cooldown.
+- **Optional buddy voices** — spoken replies and subtitles, with their own
+  volume slider and an off switch. Speech uses the operating system's built-in
+  voice, offline; nothing is recorded or uploaded. Microphone input is opt-in
+  and push-to-talk (Y), and because Godot has no built-in speech recognizer the
+  mic button says so and switches you to typing instead.
+- **Three difficulty modes** — Relaxed, Standard (baseline) and Challenging,
+  chosen from the main menu, map screen or settings. Optional help mode makes
+  the next run slightly easier after two failures in a row; it never changes a
+  run in progress and can be switched off.
+- **Partial progression** — a failed extraction keeps every item that really
+  reached the pad as a museum exhibit. Money, quota growth and the next map
+  still need a successful run.
+- **Buddy status at a glance** — the HUD shows what Bolt and Rusty are doing
+  (following, fetching, carrying, team lift, guarding, distracting, fleeing).
+- **First-run tutorial** — three short steps on movement, grabbing and the
+  extraction pad, skippable by playing, replayable from Help.
 - **Crouch stealth (Ctrl)** — drop low behind crates or shelves to break a
   monster's line of sight; crouching also reduces how far they can spot you,
   but you move at half speed and sprint is disabled.
@@ -82,6 +144,10 @@ original.
 | Hide / leave crate | E while aiming at a crate (Q to leave) |
 | Talk (makes noise) | T |
 | Buddy fetch / stay / distract / regroup (nearest buddy) | Z / X / C / V |
+| Ask nearby buddy for energy | H |
+| Use med kit / battery | R |
+| Chat with a buddy (pauses the run) | Enter |
+| Push-to-talk voice (falls back to text) | Y |
 | Throw | LMB while holding |
 | Drop | Q |
 | Flashlight | F |
@@ -128,8 +194,8 @@ On any other PC just follow steps 3–4 above, or edit the Godot path inside the
 
 Progress is stored locally with `ConfigFile` at
 `%APPDATA%\Godot\app_userdata\FreeBun\save.cfg` (Windows), containing `money`,
-`quota`, `level_index`, upgrade levels (including cart upgrades) and the
-`museum` collection.
+`quota`, `level_index`, upgrade levels (including cart upgrades), the `museum`
+collection, run statistics and the supplies bought in the hub (`[items]`).
 
 ### Headless validation
 

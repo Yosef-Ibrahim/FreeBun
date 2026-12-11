@@ -46,6 +46,23 @@ monsters). It is single player + two AI looting buddies. Fully offline.
 gameplay prints. Headless proves code runs; it does **not** prove feel or UI looks
 right — say that explicitly instead of claiming a full playtest.
 
+### Protect the player save before any test (mandatory)
+
+Any probe, harness, screenshot run or `--script` test can write
+`user://save.cfg` (on Windows: `%APPDATA%\Godot\app_userdata\FreeBun\save.cfg`),
+because `game_manager._apply_supplies()` saves on scene load.
+
+1. Before the test, copy `save.cfg` and `save.cfg.bak` to a folder outside the
+   project (e.g. `%USERPROFILE%\FreeBun-save-backup`).
+2. Run the test. Never write a fake `[progress]` block into the live save unless
+   the test is inside a temporary copy; prefer in-memory state.
+3. Copy both files back afterwards and confirm with `diff` that `save.cfg`
+   matches the backup.
+4. Tell the user in the final message that the save was backed up and restored.
+
+If a save is damaged anyway, rebuild it from the last known printed values and
+say so in the same message.
+
 ## 3. Controls
 
 | Action | Input |
@@ -61,6 +78,10 @@ right — say that explicitly instead of claiming a full playtest.
 | Throw | LMB while holding |
 | Drop | Q |
 | Buddy orders (nearest buddy) | Z fetch · X stay · C distract · V regroup |
+| Ask buddy for energy | H (needs a close, unburdened buddy with charge) |
+| Use supply (med kit / battery) | R |
+| Talk to a buddy (typed chat) | Enter (pauses the run), Esc closes |
+| Push-to-talk voice | Y (falls back to text; see Voice below) |
 | Flashlight | F (toggle) |
 | Extract early | G (while on pad below quota) |
 | Pause menu | Esc (resume, restart, change map, settings, main menu, quit) |
@@ -110,10 +131,17 @@ FreeBun/
     ui/main_menu.tscn      # title screen over live 3D level preview (Play/Maps/Shop/Settings/Help/Museum)
     ui/settings_menu.tscn  # full settings (Audio/Controls/Camera & Display/HUD & Save reset)
     ui/museum.tscn         # collected-loot museum screen (layer 3, ALWAYS)
+    ui/hub.tscn            # between-run prep hub (layer 3, ALWAYS): status, shop, buddies
+    ui/chat_box.tscn       # typed buddy chat over a dark overlay (layer 4, ALWAYS)
   scripts/
-    settings.gd            # autoload Settings: persistent audio/controls/display/HUD settings
+    settings.gd            # autoload Settings: persistent audio/controls/display/HUD/voice settings
     ui_theme.gd            # autoload UITheme: global Theme (gold/teal, fonts, buttons, panels)
-    game_manager.gd        # menu/run flow, level loading, timer, save, UI wiring
+    game_manager.gd        # menu/run flow, level loading, timer, save, UI wiring, hub/chat
+    supplies.gd            # global class Supplies: $ items (medkit/battery/boost/patch/sparkplug)
+    hub.gd                 # prep hub screen: wallet, run status, item cards, buddies, start
+    chat_box.gd            # typed chat UI + log; emits command_submitted/mic_requested
+    buddy_dialogue.gd      # global class BuddyDialogue: parse() typed requests, reply() lines
+    voice.gd               # autoload Voice: offline TTS replies + honest mic/ASR fallback
     levels.gd              # global class Levels: display data for every map
     level_dressing.gd      # shared dressing node: ceiling, tiles, props, pad beacon
     player.gd              # FPS CharacterBody3D, health, hide, talk, flashlight, bob/shake, death
@@ -478,7 +506,8 @@ Layer numbers in `project.godot` names:
   `extraction`, `monsters` from group `monster` -> apply upgrades -> inject
   `player` into monsters/buddies and set `buddy.pad_position = zone.global_position`
   (buddy `_ready` runs before the level exists, so this assignment is required).
-- `_process` updates timer, HUD run progress (`zone.get_total_value()` vs quota),
+- `_process` updates timer, HUD run progress (`zone.get_total_value()` vs
+  `run_quota`), delivery popup, buddy status lines, tutorial steps,
   grab prompt and carry label, and handles buddy orders (Z/X/C/V via
   `_handle_buddy_orders`: fetch uses `_fetch_target()` (aimed loose/light item
   or nearest free one) and tries `_buddies_by_distance()` until a buddy
@@ -502,13 +531,25 @@ Layer numbers in `project.godot` names:
   (`_spawn_collector`, role COLLECTOR, name "THE COLLECTOR"). `hud.set_threat(
   active, total)` is refreshed on release.
 - Run end when player enters pad (`zone.player_arrived`) or timer hits 0.
+  - **Idempotent:** `_run_finalized` is set first; repeated calls (signal +
+    timer + button) return immediately, so money/museum/stats can never double.
   - Earned = total `get_value()` of loot bodies overlapping the pad (includes
-    buddy deliveries). Items = count of loot in the pad.
-  - Success if earned >= quota: `money += earned`, `quota = round(quota * 1.3)`,
-    `level_index = (level_index + 1) % LEVEL_SCENES.size()`, then
-    `_record_museum()` accumulates delivered `display_name`s into `museum`.
-  - Always saves, shows `RunEnd.show_result(...)`, frees mouse, sets
-    `get_tree().paused = true` (UI CanvasLayers are ALWAYS, so buttons work).
+    buddy deliveries). `_record_museum()` returns how many bodies it counted;
+    it re-checks `zone.overlaps_body()` so touched-but-not-extracted loot is
+    never registered.
+  - Museum registration happens on BOTH outcomes (partial progression): items
+    that really reached the pad are kept even when the quota is missed.
+  - Success only (`earned >= run_quota`): `money += earned`,
+    `quota = round(quota * 1.3)`, `level_index = (level_index + 1) % size`,
+    win streak +1. Failure: fail streak +1, no money, no quota growth, no level
+    advance.
+  - `_release_claims()` drops buddy cargo/claims before saving, then `_save()`,
+    then `RunEnd.show_result({...})` (a dictionary with only calculated
+    values: earned, quota, wallet, items, success, difficulty, museum_new,
+    next_note), frees the mouse and pauses the tree.
+  - `run_quota` is the quota target for THIS run: `quota * difficulty.quota *
+    adaptive.quota`. The stored `quota` still grows x1.3, so the economy is
+    unchanged and Standard stays the baseline.
 - Museum wiring: MainMenu and RunEnd both emit `museum_requested`;
   `_on_menu_museum` / `_on_run_end_museum_requested` open the `Museum` layer via
   `museum_ui.open(museum)`; `museum_ui.back_requested` hides it and restores
@@ -521,12 +562,61 @@ Layer numbers in `project.godot` names:
   max HP; grip +10%/lvl `grabber.hold_follow` and `max_force`; buddy +8%/lvl
   `move_speed` and `carry_speed`. Applied to base exports each run, so effects do
   not stack across reloads.
-- Save: `ConfigFile` at `user://save.cfg`:
-  - `[progress]` `money`, `quota`, `level_index`
+- Save: `ConfigFile` at `user://save.cfg` (shared with `Settings`):
+  - `[meta]` `version` (2)
+  - `[progress]` `money`, `quota`, `level_index` (clamped on load)
   - `[upgrades]` `speed`, `vitality`, `grip`, `buddy`, `cart` (0..5),
-    `cage`, `lamp` (0..1)
+    `cage`, `lamp` (0..1) — each clamped to its `Upgrades.DEFS` max
   - `[museum]` display name -> `[count, total value]` (guarded by
-    `has_section`, so older saves load)
+    `has_section`, so older saves load; non-numeric/zero entries are skipped)
+  - `[stats]` `runs`, `wins`, `fails`, `fail_streak`, `win_streak`,
+    `lifetime_earned`, `best_earned` (drives adaptive help and the menu line)
+  - `[settings]`/`[audio]` written by `Settings`; `_save()` loads the file first
+    so those keys survive.
+  - Migration = missing keys fall back to defaults; no key is ever rewritten
+    with a guessed value. A broken/missing file loads safe defaults instead of
+    crashing or wiping another section.
+  - Before every write, the current good file is copied to
+    `user://save.cfg.bak` (a crash mid-write leaves one recoverable copy).
+
+### difficulty.gd (global class `Difficulty`)
+- Owns `MODES`: Relaxed / Standard / Challenging. Each entry has time, quota,
+  sight, wave-gap, first-delay and damage multipliers plus hard `*_min`/`*_max`
+  bounds. Standard is exactly x1.0, so it is the baseline and the default.
+- `Settings.difficulty` (0..2) and `Settings.adaptive_assist` persist in
+  `[settings]`. `game_manager._prepare_run_plan()` reads them when a run starts,
+  so a mode change never affects the current run. Pressing Play after changing
+  the mode reloads the level once to apply the new pacing.
+- `Difficulty.run_plan(mode, adaptive, fails, wins)` returns this run's numbers.
+  Adaptive help only EASES: from 2 consecutive failures it adds +5% time and
+  -3% quota per step, at most 2 steps, then clamps inside the mode bounds
+  (Standard: time <= 1.08, quota >= 0.94). It applies to the NEXT run only and
+  is skipped when `adaptive_assist` is off.
+- Applied in `game_manager`: `run_time = Levels.run_time * plan.time`,
+  `run_quota = quota * plan.quota`, monster `sight_range *= plan.sight`, wave
+  first-delay/gap scaled, `player.damage_taken_multiplier = plan.damage`.
+  Daily modifiers multiply on top, never override.
+
+### UI pass notes (HUD / run end / shop / museum / settings / tutorial)
+- HUD: `DifficultyChip` (mode + HELP ON), `DeliveryPopup` (+$X when the pad
+  value rises), `BuddyPanel` (`Bolt · Carrying to pad` / `Rusty · Guarding`,
+  refreshed every 0.25 s from `buddy.status_text()`). Subtitle size comes from
+  `Settings.subtitle_size`.
+- Run end: `Kicker` (mode), `MuseumRow` (+N new exhibits `Note` explains what
+  was kept on failure, Retry only says Next Run on success, and buttons lock
+  after one press.
+- Shop rows print `Permanent · now: ... -> next: ...` from
+  `Upgrades.effect_text()`; unaffordable rows read `Need $X` and are disabled.
+- Museum groups cards by shelf (Small finds / Valuables / Heavy pieces /
+  Oddities / Other) and shows item types beside count and lifetime value.
+- Settings is grouped GAMEPLAY (difficulty + help mode), CONTROLS, AUDIO, VIDEO,
+  ACCESSIBILITY & HUD (subtitle size, UI scale 0.8-1.15, reduced motion).
+  "Reset Save Data" only erases progress.
+- Tutorial: on the first run (and after "Replay Tutorial" in Help) a 3-step
+  objective line teaches move / grab / deliver, advances on the real action,
+  times out after 75 s and saves `tutorial_seen`.
+- Map selection has a difficulty row above the cards, says that clicking a card
+  starts that map, and its card grid scrolls so six maps always fit 720p.
 
 ### shop.gd + upgrades.gd
 - `upgrades.gd` global class `Upgrades`: `DEFS` (id -> name/desc/base_cost/
@@ -547,7 +637,12 @@ Layer numbers in `project.godot` names:
 
 ### hud.gd
 - CanvasLayer with `StyleBoxFlat` panels. API used by game code:
-  `set_money(int)`, `set_quota(int)`, `set_run_progress(value, quota)`,
+  `set_energy(energy, max_energy)`, `set_supplies(medkits, batteries)`,
+  `show_item(text)` (pickup/toast popup), `set_mic_active(bool)` (reserved for a
+  real recognizer; nothing turns it on today),
+  `set_money(int)`, `set_quota(int)` (the run target), `set_difficulty(name, adapted)`,
+  `on_pad_value_changed(value)`, `set_buddy_status(name, status, warm)`,
+  `set_run_progress(value, quota)`,
   `set_time(seconds)` (turns red <= 30 s), `set_hp(hp, max_hp)`,
   `set_carry(text)` (hides panel when empty), `set_prompt(text)`,
   `set_hidden(bool)`, `set_crouched(bool)` (crouch indicator, hidden while in a
@@ -559,12 +654,14 @@ Layer numbers in `project.godot` names:
 - `Crosshair` Control runs `crosshair.gd` (`_draw` dot + ticks, mouse_filter 2).
 
 ### run_end.gd
-- `show_result(earned, quota, wallet, items, success)` fills `Panel/VBox/...`,
-  colors title green/red. `Retry` unpauses and reloads current scene; `Quit`
-  quits. `process_mode = 3` so it works while the tree is paused.
+- `show_result(result: Dictionary)` reads only values `game_manager` calculated
+  (earned, quota, wallet, items, success, difficulty, museum_new, next_note),
+  colors the title green/red and explains retained progress on failure.
+  `Retry` unpauses and reloads; `Quit` quits. `process_mode = 3`.
 - Buttons row is a 3-column `GridContainer`: Shop (success only), Maps,
-  Museum, Retry, Main Menu, Quit; emits `shop_requested`, `map_requested`,
-  `museum_requested`.
+  Museum, **Prep Hub** (accent), Retry, Main Menu, Quit; emits `shop_requested`,
+  `map_requested`, `museum_requested`, `hub_requested`, `main_menu_requested`.
+  `_lock()` disables every button on the first press so one click cannot fire twice.
 
 ### museum.gd / museum.tscn
 - CanvasLayer (layer 3, `process_mode = 3`), hidden; `open(data)` takes the
@@ -688,8 +785,85 @@ Layer numbers in `project.godot` names:
 | Default music / sfx volume | 0.7 / 0.85 |
 | Footstep distance | 2.2 m |
 | Character look | procedural primitives only; roughness 0.85-1.0; ~18-22 meshes each |
+| Difficulty time mult | Relaxed 1.30, Standard 1.00, Challenging 0.85 |
+| Difficulty quota mult | Relaxed 0.80, Standard 1.00, Challenging 1.18 |
+| Difficulty sight / damage | 0.80x/0.70x, 1.00x/1.00x, 1.15x/1.20x |
+| Adaptive help step / max | +5% time, -3% quota per step, 2 steps, from 2 fails |
+| Save schema version / backup | 2 / `user://save.cfg.bak` |
+| Tutorial steps / timeout | 3 / 75 s |
+| UI scale range | 0.8-1.15 |
 
-## 10. Current status (2026-12-11, monster waves + crouch + realism/UI pass)
+## 10. Current status (2026-12-11, milestone 1: difficulty, partial progression, UI pass)
+
+- Milestone 1 built (2026-12-11):
+  - Run flow hardened: idempotent `_end_run`, museum registration for every
+    item that genuinely reached the pad on both success and failure, rewards
+    only on success, `[stats]` streaks, save version + clamping + `.bak` copy.
+  - Difficulty: `difficulty.gd` (Relaxed/Standard/Challenging) with bounded
+    next-run assist from failure streaks, selectable from Main Menu, Map
+    Select and Settings; shown on the HUD and the run end screen.
+  - Buddies: both in every run, `status_text()` for the HUD, one claim per
+    item, `release_all()` on run end and `_exit_tree()` clearing stale claims.
+  - UI: difficulty selectors, buddy panel, delivery popup, richer run-end
+    summary with retained-progress note, honest shop effects, grouped museum,
+    grouped settings with accessibility options, first-run tutorial, scrollable
+    map picker, 720p layout checks.
+  - Automated checks (temporary `tools/` harnesses, deleted after the run):
+    progression/save/difficulty/buddy 44/44 pass, six-map content + navmesh +
+    wave soak pass, UI layout 38/38 pass at 1280x720, import clean, 20 s and
+    60 s headless runs clean (only the known exit-time ObjectDB leak warning).
+  - Still needs human playtesting: difficulty feel, tutorial pacing, shop text
+    readability, museum grouping, UI scale at 1.15, and audio/visual judgement.
+
+- Energy / Hub / Buddy chat (2026-12-11, same session, built on top of M1):
+  - Player energy: `player.energy` 100 max, sprint drains 12/s, regen 4/s (no
+    sprint), `add_energy`/`energy_ratio`/`heal`, `energy_changed` signal -> HUD
+    bar. Energy is per-run (never saved); death refills it on respawn.
+  - `buddy.gd`: each buddy has its own `energy` (100), `energy_gift` 25,
+    `energy_gift_cost` 30, regen 5/s, `gift_cooldown` 14 s, `gift_range` 4.5 m,
+    `is_busy()` (fetching/carrying/staying put is fine, carrying is not),
+    `can_give_energy(target)` and `give_energy(target)` which spawns a travelling
+    energy arc (tween runs while paused) and calls `add_energy` on arrival.
+    HUD shows each buddy's charge inside the buddy panel.
+  - `supplies.gd` (class `Supplies`): medkit $60 / battery $80 / patch $120 /
+    sparkplug $100 / boost $140, each with `max_stack`, `effect_text()` and
+    `station`; `[items]` section in the save (clamped on load). Med kit and
+    battery are consumed with R during a run; patch/boost/sparkplug are spent
+    when the next run starts (`_apply_supplies`).
+  - `hub.tscn` + `hub.gd`: between-run prep hub reachable from the results
+    screen (Prep Hub) and the main menu. Shows map/difficulty/wallet/HP/energy/
+    quota, station-grouped item cards (price, description, effect, owned count,
+    Buy), Bolt/Rusty status with energy percent and a Talk button, and
+    Start Next Run / Maps / Upgrades / Settings / Back.
+  - Hub wiring in `game_manager.gd`: `_open_hub(source)` pauses the tree and
+    hides the HUD; Shop/Maps/Settings remember `hub` as their back target;
+    buying validates price + stack, saves immediately and refreshes the cards;
+    Start reloads the scene with `Settings.start_in_menu = false`; Back returns
+    to the results screen (or the main menu when opened from there).
+  - Buddy chat: `chat_box.tscn` (rich log, input, Send, Mic, Close) plus
+    `buddy_dialogue.gd`, which parses typed text into the existing command
+    intents (follow/stay/fetch/distract/energy/regroup/hello/joke/thanks) and
+    an optional buddy name. `game_manager._on_chat_command` runs the same buddy
+    commands as Z/X/C/V/H, answers with a context-aware line (busy, too far, low
+    charge, cooldown, energy full) and shows it as a subtitle during a run.
+    Opening chat mid-run pauses the tree, so typing is never punished.
+  - Voice: `voice.gd` (autoload `Voice`) speaks replies with the OS TTS engine
+    (`DisplayServer.tts_*`), volume from Settings, gated by `voice_replies` and
+    stopped on close. **There is no local speech recognizer in Godot 4**, so
+    push-to-talk (Y) and the chat Mic button honestly fall back to typing and
+    say why (`Voice.input_status()`); `set_recognizer(callable)` is the hook for
+    a future plugin. Nothing is recorded, stored or uploaded, and the mic only
+    exists behind the `voice_input` setting (off by default); `chat_text_only`
+    hides the Mic button entirely.
+  - Checks (temporary harnesses, deleted after the run): features 53/53
+    (energy caps/hand-off/cooldown/distance/busy, consumables, one-run supplies,
+    hub buy/stack/no-money/back, chat parse + live commands, voice fallbacks,
+    `[items]` save round-trip), regression 42/42 (success/failure progression,
+    idempotent end, hub->shop/maps round trips, six maps loot/monster/nav,
+    720p layout for hub/chat/results/settings), import clean, 60 s run clean.
+  - Not verified by a human yet: TTS audibility/voice choice, hub and chat look,
+    energy-arc readability, and any real microphone/ASR path (there is none).
+
 
 - M1 scaffold + polish round 1 complete; headless runs are clean.
 - M2 comedy pass built: procedural SFX (13 sounds, no audio files), ragdoll-ish
@@ -916,6 +1090,11 @@ Layer numbers in `project.godot` names:
     (primary) in sync via `add_carrier`/`remove_carrier`.
   - The cart is not on the navmesh (RigidBody), so buddies/monsters walk around
     it only via collision sidestep, not path planning.
+  - UI scale is capped at 1.15 because the main menu needs ~600 px at 1.0; a
+    true large-text mode needs scrollable menu panels.
+  - Difficulty scales only the current run's quota target; stored quota growth
+    stays x1.3 so the long-term economy does not drift between modes.
+  - Adaptive help only eases; a win-streak ramp is future work.
 
 ## 11. Milestones (see plan.md for acceptance details)
 

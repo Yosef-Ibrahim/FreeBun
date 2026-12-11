@@ -1,6 +1,6 @@
 # FreeBun — Comedy Horror Loot Game (Working Title)
 
-> **Status:** M3 CONTENT + PROGRESSION + MAP/ART PASS — 6 levels with a map picker, upgrade shop, quota curve, dressed rooms, procedural clay-toy characters, whole-map roaming monsters, heavy team-lift loot and a towable cart, plus a colossal 90 × 70 m Egyptian pyramid map; manual playtest pending.
+> **Status:** MILESTONE 1 — run-flow correctness, hybrid difficulty, buddy reliability and a coherent UI pass on top of M3. 6 levels, map picker, upgrade shop, museum, towable cart, heavy team lifts, whole-map roaming monsters; manual playtest pending.
 > **Last updated:** 2026-12-11
 > **Engine:** Godot 4 (Standard build, **not** .NET) — GDScript only.
 > **Platform order:** Windows desktop first → HTML5 (Poki / CrazyGames) → Steam.
@@ -37,6 +37,9 @@ second.
 | Art | Low-poly / primitives at first; original assets later |
 | Audio | Placeholder beeps in M1, real comedy audio in M2 |
 | Naming | Original game name, TBD (not "R.E.P.O. clone" in any store listing) |
+| Difficulty | HYBRID: player picks Relaxed / Standard / Challenging. Bounded adaptive help only for the NEXT run, never mid-run, toggleable in Settings |
+| Buddies | BOTH Bolt and Rusty in every run, shared implementation, distinct personalities |
+| Progression | PARTIAL: money, quota growth and map advance only on success; items that truly reached the pad are registered in the museum even on a failed run |
 
 ## 4. Design pillars
 
@@ -509,6 +512,90 @@ a map writes `level_index`, saves, unpauses and reloads the scene.
   threat counter and a crouch indicator; primary buttons use the
   `AccentButton` variation.
 
+### 7.14 Milestone 1 — run flow, difficulty, UI (2026-12-11)
+
+- **Run flow / partial progression.** `run_quota` is the target for the current
+  run; the stored `quota` still grows x1.3 only on success. `_end_run()` is
+  idempotent (`_run_finalized`), records museum items for bodies that really
+  overlap the pad on BOTH outcomes, and pays money / advances quota and the map
+  only on success. A failed run also never advances the level.
+- **Save.** `[meta] version = 2`, `[stats]` run/win/fail streaks and lifetime
+  earnings, all values clamped on load; missing keys fall back to defaults and a
+  broken file loads safe defaults instead of wiping other sections. Each write
+  first copies the old good file to `user://save.cfg.bak`.
+- **Difficulty.** `difficulty.gd` (global class `Difficulty`) holds Relaxed /
+  Standard / Challenging multipliers and hard bounds. Chosen from Main Menu, Map
+  Select and Settings; applied once when a run starts. Adaptive help only eases,
+  starts after two consecutive failures, adds +5% time and -3% quota per step
+  (max 2 steps) and is clamped inside the mode's bounds. It affects the next run
+  only and can be turned off.
+- **Buddies.** Both are in every run and are given player/pad references by
+  `game_manager`. One loot claim per item, `release_all()` on run end and
+  `_exit_tree()` clearing stale claims, `status_text()` feeds the new HUD panel.
+- **UI.** Difficulty selectors with blurbs, HUD buddy panel + delivery pulse +
+  difficulty chip, run-end summary that says what was kept when the quota is
+  missed, shop rows with real "now -> next" effect text and affordable states,
+  museum grouped by shelf, settings grouped by category with subtitle size, UI
+  scale (0.8-1.15) and reduced motion, first-run tutorial replayable from Help,
+  scrollable map picker, disabled buttons during screen transitions.
+- **Verification.** Temporary headless probes: progression/save/difficulty/buddy
+  44/44, six maps + navmesh + forced wave soak 44/44, UI layout at 1280x720
+  38/38; import clean; 20 s and 60 s runs clean apart from the known exit-time
+  ObjectDB leak warning. Difficulty feel, tutorial pacing and every visual
+  judgement still need a human playtest.
+
+### 7.15 Energy, between-run hub, buddy chat and voice (2026-12-11)
+
+Built on top of 7.14; reuses the existing player resources, buddy command
+system, shop/upgrade flow and save file instead of adding parallel ones.
+
+- **Energy (stamina, per run).** `player.energy` 0-100, sprint drains 12/s and
+  regen is 4/s when not sprinting; `add_energy()`, `energy_ratio()`, `heal()`,
+  `energy_changed` -> HUD bar. Not saved: every run starts full and death
+  refills it, so energy is a within-run teamwork resource, not a currency.
+- **Buddy-assisted recharge.** Each buddy holds its own 100 charge, regens 5/s,
+  gives 25 for 30 of its own charge, 14 s cooldown, 4.5 m range, and refuses
+  while carrying loot (`is_busy()`), out of range, flat or during cooldown.
+  H (or typing "give me energy") spawns a visible arc from the buddy to the
+  player; energy is added when it lands, so the transfer reads as a hand-off.
+  Refusals get a spoken/text line explaining which condition failed.
+- **Supplies and hub economy.** `supplies.gd` (`Supplies`): med kit $60 (heal
+  40), battery $80 (+50 energy), patch $120 (+20 max HP next run), sparkplug
+  $100 (buddy regen x1.6 next run), boost $140 (+10% speed next run). Stack
+  limits per item, `[items]` section in the save, one-run items spent by
+  `_apply_supplies()` at run start. Prices are tuned so one good run buys two or
+  three supplies; the museum keeps its own progression untouched.
+- **Hub.** `hub.tscn` / `hub.gd`, reachable from the results screen (Prep Hub,
+  the accent button) and the main menu. It pauses the tree, hides the HUD and
+  shows current map/difficulty/wallet/HP/energy/quota/equipment, station-grouped
+  item cards (Infirmary, Charging Bay, Prep, Buddy Corner) with price,
+  description, exact effect and owned count, buddy status + charge + Talk, and
+  Start Next Run / Maps / Upgrades / Settings / Back. Shop, Maps and Settings
+  opened from the hub return to the hub; Back returns to the results screen (or
+  the main menu when the hub was opened there). Buying validates money and
+  stack limit, saves immediately, plays a purchase cue and refreshes the cards.
+- **Chat.** `chat_box.tscn` + `buddy_dialogue.gd`: typed text is parsed into the
+  same intents as Z/X/C/V/H (follow/regroup, stay, fetch, distract, energy) plus
+  social lines (hello/joke/thanks/unknown) and an optional buddy name. Replies
+  are per-buddy pools (Bolt loud and eager, Rusty dry and careful) with
+  situation variants (busy, far, low charge, cooldown, player full). During a
+  run the box pauses the tree; replies also appear as subtitles.
+- **Voice.** `voice.gd` (autoload `Voice`): OS TTS replies via
+  `DisplayServer.tts_*`, independent volume, gated by `voice_replies`, stopped
+  when the chat closes; Lantern-style `preview()` test button in Settings.
+  **Godot 4 has no local speech recognizer**, so push-to-talk (Y) and the Mic
+  button fall back to typing and state the reason; `set_recognizer(callable)`
+  is the hook for a native plugin later. The mic is opt-in (`voice_input`, off
+  by default), push-to-talk only, indicated in the chat box, and nothing is
+  recorded, saved or uploaded. Text chat and keyboard orders always work.
+- **Verification.** 53/53 feature checks and 42/42 regression checks headless
+  (energy caps/hand-off/cooldown/range/busy, consumables, one-run supplies,
+  hub buying/stacking/no-money/navigation, chat parse + live commands against
+  real buddies, voice fallbacks, `[items]` save round-trip, success/failure
+  progression, six maps, 720p layout for hub/chat/results/settings); import and
+  60 s run clean. Hearing the TTS voice and the look of the hub/chat still need
+  a human, and no microphone/ASR path exists to test.
+
 ## 8. Tuning values (initial, all `@export` — tune freely)
 
 | Param | Value |
@@ -575,6 +662,7 @@ a map writes `level_index`, saves, unpauses and reloads the scene.
 | M1 | Scaffold + playable slice | Section 6 acceptance criteria pass | 🔄 scaffold + polish built, manual playtest pending |
 | M2 | Comedy pass | Buddy carries loot ✅, subtitle barks ✅, comedic SFX ✅, ragdoll-ish death ✅, 5+ monster joke behaviors ✅ | 🔄 built, manual playtest pending |
 | M3 | Content + progression | 6 levels + map picker ✅, shop/upgrade ✅, quota curve ✅, 2 monster types ✅ | 🔄 built, manual playtest pending |
+| M3.5 | Milestone 1: run flow, difficulty, buddies, UI | automated probes pass, manual playtest pending | 🔄 built |
 | M4 | Polish + mobile | Touch controls, settings (audio/sens), stable 30+ fps on mid mobile, tutorial hints | ⬜ |
 | M5 | Web publish | Single-threaded web export, portal QA checklist passes, submitted | ⬜ |
 | M6 | Steam prep | Windows build, store page, trailer, wishlist page | ⬜ |
@@ -647,6 +735,17 @@ a map writes `level_index`, saves, unpauses and reloads the scene.
 - [ ] Player clay fists sit in the bottom corners without hiding the crosshair or held loot
 
 ## 14. Status log
+
+- 2026-12-11 — Energy + Hub + Buddy chat/voice: player stamina with HUD bar and
+  low-energy prompt; buddy charge hand-off (arc, cooldown, range, busy/flat
+  refusals); `supplies.gd` five-item economy with `[items]` save; `hub.tscn`
+  prep hub between runs (stations, status, buddies, start) wired to results and
+  main menu plus hub-aware back paths for shop/maps/settings; `chat_box.tscn` +
+  `buddy_dialogue.gd` typed commands with per-buddy contextual replies; `Voice`
+  autoload with offline OS TTS replies, voice volume, mute, and an honest
+  push-to-talk fallback (no local ASR). Headless: features 53/53, regression
+  42/42, import clean, 60 s run clean. TTS audio, hub/chat visuals and any real
+  microphone path still need a human.
 
 - 2026-12-10 — plan.md created. No code yet. Godot not installed on the dev machine.
 - 2026-12-10 — Godot 4.7.2 (Standard) installed at `D:\Godot` (C: drive is full).
@@ -917,7 +1016,33 @@ a map writes `level_index`, saves, unpauses and reloads the scene.
     backed up, compared byte-for-byte and restored. Feel of orders and visuals
     still need a manual playtest.
 
+- 2026-12-11 — Milestone 1 (run flow + difficulty + buddies + UI):
+  - Progression: `run_quota` per run, idempotent `_end_run`, museum recorded on
+    success AND failure for items that truly overlap the pad, money/quota/map
+    advance only on success, `[stats]` streaks, save version 2 with clamping and
+    a `.bak` backup, safe load for old/broken files.
+  - Difficulty: new `difficulty.gd` (Relaxed/Standard/Challenging, bounded
+    next-run help), selectors in Main Menu, Map Select and Settings, HUD chip,
+    run-end display; daily modifiers compose multiplicatively.
+  - Buddies: HUD status lines, `release_all()` on run end, stale claims cleared
+    on exit, one claim per item verified.
+  - UI: run-end retained-progress summary, honest shop effects, museum shelves,
+    grouped settings with subtitle size / UI scale / reduced motion, first-run
+    tutorial replayable from Help, scrollable map picker, transition locking.
+  - Headless: import clean; probes 44/44 (progression/save/difficulty/buddies),
+    44/44 (six maps, navmesh, wave soak), 38/38 (1280x720 UI layout); 20 s and
+    60 s runs clean except the known exit-time ObjectDB leak warning. No manual
+    playtest was run: feel, audio and visuals still need a human.
+
 ### Known deviations from the original plan
+
+- Difficulty scales only the current run's quota target; stored quota growth
+  stays x1.3 so the long-term economy does not drift between modes.
+- Adaptive help only eases (no win-streak ramp yet) to avoid unfair stacking.
+- UI scale is capped at 1.15 because the main menu needs about 600 px at 1.0; a
+  full large-text mode needs scrollable menu panels.
+- Museum "new" feedback is the `+N new` line on the run end screen; cards do
+  not yet keep a per-item "seen" flag.
 
 - Godot 4.7 has no `SpringJoint3D`; carry uses a PD force controller instead.
   The cart is towed the same way (PD force + yaw torque, upright axis locks)
@@ -928,3 +1053,206 @@ a map writes `level_index`, saves, unpauses and reloads the scene.
   player, buddies and grabber are rebuilt on reload; the shop states this.
 - Music and SFX are original pre-rendered WAV files in `assets/audio/` (logged
   as CC0/Original in `assets/CREDITS.md`) rather than third-party recordings.
+
+## 15. Standalone + LAN program — Phase 0 audit (2026-12-11)
+
+Branch: `feature/freebun-standalone-lan`. No code was changed in this phase.
+
+### Current architecture (as found)
+
+- One scene tree: `res://scenes/main.tscn` (`Main` = `game_manager.gd`) owns a
+  single `Player`, `Buddy`, `Buddy2`, `MenuCamera`, and every UI layer (HUD,
+  RunEnd, Shop, MapSelect, PauseMenu, MainMenu, SettingsMenu, Museum, Hub,
+  ChatBox). All UI nodes are `process_mode = ALWAYS`.
+- `game_manager.gd` (1333 lines) is the single authority: loads/saves progress,
+  spawns the level under `LevelRoot`, spawns the cart, finds pad by group
+  `extraction` and monsters by group `monster`, injects `player` into monsters
+  and buddies, runs the timer/waves/difficulty plan, ends the run, pays rewards,
+  and routes every screen signal.
+- Run lifecycle ends with `get_tree().reload_current_scene()` (8 call sites in
+  `game_manager.gd` plus 1 in `run_end.gd`) for restart / next run / map change.
+- Save: one local `user://save.cfg` (`ConfigFile`) with `[progress]`,
+  `[upgrades]`, `[museum]`, `[stats]`, `[items]`, `[settings]`, `[audio]`,
+  `[voice]`, `[meta] version = 2`, `.bak` copy. There is no player identity,
+  profile slot, or server-side copy.
+- Input is fully global (`Input.is_action_*`, physical keycodes, one captured
+  mouse). `player.gd` captures the mouse itself in `_unhandled_input`.
+- `player` is referenced directly by `monster.gd`, `buddy.gd`, `game_manager`
+  and via group `player` by `extraction_zone.gd` and `loot_mimic.gd`.
+- No networking code exists anywhere (`ENet`, `rpc`, `MultiplayerAPI` have zero
+  occurrences outside docs). No export presets exist either.
+
+### Inventory of usable systems
+
+Player/grabbing/heavy carry, loot + mimic, cart (tow, anti-wedge, auto-unload),
+extraction pad, six maps with dressing, AI buddies (orders, energy, chat),
+monsters (watcher/listener/collector, waves), difficulty + adaptive help, hub,
+supplies, shop/upgrades, museum, stats, settings/accessibility, TTS replies,
+map picker with previews, tutorial. All of it is single-player local-only.
+
+### Risks and blockers
+
+1. **No export templates installed** (`%APPDATA%/Godot/export_templates` is
+   empty) and no `export_presets.cfg`. Phase 1 needs ~1 GB template download
+   (network) before a real Windows/Linux build can be produced and tested.
+2. **Scene reloads** break any live network session; the session must survive
+   run restarts or rebuild in place.
+3. **Single-player singletons**: one `player`, one HUD, one save file, one
+   `Settings.difficulty`. Multiplayer needs per-peer identity, per-peer camera
+   and input, and a host-owned save/progression split.
+4. **Physics interactions** (PD-force carry, cart contacts, loot breaking) are
+   not deterministic; forcing full physics sync is expensive. Plan: host
+   authority + `MultiplayerSynchronizer` for transforms of a thin set of nodes,
+   client-side local carry feedback.
+5. **AI cost**: buddies/monsters/navmesh run on every peer if left untouched.
+   Must run once on the host (or a single authority) and replicate minimal state.
+6. **Linux**: `gl_compatibility` needs OpenGL 3.3+; no case-sensitivity problems
+   found (every `res://` reference resolves on a case-sensitive check).
+7. **Fullscreen default** (`window/size/mode=3`) can confuse first launch on
+   Linux; keep, but document Alt+Enter / settings escape.
+
+### Recommended implementation order
+
+Phase 1: `export_presets.cfg` for Windows + Linux (x86_64), templates download,
+build `build/windows/FreeBun.exe` and `build/linux/FreeBun.x86_64`, ZIP both,
+smoke-run the Windows build, verify `user://` path, README release section.
+Phase 2: `net/session.gd` (autoload `Net`) with an offline/LAN mode enum,
+`start_offline()`, `host()`, `join()`, `shutdown()`, authority helpers and a
+`Session` state; `game_manager` asks `Net.mode` instead of assuming offline; no
+gameplay sync yet. Phase 3: lobby scene + ENet host/join + LAN broadcast
+discovery (UDP) + direct IP fallback + 4 slots + map/difficulty vote (host).
+Phase 4: `MultiplayerSpawner` for player avatars, name tags, per-peer camera
+(`set_controls_enabled(false)` for remote bodies), host-only `game_manager`
+simulation. Phase 5: host-owned loot/cart/pad/quota/rewards with RPC requests,
+`MultiplayerSynchronizer` on loot/cart, disconnect handling. Phase 6: buddies
+host-only with a "shared team buddy" rule, energy requests routed to host.
+Phase 7: hub ready-up + shared wallet rule. Phase 8: keep current TTS + honest
+no-ASR fallback. Phase 9: main menu mode split + lobby visuals. Phase 10: QA.
+
+### Files likely to change
+
+New: `scripts/net/session.gd`, `scripts/net/lobby.gd`,
+`scenes/ui/lobby.tscn`, `scenes/ui/game_mode_menu.tscn`,
+`scenes/net/remote_player.tscn`, `export_presets.cfg`, `build.sh`.
+Changed: `game_manager.gd`, `main.tscn`, `player.gd`, `grabber.gd`, `loot.gd`,
+`cart.gd`, `buddy.gd`, `monster.gd`, `extraction_zone.gd`, `hud.gd`,
+`run_end.gd`, `hub.gd`, `main_menu.gd`, `pause_menu.gd`, `settings.gd`,
+`settings_menu.gd`, `project.godot` (autoload + input), `AGENTS.md`,
+`README.md`, `plan.md`.
+
+### Single-player isolation
+
+`settings.gd`/save/hub/shop/museum stay exactly as they are. The offline path
+keeps `Net.mode = OFFLINE` and never calls `ENet` or `DisplayServer` scans; all
+new networking files are optional autoloads, so a failure to bind a port can
+only fall back to the existing single-player loop.
+
+## 16. Mobile program — Phase M0 audit (2026-12-11)
+
+Branch: `feature/freebun-mobile`. No code was changed. Measured with a temporary
+headless probe (deleted): node, mesh, material, light and triangle counts.
+
+### Can the current architecture support Android?
+
+Yes, with additions, not a rewrite. GDScript + `gl_compatibility` (OpenGL ES 3.0
+class) is the safest Android renderer path and needs no renderer switch. The
+game is a single `main.tscn` with `game_manager` as authority, so touch input,
+mobile HUD and quality presets can be added as layers without touching loot,
+monsters, buddies, progression, museum or the save format.
+
+What blocks a "native-quality" port today:
+
+- **Draw calls.** Level 1: 1040 nodes, 500 `MeshInstance3D`, 226 unique
+  materials. Level 6: 1720 nodes, 1028 meshes, 446 materials. Triangles are low
+  (34k / 66k), so geometry is not the problem: the number of separate meshes and
+  materials is. A mid-range phone wants roughly 100-200 draw calls, not 500+.
+- **Lights.** 9 omni + 1 spot + 1 sun (level 1), 22 omni + 1 spot + 1 sun
+  (level 6, braziers add more at runtime). Forward per-object light cost is high
+  on mobile.
+- **CSG.** 23-45 `CSGBox3D` nodes per level generate meshes at load and are not
+  merged. Fine on desktop, a load-time and draw-call cost on phones.
+- **No touch input.** `player.gd` reads `Input.is_action_*` and
+  `InputEventMouseMotion`; there is no virtual stick, no touch look, no
+  multi-touch separation, no contextual action buttons.
+- **UI is desktop-shaped.** Fixed 1280x720 layout, panels that assume mouse
+  precision, no safe-area insets, no large hit targets, no orientation handling.
+- **No quality presets.** Settings only has fullscreen/VSync/FOV; no shadows,
+  resolution scale, FPS cap or effect toggles.
+- **First load work.** Level + navmesh bake measured at 1.1 s (level 1, first
+  run) and 0.13 s (level 6, warm) on this desktop. Expect several seconds on a
+  phone, so a loading screen is required.
+
+### Systems that need significant change
+
+- Input: new `mobile_input.gd` (virtual stick, look area, action buttons,
+  multi-touch) that produces the same actions the Player already consumes.
+- Camera/mouse: `player._unhandled_input` mouse branch must be skipped on touch
+  builds; `Input.emulate_mouse_from_touch` must not drive look.
+- UI: per-screen mobile variants or a responsive layout pass (safe area, scroll,
+  bigger targets). HUD needs a compact mobile layout.
+- Rendering: quality presets + merged/instanced dressing + light limits +
+  resolution scaling + FPS cap.
+- Lifecycle: pause on `NOTIFICATION_APPLICATION_FOCUS_OUT`, audio bus pause,
+  save on background.
+- Save: keep `user://save.cfg` (maps to app-private storage on Android); add
+  control-layout keys and a `[mobile]` section; bump `version` only if a
+  migration is needed.
+
+### Shared safely across desktop and mobile
+
+Loot, cart, grabber physics, extraction, monsters, buddies, difficulty,
+upgrades, supplies, museum, stats, progression rules, hub logic, run-end logic,
+save schema, TTS. Touch controls and mobile UI are additive layers.
+
+### Measured inventory (headless, desktop CPU; not a phone measurement)
+
+| Level | Nodes | Meshes | Materials | Triangles | Omni lights | CSG |
+|---|---|---|---|---|---|---|
+| 1 Storage | 1040 | 500 | 226 | 34,428 | 9 | 23 |
+| 6 Pyramid | 1720 | 1028 | 446 | 65,980 | 22 | 45 |
+
+### Platform requirements
+
+- **Android export:** needs Godot Android export templates (not installed:
+  `%APPDATA%/Godot/export_templates` is empty), Android SDK command-line tools
+  (no `adb`, no SDK found), and JDK 17 (this machine has Java 25, which is not
+  the supported version). Until those exist, no APK can be produced or tested.
+  Release target: `arm64-v8a`, min SDK 24, target SDK 34, landscape, `gl_compatibility`.
+- **iOS:** needs macOS + Xcode + iOS export templates + an Apple Developer
+  account for signing and a device to test. Impossible in this Windows-only
+  environment; assessment only.
+- **Windows/Linux:** unchanged by mobile work if touch code is guarded by
+  `OS.has_feature("mobile")` or by `DisplayServer` capability checks.
+
+### Risks
+
+1. Draw calls and lights are the real performance risk, not triangle count.
+2. Touch look vs. UI taps conflict if touch-to-mouse emulation is left on.
+3. Draw-call fixes may change the look (merging dressing) — needs visual review.
+4. No Android device, SDK or JDK 17 here, so M1 cannot be completed and every
+   phone claim must stay NOT TESTED until hardware exists.
+5. LAN on mobile depends on the LAN work (plan section 15, phases 2-5), which is
+   not implemented yet, so M6 is blocked behind it.
+6. Heat/battery: a 60 FPS forward-rendered 3D scene on a phone needs a 30 FPS
+   option and an FPS cap, plus reduced shadow distance.
+
+### Phase plan (recommended, in order)
+
+- M1: Android SDK/JDK 17 setup check, `export_presets.cfg`, dev APK build.
+  Blocked here until the SDK and templates are installed.
+- M2: `mobile_input.gd` + touch camera + contextual action buttons + control
+  layout settings; keyboard/mouse path untouched.
+- M3: mobile UI pass (landscape, safe area, big targets, scroll, compact HUD).
+- M4: performance: bake/merge dressing meshes, cap lights, shadow distance,
+  quality presets (Low/Balanced/High/Ultra), resolution scale, FPS cap.
+- M5: lifecycle (pause/resume/background), audio focus, save on background,
+  haptics toggle, control prefs persistence.
+- M6: LAN cross-platform (requires the LAN phases first).
+- M7: voice on Android (keep current TTS; no local ASR, same honest fallback).
+- M8: release APK/AAB + Windows/Linux regression + device matrix.
+
+### Decision: primary orientation
+
+Landscape. The game is a first-person 3D looter with a wide HUD; portrait would
+cut the view and stack touch controls over the center. Lock landscape in the
+Android preset; keep UI responsive for 16:9, 18:9, 19.5:9 and tablet 4:3.
