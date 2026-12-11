@@ -1218,6 +1218,9 @@ save schema, TTS. Touch controls and mobile UI are additive layers.
   (no `adb`, no SDK found), and JDK 17 (this machine has Java 25, which is not
   the supported version). Until those exist, no APK can be produced or tested.
   Release target: `arm64-v8a`, min SDK 24, target SDK 34, landscape, `gl_compatibility`.
+  (Phase M1 finding: the prebuilt-template export cannot override the SDK
+  levels, so the debug APK uses Godot's defaults, min 24 / target 36. Target 34
+  needs a Gradle build; see section 18.)
 - **iOS:** needs macOS + Xcode + iOS export templates + an Apple Developer
   account for signing and a device to test. Impossible in this Windows-only
   environment; assessment only.
@@ -1256,3 +1259,397 @@ save schema, TTS. Touch controls and mobile UI are additive layers.
 Landscape. The game is a first-person 3D looter with a wide HUD; portrait would
 cut the view and stack touch controls over the center. Lock landscape in the
 Android preset; keep UI responsive for 16:9, 18:9, 19.5:9 and tablet 4:3.
+---
+
+## 17. Visual redesign program — Phase V0 audit and plan (2026-12-11)
+
+> **Status:** audit complete, **no code changed**. Phase V1 is not started and
+> waits for approval. Branch for V1+: `feature/freebun-visual` (to be created
+> from `main`). Nothing here is committed or pushed.
+
+### 17.0 What was inspected
+
+Files read: `project.godot`, `AGENTS.md`, `plan.md`, `scenes/ui/hud.tscn`,
+`scripts/hud.gd`, `scripts/ui_theme.gd`, `scripts/level_dressing.gd`,
+`scripts/levels.gd`, `scripts/main_menu.gd`, `scripts/map_select.gd`,
+`scripts/hub.gd`, `scripts/museum.gd`, all six `scenes/level/*.tscn` (node and
+CSG counts), `scripts/game_manager.gd` (flow and wiring), `scripts/player.gd`
+and `scripts/buddy.gd` (draw/prompt paths), `scripts/clay_kit.gd` (character
+construction), assets folder (music, SFX, previews).
+
+Screenshots taken from the real game with the player save backed up and restored
+afterwards: main menu, shop, museum, and two in-run HUD frames (Toy Attic,
+Challenging). Tool folder deleted after the run.
+
+Note: the two images in this request are a **mood board** (industrial rooms,
+a rusted double door, a safety door, a toy-monster room, a workshop rig), not a
+screenshot of the current game. The current-state judgement below comes from the
+frames I captured myself.
+
+### 17.1 Current HUD problems (measured, not guessed)
+
+Geometry from `hud.tscn` at the 1280x720 reference viewport:
+
+| Element | Rect (x, y) | Problem |
+|---|---|---|
+| `TopLeft` money/quota panel | 20,16 → 330,132 | 310 px wide, 4 stacked lines, fixed size; it is also the main occluder |
+| `TimerPanel` | 560,16 → 720,74 | 30 px digits plus 26 px padding; the largest element on screen |
+| `PadCompass` | 500,78 → 780,102 | sits 4 px under the timer panel and is partly hidden behind it |
+| `Objective` (map + nightly modifier + "Bring $X to the pad") | 280,104 → 1000,130 | crosses the `TopLeft` panel (ends at x 330) and clips its first words |
+| `ThreatPanel` / `DifficultyChip` | right edge, y 52-120 | two separate right-aligned texts, no shared container |
+| `BuddyPanel` | 20,506 → 300,582 | above the vitals panel, same width, different corner |
+| `HPanel` (HP, energy, supplies) | 20,594 → 300,700 | bottom-left stack; the energy bar is the lowest readable element |
+| `SubtitlePanel` | 220,612 → 1060,664 | 840 px wide panel drawn **over** the HPanel: in the captured frame it covers the energy bar and the supplies line |
+| `Prompt` | 280,568 → 1000,600 | collides with the crouch panel (y 524-560) and the subtitle band |
+| `ItemPopup` / `DeliveryPopup` | centered y 136-200 | third and fourth center-stack lines under the objective |
+| `CarryPanel` | right, y 588-636 | competes with the subtitle on the right side |
+
+Other real problems visible in the captured frame:
+
+1. **Information collides.** "MAP 5/6 · The Toy Attic · Challenging. Bring $337
+   …" is half-swallowed by the money panel; "PAD: 31m" is cut by the timer panel.
+2. **Duplicated numbers.** Quota appears as `QUOTA $337` and again inside
+   `This run: $0 / $337`; the pad value appears in the popup and in the run bar.
+3. **Too many framed boxes.** Six `StyleBoxFlat` panels, 12 px radius, 6 px
+   shadow, 88 % opacity, each with its own padding. The frame reads as a
+   launcher UI, not as an industrial instrument.
+4. **Typography is unowned.** No font file exists; every size is a one-off
+   override (11, 12, 13, 14, 15, 16, 18, 19, 20, 22, 24, 30 px). Casing is
+   mixed: `MONEY  $418`, `HP  100 / 100`, `MONSTERS  1 / 4`.
+5. **Five accents at once**: amber wallet, green HP, cyan energy, teal pad,
+   red danger. Each is justified alone; together they flatten the hierarchy.
+6. **The centre is not clear.** A 360 px timer plus a compass plus two popup
+   lines occupy the upper middle, which is exactly where the player looks for
+   loot and monsters.
+7. **Fixed pixel offsets.** Only a few nodes are anchored. At 1024x768 or a
+   20:9 phone the subtitle (840 px) and the objective (720 px) will clip.
+8. **The hands cover the room.** The clay viewmodel fists take roughly the
+   lower third of both corners and are the brightest objects on screen.
+9. **Edge crowding.** FPS, mic chip, "Light: ON · Esc Pause" and the carry
+   panel all sit on the right/bottom edge, the first place a 4:3 or mobile
+   safe area cuts.
+10. **No hit/feedback language.** Damage is only a red flash; pickups are bare
+    text; the pad delivery is a sentence, not a signal.
+
+### 17.2 New identity: "Atmospheric Industrial Comedy-Horror"
+
+Rules the whole art pass follows:
+
+- **Stylised, never photoreal.** Low-poly primitives, flat-ish shading, hand-made
+  wobble. Horror comes from light, sound and scale, not from texture detail.
+- **One story per room.** Every room gets one prop that explains what happened
+  there (spilled crate, taped-up warning, lunch tray on a control desk).
+- **Machines are characters.** Gauges twitch, a fan turns, a printer spits a
+  line. Two or three of these per map, not twenty.
+- **The buddies stay bright.** Bolt and Rusty keep their clay look and stay the
+  most saturated, friendliest shapes in the frame; that contrast is the game.
+
+#### Palette (locked for the program)
+
+| Token | Hex | Use |
+|---|---|---|
+| `steel_dark` | `#23282E` | machine bodies, door frames |
+| `steel_mid` | `#3A424A` | panels, cabinets |
+| `concrete` | `#6C6A62` | walls, floor slab |
+| `rust` | `#8A5638` | pipes, edges, worn metal |
+| `oxide_teal` | `#3C7A72` | painted machinery, old signage |
+| `amber` | `#F2A93B` | warm practical light, money, actions |
+| `warning_yellow` | `#E4C23C` | hazard stripes, indicators |
+| `faded_red` | `#B04A40` | danger, emergency, blocked state |
+| `screen_cyan` | `#5FD3DC` | CRT screens, gauges **only** |
+| `bone` | `#E8E2D2` | text, painted stencil letters |
+
+Budget: **one dominant hue per room**, plus amber practicals, plus cyan only on
+screens. Walls stay in the grey/steel band so the amber props and the green pad
+read instantly.
+
+#### Materials
+
+- Four shared procedural surface families, reusing the existing
+  `SURFACE_STYLES` approach in `level_dressing.gd`: `concrete`, `steel`,
+  `painted metal`, `wood/crate`. Tune noise frequency down (0.05 → 0.025) and
+  contrast down so the wall stops looking like static (the Toy Attic frame is a
+  wall of purple noise).
+- Add a cheap grime gradient at the bottom 0.6 m of walls (vertex colour or a
+  second darker mesh strip) instead of new textures.
+- Keep 128 px albedo plus 96 px normal maps, generated once per session and
+  shared; no new image files needed for V1/V2.
+- Emissive is reserved for screens, gauge needles, indicators and the pad ring.
+
+#### Lighting
+
+- One key light per room (the ceiling fixture) plus 1-2 practicals (sconce,
+  desk lamp, CRT glow). Target **≤ 9 omni per map on desktop, ≤ 6 in the mobile
+  preset** (today: 9 on Storage, 22 on Pyramid).
+- Only the key light casts shadows, and only on High. Props and characters keep
+  `cast_shadow = off` where they already are.
+- Flicker is scripted on **one or two fixtures per map** (0.5-2 s random dips,
+  reduced-motion setting disables it), not on every lamp.
+- Add a fog volume-free depth cue: slightly warmer light near the pad, cooler
+  light in corridors. Cheap, readable navigation.
+
+#### Shape language and signage
+
+- Chamfered blocks, rivet bands, pipe runs with elbows, cable trays, vent
+  grilles, hazard-stripe strips at door thresholds, stencil room numbers.
+- Three reusable sign textures per map: `EXIT`, `DANGER — MACHINERY`,
+  `ROOM 03`. Drawn once into an atlas at startup; `Label3D` is only used for
+  the small room number.
+- Keep every doorway at the current 2 m width; door frames must not narrow the
+  opening (cart collision is 1.0 x 2.0 m).
+
+### 17.3 The 3D Preparation Hub (replaces the full-screen 2D hub)
+
+Concept: a small, warm, still-working workshop under the facility. One floor,
+about 30 x 22 m, 4.2 m ceiling, no monsters, no timer, no stamina drain.
+
+Layout, walking clockwise from the entrance:
+
+1. **Entrance / departure bay** (south): roller door, floor stencils, a
+   departure gate with the map board beside it and a big amber "START RUN"
+   lever. This is the spawn point every visit.
+2. **Shop counter** (west): a cage-front counter with a ledger, a bell and the
+   vending cabinet behind it. Interact → the existing `shop.tscn`.
+3. **Infirmary** (west-north): medical cabinet with a red cross lamp, gurney,
+   supply drawers. Interact → hub supplies bought at the `infirmary` station.
+4. **Charging bay** (north): industrial charger with thick cable, analog
+   ammeter and a humming coil. Interact → `charging` supplies.
+5. **Upgrade workshop** (east): drill press, tool wall, half-built cart wheel.
+   Interact → the existing upgrade shop (same `UpgradeShop` screen).
+6. **Museum wall** (east-south): six lit vitrines, each showing a real 3D prop
+   scaled down, with an empty plinth for uncollected types. Interact with a
+   vitrine → existing museum screen opened on that shelf.
+7. **Mission planning table** (centre): a big map board with the six map
+   previews pinned to it and a desk lamp. Interact → `map_select.tscn`.
+8. **Buddy corner** (south-east): two beanbags, a radio, a stack of borrowed
+   loot. Bolt and Rusty idle there (existing `buddy.tscn` with `process_mode`
+   limited, FOLLOW disabled, `idle` animation). Interact → `chat_box.tscn`.
+9. **Storage nook** (north-east): crates and shelves as a visual landmark and
+   a place for the cart parked against the wall.
+
+Technical:
+
+- New files: `scenes/hub/hub_world.tscn`, `scripts/hub_world.gd`,
+  `scenes/props/station.tscn`, `scripts/station.gd`, plus a shared
+  `interactable.gd` (used by doors and stations).
+- The hub reuses `player.gd` in a `HUB` mode: no grabber, no flashlight needed,
+  no damage, mouse capture on, Esc opens the pause menu.
+- **No new economy.** Stations call the same signals in `game_manager.gd`
+  (`_on_hub_*`, `buy_requested`, `map_chosen`) and the same `Supplies`,
+  `Upgrades`, museum data and save keys. The 2D panels stay as station
+  interfaces so nothing is duplicated.
+- Re-entry: entering the hub from menu, results or pause always spawns the
+  player at the entrance facing the departure gate.
+- Atmosphere: room-tone loop, one turning fan, a relay clunk every 8-20 s, a
+  CRT showing a fake status page, one flickering fluorescent tube.
+- Cost target: ≤ 220 draw calls, 2 shadow-casting lights, no particles except a
+  small steam puff at the boiler pipe.
+
+### 17.4 Interactive door system
+
+Reusable scene: `scenes/props/door.tscn`, script `scripts/door.gd`
+(`class_name Door`). One scene, exports decide the variant.
+
+| Export | Values |
+|---|---|
+| `door_type` | `SLIDING`, `HEAVY`, `HINGED`, `AUTO`, `POWERED`, `EMERGENCY`, `LOCKED` |
+| `open_time` / `close_time` | 0.5-1.6 s |
+| `auto_close` / `hold_time` | bool / 0-6 s |
+| `starts_open` | bool |
+| `requires_power` | bool (a map switch or generator flag) |
+| `required_flag` | String (mission condition, e.g. `quota_ready`) |
+| `key_id` | String (empty = no key) |
+| `allow_bots` | bool (default true) |
+| `detect_radius` | proximity for AUTO |
+
+States: `CLOSED`, `OPENING`, `OPEN`, `CLOSING`, `BLOCKED`, `LOCKED`.
+One `_set_state()` function drives the mesh transform (tween, or an
+`AnimationPlayer` clip), the indicator colour and the collision. Repeated
+requests are ignored by state, never queued twice.
+
+Required behaviours (each one gets a test in V2):
+
+- **No trapping.** An `Area3D` in front of the leaf watches player, buddies and
+  cart. If a body is inside the sweep while closing, the door reverses. A hard
+  safety: if any body overlaps the leaf, the leaf's collision is disabled for
+  the rest of the cycle.
+- **No ghost wall when open.** The `StaticBody3D` shape is disabled
+  (`set_deferred`) once the door is 90 % open and re-enabled at 10 % closed.
+- **Interrupt safe.** Opening while closing reverses from the current position;
+  the state machine never desyncs the mesh from the collider.
+- **Prompts.** `E  Open door` / `E  Close door` / `Locked — needs power` /
+  `Sealed — clear the quota first`, drawn by the HUD prompt slot.
+- **Audio.** Three new `Sfx` names: `door_slide`, `door_servo`, `door_latch`
+  (synthesised like the existing SFX or added as CC0 files with CREDITS
+  entries).
+- **Bots.** Doors sit in the existing 2 m doorways, so `NavRoute` keeps working.
+  A buddy within 2.5 m of a closed, unlocked door calls `request_open()`; a
+  locked door makes the buddy re-route to the next doorway. Doorways used by
+  loot paths stay `allow_bots = true`.
+- **Cart.** The leaf never narrows the 2 m opening; a heavy door needs 1.2 s and
+  the cart waits only if the player waits.
+- **Multiplayer-ready.** `Door.state` is only changed through `request_*`
+  functions that a future `Net` autoload can replicate. No animation state is
+  read on clients.
+- **One door = 1-2 meshes, 1 collision box, 1 tween, 0 shadow casters.**
+
+Placement plan: doors **do not** replace the current doorways in V2. V2 puts
+4 doors in `level_01` behind an export flag `doors_enabled = false` so the
+existing run is byte-for-byte the same until approved. V6 rolls the system out
+map by map, with the locked variants used only on side rooms that contain no
+required loot.
+
+### 17.5 Map-by-map visual direction (V6, gameplay untouched)
+
+| Map | Identity | Palette anchor | Signature props | Door mix |
+|---|---|---|---|---|
+| The Storage | Working warehouse, still shipping pallets | steel + amber | pallet stacks, forklift with a flat tyre, shipping manifest board | 2 sliding, 1 hinged |
+| Cold Storage | Freezer hall, frosted steel | pale cyan + white | frost on crates, hanging meat hooks, ice fog on the floor, compressor with a spinning fan | 1 heavy, 1 sliding, 1 emergency |
+| The Vault | Bank vault wing gone wrong | oxide teal + brass | round vault door (already exists), deposit boxes, bank counter, alarm bell | 1 powered, 1 heavy, 1 locked |
+| The Boiler Room | Live steam plant | rust + faded red | boiler tanks, gauge wall, coal chute, steam vent, pressure alarm | 2 heavy, 1 sliding |
+| The Toy Attic | Playroom run by machines | violet dusk + toy colours | toy conveyor, claw machine, nursery lamp, doll shelves | 1 hinged, 1 auto, 1 locked |
+| The Pyramid | Tomb retrofitted with industry | sandstone + gold + cyan | crate stacks on sand, scaffolding, site lamps, cable runs over glyphs | 1 heavy (sealed), 1 emergency, 2 sliding |
+
+Per map: 3 story props, 6-9 lights, 8-10 doors total (including the current
+openings), one flickering fixture, one moving machine, one ambient loop.
+Nothing touches loot placement, monster counts, pad position, time limits or the
+wall skeleton.
+
+### 17.6 Performance and platform
+
+- Desktop budget per map: **≤ 550 draw calls, ≤ 70k triangles, ≤ 12 omni
+  lights, 1 shadow-casting light, ≤ 22 MB textures.** Mobile preset: ≤ 350
+  draw calls, ≤ 6 omni, shadows off, 30/60 FPS cap.
+- Today's baseline (measured headless, desktop CPU): Storage 500 meshes /
+  34,428 tris / 9 omni; Pyramid 1,028 meshes / 65,980 tris / 22 omni. Doors and
+  new props must come **out of** this budget, not on top of it.
+- Actions that pay for the new props:
+  - Merge static dressing into chunked `ArrayMesh` per room (target 4-6 meshes
+    per room instead of ~80), keeping materials shared.
+  - `MultiMeshInstance3D` for repeated crates, barrels and rivets.
+  - Replace per-level CSG walls with merged meshes at V6 (CSG rebuild is the
+    load-time cost here).
+  - Hide dressing behind the player's room with `VisibleOnScreenNotifier3D`
+    or distance culling, not with physics.
+- Doors are transform-animated meshes with a toggled collider: no extra physics
+  bodies moving each frame.
+- No SSAO, SDFGI, volumetric fog or screen-space reflections. `gl_compatibility`
+  stays; all new shaders must run on the Compatibility renderer and on WebGL2.
+- Mobile: every new UI panel must survive 20:9 and a safe area, every texture
+  must stay ≤ 256 px, touch targets ≥ 44 px. Do not assume desktop frame times.
+- New assets: allow CC0/OFL files only, logged in `assets/CREDITS.md`.
+
+### 17.7 Implementation order and acceptance
+
+| Phase | Scope | Key files | Acceptance |
+|---|---|---|---|
+| **V0** | This audit and plan | `plan.md` §17 | Documented, no code changed |
+| **V1** | Design tokens + HUD rebuild | `scripts/ui_theme.gd`, `scripts/hud.gd`, `scenes/ui/hud.tscn`, new `scripts/ui_tokens.gd` | No overlap at 1280x720, 1920x1080, 1024x768, 20:9; every current HUD API still called; screenshots attached |
+| **V2** | Materials + door system | `scripts/door.gd`, `scenes/props/door.tscn`, `scripts/interactable.gd`, `level_dressing.gd`, `level_01.tscn` (flagged) | All 6 states, 3 interruption cases, cart pass-through, bot pass-through, no trap; one map only |
+| **V3** | 3D hub | `scenes/hub/hub_world.tscn`, `scripts/hub_world.gd`, `scripts/station.gd`, `game_manager.gd` wiring | Walk in, use all 7 stations, close interface returns to walking, no duplicate economy, save unchanged |
+| **V4** | Main menu + map selection | `scenes/ui/main_menu.tscn`, `scripts/main_menu.gd`, `map_select.gd/.tscn` | Working buttons, live 3D background, six cards with preview/name/description/difficulty/time/loot |
+| **V5** | Shop, museum, results | `scenes/ui/{shop,museum,run_end}.tscn` and scripts | Same signals, same money/museum math, new presentation |
+| **V6** | Map pass, one map per approval | level scenes + `level_dressing.gd` + new props | Loot, monsters, pad, timers unchanged; frame budget met; camera walkthrough per map |
+| **V7** | QA + optimization | all of the above | Honest test report; desktop measured; mobile marked as simulated or NOT TESTED |
+
+Phase gates: each phase ends with a screenshot set, a headless regression run
+(save backed up and restored), and a STOP for approval.
+
+### 17.8 Risks
+
+1. **HUD API surface.** `hud.gd` exposes ~20 methods called from
+   `game_manager.gd` and `player.gd`; the rebuild must keep every signature or
+   fix all callers in the same change.
+2. **Doors vs. bots.** `NavRoute` assumes open 2 m gaps. Doors must open for
+   buddies or routing must know closed doors, or deliveries stall.
+3. **Doors vs. cart.** The cart already fights the 2 m jambs; a leaf that
+   narrows the opening will make it worse.
+4. **Draw calls.** Adding props and doors without merging dressing will make
+   the Pyramid worse on mobile.
+5. **Hub scope.** A 3D hub is the largest single phase; each station must call
+   existing logic, or the economy forks.
+6. **Save safety.** Hub purchases must keep using the current save path and
+   `.bak` copy; any test must back up and restore the save.
+7. **Visual regressions.** The game is currently playable; a fog or light pass
+   can make loot unreadable. Contrast checks per map are part of V6.
+
+### 17.9 Decisions needed before V1
+
+1. Keep the existing 2D shop/hub/museum screens **as the station interfaces**
+   inside the 3D hub (recommended), or build new in-world panels?
+2. Should locked/powered doors ever gate loot, or stay decorative plus side-room
+   only (recommended: side rooms only, so difficulty does not change)?
+3. Ambient audio: allow a few CC0 loops in `assets/audio/ambient` (logged in
+   CREDITS), or synth-only like `sfx.gd`?
+4. Typography: add one OFL technical sans + one stencil display font
+   (recommended), or keep the built-in font?
+5. Reduce the clay viewmodel size by ~25 % in V1 (pure visual change)?
+6. Branch name `feature/freebun-visual` off `main` — confirm.
+---
+
+## 18. Android export foundation — Phase M1 result (2026-12-11)
+
+> **Status:** the toolchain is installed, `export_presets.cfg` exists, and a
+> signed development APK builds. **No phone was involved**; nothing was
+> installed or started on Android hardware.
+
+### Installed (all on D:, because C: has under 1 GB free)
+
+| Part | Location | Version |
+|---|---|---|
+| Android SDK | `D:\Android\sdk` | cmdline-tools latest, platform-tools 37.0.3, build-tools 34.0.0, platforms;android-34 |
+| JDK | `D:\Android\jdk17\jdk-17.0.21.1+2` | Temurin 17.0.21.1+2 |
+| Export templates | `D:\GodotData\export_templates\4.7.2.stable` | 4.7.2.stable |
+| Templates link | `%APPDATA%\Godot\export_templates` | junction to the D: folder |
+| APK output | `build/android/freebun-dev.apk` | 32.97 MB, signed debug |
+
+System Java 25 is still installed and still unsupported by the Android tools, so
+the build commands set `JAVA_HOME` to the JDK 17 folder. The editor settings
+`export/android/android_sdk_path` and `export/android/java_sdk_path` point at the
+D: folders.
+
+### Export preset
+
+`export_presets.cfg`, preset name `Android`:
+
+- package `com.freebun.game`, version name `0.1.0`, version code `1`
+- `arm64-v8a` only; no 32-bit or x86 ABIs
+- `gradle_build/use_gradle_build=false` (prebuilt template, no Gradle, no NDK)
+- APK format, signed with the auto-generated debug keystore
+- landscape via `display/window/handheld/orientation=0` in `project.godot`
+
+Two problems found and fixed during the first attempt:
+
+1. Min/target SDK overrides are only allowed with a Gradle build. The preset now
+   uses Godot's defaults: **min SDK 24, target SDK 36**. The earlier plan line
+   that said "target 34" needs a Gradle build; see section 16.
+2. Android export needs `rendering/textures/vram_compression/import_etc2_astc=true`.
+   It is now on in `project.godot` (imports ETC2/ASTC variants for every
+   texture; desktop is unaffected at runtime).
+
+### Verified
+
+- `apksigner verify --verbose`: the APK verifies with signature schemes v2 and v3.
+- `aapt2 dump badging`: `package name='com.freebun.game'`, `versionCode='1'`,
+  `versionName='0.1.0'`, `sdkVersion:'24'`, `targetSdkVersion:'36'`,
+  label `FreeBun`.
+- `AndroidManifest.xml`: `screenOrientation=0` (landscape).
+- APK contents: only `lib/arm64-v8a/libc++_shared.so` and
+  `lib/arm64-v8a/libgodot_android.so`.
+- Desktop regression after the settings change: project imports clean, a 40 s
+  headless run printed no errors or warnings, save backed up and restored.
+
+### NOT tested
+
+- Installing or starting the APK on a phone or tablet.
+- Touch controls, safe areas, heat, battery, real frame rate, audio focus,
+  pause/resume, save path on Android.
+- Any AAB / store path, release-key signing, or versioning beyond this debug
+  build.
+
+### Next (Phase M2, needs approval)
+
+Touch input layer (`mobile_input.gd`, touch camera, contextual actions), a mobile
+HUD pass, then performance presets. M2 also wants a real device; none is
+connected here, so its acceptance must be "builds and starts", not "plays on
+Android".

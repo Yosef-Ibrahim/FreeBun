@@ -45,8 +45,14 @@ original.
   bounded next-run help, museum items kept after a failed quota, and a save file
   written with a `.bak` copy and clamped values.
 - **Docs** — `plan.md` now also holds the Phase 0 audits for standalone/LAN
-  builds (section 15) and for the mobile port (section 16). `AGENTS.md` has a rule
-  that any test must back up and restore the player save.
+  builds (section 15), the mobile port (section 16) and the Android export
+  result (section 18). `AGENTS.md` has a rule that any test must back up and
+  restore the player save.
+- **Android foundation** — a signed debug APK builds for arm64 phones (min
+  Android 7.0, landscape). Touch controls are not built yet, so it is not
+  playable on a phone.
+- **Clearer museum numbers** — the main menu and the museum now both say
+  "Item types" and "Total finds", so the two counts can no longer be confused.
 
 ## Features
 
@@ -189,6 +195,56 @@ matches this setup:
 
 On any other PC just follow steps 3–4 above, or edit the Godot path inside the
 `.bat` file. The main scene is `scenes/main.tscn`.
+
+### Play on Android (development build)
+
+There is no store release yet. The project can build a debug APK, but **touch
+controls are not built yet**, so the app starts and shows the menu while the
+phone has no way to move or look. Treat it as a foundation build, not a playable
+port.
+
+To build it you need Godot 4.7.2 export templates, the Android SDK
+(platform-tools, build-tools 34.0.0, platform android-34) and JDK 17:
+
+```sh
+export JAVA_HOME="D:/Android/jdk17/jdk-17.0.21.1+2"
+export ANDROID_HOME="D:/Android/sdk"
+export PATH="$ANDROID_HOME/platform-tools:$JAVA_HOME/bin:$PATH"
+"/d/Godot/Godot_v4.7.2-stable_win64_console.exe" --headless --path "D:/Self Study programming/FreeBun" --export-debug "Android" "build/android/freebun-dev.apk"
+```
+
+Install it with `adb install -r build/android/freebun-dev.apk`, or copy the APK
+to the phone and open it (allow installs from unknown sources). The APK is
+arm64 only, min Android 7.0 (SDK 24), landscape.
+
+## How to play
+
+You are a small robot with two looting buddies. Fill the quota, then get out.
+
+1. **Pick a map and a difficulty** on the main menu, or in the Preparation Hub.
+2. **Grab loot.** Aim at an item and press **E**. Heavy items need a second
+   carrier: hold **E** and a buddy walks over to lift the other side.
+3. **Carry it to the green pad.** The pad counts only the value that physically
+   sits on it. The cart holds more than your hands: tow it with **E**.
+4. **Hit the quota, then step on the pad** to end the run. Press **G** on the pad
+   to leave early with less money.
+5. **Spend the money** in the Upgrade Shop (permanent) or the Preparation Hub
+   (supplies for the next run).
+6. **Win** and the quota grows by 30%, the next map unlocks, and delivered items
+   stay in the museum even when you miss the quota.
+
+Buddies: **Z** fetch, **X** stay, **C** distract, **V** regroup. **H** asks for
+energy. **Enter** opens a typed chat with them.
+
+Energy: sprinting drains it. A close buddy can hand you 25 of its own charge.
+Supplies: **R** uses a med kit when hurt, then a battery when low on energy.
+
+Monsters see you and hear you. Crouch behind cover, hide in crates, and throw
+something to make noise somewhere else. Death is not the end: you reboot at the
+start and the timer keeps running.
+
+Tips: the pad beacon is visible from far away, the cart saves many trips, and
+the museum keeps what you delivered even on a failed run.
 
 ### Save file
 

@@ -46,6 +46,35 @@ monsters). It is single player + two AI looting buddies. Fully offline.
 gameplay prints. Headless proves code runs; it does **not** prove feel or UI looks
 right — say that explicitly instead of claiming a full playtest.
 
+### Android export (Phase M1, 2026-12-11)
+
+Everything lives on D: (`C:` has under 1 GB free):
+
+- SDK `D:\Android\sdk` (cmdline-tools, platform-tools 37.0.3, build-tools
+  34.0.0, platforms;android-34)
+- JDK 17 `D:\Android\jdk17\jdk-17.0.21.1+2` (the system Java 25 does not work)
+- Templates `D:\GodotData\export_templates\4.7.2.stable`, with
+  `%APPDATA%\Godot\export_templates` as a junction to it
+- Editor settings `export/android/android_sdk_path` and
+  `export/android/java_sdk_path` point at those folders
+
+Build a debug APK (arm64-v8a, min SDK 24, landscape):
+
+```sh
+export JAVA_HOME="D:/Android/jdk17/jdk-17.0.21.1+2"
+export ANDROID_HOME="D:/Android/sdk"
+export PATH="$ANDROID_HOME/platform-tools:$JAVA_HOME/bin:$PATH"
+"/d/Godot/Godot_v4.7.2-stable_win64_console.exe" --headless --path "D:/Self Study programming/FreeBun" --export-debug "Android" "build/android/freebun-dev.apk"
+```
+
+- The preset uses the prebuilt template (`use_gradle_build=false`), so no
+  Gradle or NDK is needed. Min/target SDK overrides need a Gradle build, so the
+  APK takes Godot's defaults (min 24, target 36).
+- `rendering/textures/vram_compression/import_etc2_astc=true` is required for
+  Android export and stays on for desktop.
+- `build/` is gitignored. No phone is connected here, so on-device behaviour is
+  always NOT TESTED.
+
 ### Protect the player save before any test (mandatory)
 
 Any probe, harness, screenshot run or `--script` test can write
@@ -91,6 +120,7 @@ say so in the same message.
 ```
 FreeBun/
   project.godot            # name, main scene, input map, layers, 1280x720, stretch canvas_items
+  export_presets.cfg       # Android debug preset (arm64-v8a, prebuilt template, landscape)
   icon.png                 # app/window icon (original clay bunny + golden scarab)
   plan.md                  # design/plan source of truth + milestones + status log
   AGENTS.md                # this file
@@ -1104,7 +1134,7 @@ Layer numbers in `project.godot` names:
 | M1 | Scaffold + playable slice | scaffold done, playtest pending |
 | M2 | Comedy pass (SFX, ragdoll, 5+ monster jokes, hide/talk) | built, playtest pending |
 | M3 | Content + progression (6 levels, shop, 2 monster types) | built, playtest pending |
-| M4 | Polish + mobile | not started |
+| M4 | Polish + mobile | mobile M0/M1 done (APK builds); M2+ pending |
 | M5 | Web publish | not started |
 | M6 | Steam prep | not started |
 
