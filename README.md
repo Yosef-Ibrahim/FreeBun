@@ -30,10 +30,6 @@ You need Godot, the free game engine, and nothing else.
 
 Use Godot **4.7.2**. Other 4.x versions may refuse the project files.
 
-> The repository is still private while it is prepared for a public launch, so
-> the download link above does not work for people outside the project yet. It
-> starts working the day the repository is made public.
-
 **Option 2: a ready-to-run Windows build.** Not available yet. The first
 release is planned with a portable `.zip` that needs no Godot; it is not built
 or published at the time of writing, so no download link is offered here.
