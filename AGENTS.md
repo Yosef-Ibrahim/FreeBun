@@ -127,8 +127,10 @@ FreeBun/
   .gitignore               # ignores .godot/, exports, OS junk
   Play Game.bat
   Open Editor.bat
+  LICENSE                  # MIT, code and original assets
   assets/
     CREDITS.md             # asset attribution log (original CC0 WAVs + procedural visuals)
+    screenshots/*.jpg      # real 1280x720 in-game captures used by the README
     branding/              # full-res icon source (FreeBun_icon_1024.png)
     audio/music/*.wav      # 7 seamless looping tracks (menu + 6 maps)
     audio/sfx/*.wav        # 21 foley & comedy SFX files

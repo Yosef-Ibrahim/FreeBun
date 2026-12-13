@@ -1,329 +1,170 @@
 # FreeBun
 
-A comedy-horror physics loot game: sneak into abandoned places, carry fragile
-valuables to the extraction pad, hit the quota, and try not to get flattened by
-some very silly monsters. Single player with two AI looting buddies, fully offline.
+A comedy-horror physics looting game. Sneak into an abandoned place with your
+two robot buddies, carry fragile valuables to the green extraction pad, hit the
+quota, and try not to get flattened by very silly monsters.
 
-Built with **Godot 4.7.2 (Standard, GDScript only)**, `gl_compatibility`
-renderer, 60 Hz physics. Original IP — mechanics are inspired by the extraction
-loot loop of games like R.E.P.O., but all names, art, sounds and code here are
-original.
+FreeBun is open source (MIT, code and assets), single player, and fully offline.
+It is **in development**: there is no store page and no ready-to-run download
+yet. See [Play it](#play-it) for the two honest options today.
 
-> **Status:** Milestone 1 on top of M3: three difficulty modes with bounded
-> next-run help, partial progression (delivered items reach the museum even on a
-> failed quota), hardened save with a backup copy, buddy HUD and reliability
-> fixes, and a UI pass over every screen, plus a first-run tutorial. Added after
-> that: stamina and buddy energy hand-offs, a between-run Preparation Hub with
-> five supplies, buddy chat with spoken replies, and an honest microphone
-> fallback. Verified headless with automated probes and checked on screen in the
-> real game; manual playtest of feel and audio is still pending.
+![FreeBun main menu](assets/screenshots/menu.jpg)
 
-## What's new (December 2026)
+## Play it
 
-- **Energy and buddy spark** — you now have a stamina bar. Sprinting drains it;
-  a nearby buddy gives you 25 of its own charge when you press **H**. The buddy
-  must be close, charged, off cooldown (14 s) and not carrying loot. A visible
-  spark travels from the buddy to you, so the help is a shared resource, not a
-  free refill.
-- **Preparation Hub between runs** — the results screen and the main menu now
-  open a hub with your wallet, map, difficulty, health, energy and quota. It has
-  four stations: Infirmary (med kit $60, patch $120), Charging Bay (battery $80),
-  Prep (boost $140) and Buddy Corner (spark plug $100). You can also talk to
-  Bolt and Rusty, open shop/maps/settings, and start the next run.
-- **Supplies** — med kit and battery are used with **R** during a run; patch,
-  boost and spark plug are spent when the next run starts. They are saved in a
-  new `[items]` section.
-- **Buddy chat** — press **Enter** to type a request such as `Bolt, come here`
-  or `Rusty, give me energy`. The text runs the same commands as Z/X/C/V/H, and
-  each buddy answers in its own voice depending on whether it is busy, far away,
-  out of charge or on cooldown. The run pauses while you type.
-- **Spoken replies** — optional offline text-to-speech with its own volume and an
-  off switch, plus subtitles. Microphone input is opt-in and push-to-talk (**Y**).
-  Godot has no built-in speech recognizer, so the microphone button says so and
-  hands you the text box instead.
-- **Difficulty, partial progress, save safety** — three difficulty modes with
-  bounded next-run help, museum items kept after a failed quota, and a save file
-  written with a `.bak` copy and clamped values.
-- **Docs** — `plan.md` now also holds the Phase 0 audits for standalone/LAN
-  builds (section 15), the mobile port (section 16) and the Android export
-  result (section 18). `AGENTS.md` has a rule that any test must back up and
-  restore the player save.
-- **Android foundation** — a signed debug APK builds for arm64 phones (min
-  Android 7.0, landscape). Touch controls are not built yet, so it is not
-  playable on a phone.
-- **Clearer museum numbers** — the main menu and the museum now both say
-  "Item types" and "Total finds", so the two counts can no longer be confused.
+**Option 1: from source (works today, about 10 minutes).**
+You need Godot, the free game engine, and nothing else.
 
-## Features
+1. Download the project: open
+   [github.com/Yosef-Ibrahim/FreeBun](https://github.com/Yosef-Ibrahim/FreeBun)
+   and click **Code → Download ZIP**, then unzip it (for example to
+   `D:\FreeBun`). If you have Git, `git clone https://github.com/Yosef-Ibrahim/FreeBun.git`
+   does the same.
+2. Install **Godot 4.7.2, Standard build** (not the .NET build) from
+   <https://godotengine.org/download/windows/>. It is one `.exe` file, no
+   installer. Put it anywhere.
+3. In Godot press **Import**, pick the `project.godot` file inside the FreeBun
+   folder, then **Import & Edit**. The first import takes about a minute.
+4. Press **F5**. Click the game window to catch the mouse, and press **Esc** for
+   the pause menu.
 
-- **First-person physics looting** — grab, carry, throw, drop. Heavy items slow
-  you down and hard impacts damage their value.
-- **Heavy team lifts** — the Pharaoh's Safe and Golden Sarcophagus need two
-  carriers; grab one and a buddy runs over to lift the other side.
-- **Towable cart** — a wooden hand-cart spawns in every level; it follows your
-  walked path through doorways, self-corrects when it catches a jamb, and when
-  you tow it onto the extraction pad it automatically dumps its cargo there,
-  leaving it empty for the next load.
-- **Two AI looting buddies** (Bolt and Rusty) that claim loot, carry it to the
-  pad and deliver it on their own, with doorway-aware routing.
-- **Buddy orders** — send the nearest buddy to fetch (Z), stay (X), distract a
-  monster (C) or regroup (V). They refuse while carrying, and a scared buddy
-  will drop everything and run if a monster gets too close.
-- **The Collector** — a gold-sack monster that sneaks off with loose loot and
-  hides it at its nest; keep valuables in the cart, and buy the Locked Cargo
-  Cage to make the bed steal-proof.
-- **Biting Box mimic** — one box in every run is a mimic. Carry it too long and
-  it bites; tame it and it becomes ordinary sellable loot.
-- **The Free Museum** — wins record what you delivered; a dedicated screen on
-  the main menu and results screen shows every item you have ever extracted.
-- **Room to work** — 8 to 15 minutes per map (15 on The Pyramid), so you can
-  shuttle the cart back and forth while monsters roam instead of racing a
-  short clock.
-- **6 levels** with different palettes, loot mixes, pad locations and layouts:
-  Storage, Cold Storage, The Vault, The Boiler Room, The Toy Attic and
-  **The Pyramid** — a colossal 90 x 70 m Egyptian map (6,300 m²) with a stepped
-  pyramid, scarabs, pharaoh-hat monsters and a long haul to the pad.
-- **Monster roles** — EYES the watcher (sight + chase), EARS the listener
-  (reacts to noise from talking and loot impacts) and The Collector (steals
-  loot). Monsters roam the whole map, honk, taunt, sulk, dance, trip over loot
-  and get stunned by fast throws.
-- **Timed monster arrivals** — every run starts calm with one monster; the rest
-  crawl in from the dark every minute or so (sometimes in pairs), so the place
-  gets steadily more crowded. A HUD counter shows how many are loose.
-- **Daily modifier** — the day's date picks a light twist (clear night, thick
-  fog, rush hour, power cut, jumpy monsters), announced when the run starts.
-- **Buddy energy hand-off** — you have a stamina bar; sprinting burns it, and a
-  nearby buddy will give you a spark of their own charge when you ask (H). They
-  need to be close, unburdened, charged and off cooldown, so the refill is a
-  teamwork decision, not a free heal button.
-- **Prep Hub between runs** — after every result you land in a preparation
-  area: wallet and equipment at a glance, a station-grouped shop (med kits,
-  batteries, armour patches, buddy spark plugs, next-run speed boost), Bolt and
-  Rusty to chat with, then map, difficulty and Start Next Run.
-- **Talk to your buddies** — press Enter and type ("Bolt, come here", "Rusty,
-  give me energy", "stay here", "fetch that box"); the request runs through the
-  same command system as the keys, and each buddy answers in its own voice,
-  depending on whether it is busy, far away, empty or on cooldown.
-- **Optional buddy voices** — spoken replies and subtitles, with their own
-  volume slider and an off switch. Speech uses the operating system's built-in
-  voice, offline; nothing is recorded or uploaded. Microphone input is opt-in
-  and push-to-talk (Y), and because Godot has no built-in speech recognizer the
-  mic button says so and switches you to typing instead.
-- **Three difficulty modes** — Relaxed, Standard (baseline) and Challenging,
-  chosen from the main menu, map screen or settings. Optional help mode makes
-  the next run slightly easier after two failures in a row; it never changes a
-  run in progress and can be switched off.
-- **Partial progression** — a failed extraction keeps every item that really
-  reached the pad as a museum exhibit. Money, quota growth and the next map
-  still need a successful run.
-- **Buddy status at a glance** — the HUD shows what Bolt and Rusty are doing
-  (following, fetching, carrying, team lift, guarding, distracting, fleeing).
-- **First-run tutorial** — three short steps on movement, grabbing and the
-  extraction pad, skippable by playing, replayable from Help.
-- **Crouch stealth (Ctrl)** — drop low behind crates or shelves to break a
-  monster's line of sight; crouching also reduces how far they can spot you,
-  but you move at half speed and sprint is disabled.
-- **Realistic rooms** — noise-textured concrete/wood/metal surfaces, filmic
-  lighting, wall posters, sconces, ceiling conduits, stocked shelves and
-  themed big props (freezers, vault door, boiler generator, toy chests, gold
-  reliefs) plus scattered floor clutter.
-- **Hide-in-crate spots**, sprinting, throwable loot as a weapon.
-- **Upgrade shop** with seven tracks: move speed, max HP, grab strength, buddy
-  speed, plus cart upgrades (Mighty Wheels, a Locked Cargo Cage and a Cart
-  Headlamp). Success advances the level and raises the quota.
-- **Original audio** — 7 seamless music loops (menu + one per map) and 21 SFX,
-  all generated for this project (CC0/original, see `assets/CREDITS.md`).
-- **Map picker with in-game previews**, fullscreen launch, pause/settings menus.
-- **Local save** — money, quota, current level, upgrades and the museum
-  collection persist between sessions.
+Use Godot **4.7.2**. Other 4.x versions may refuse the project files.
+
+> The repository is still private while it is prepared for a public launch, so
+> the download link above does not work for people outside the project yet. It
+> starts working the day the repository is made public.
+
+**Option 2: a ready-to-run Windows build.** Not available yet. The first
+release is planned with a portable `.zip` that needs no Godot; it is not built
+or published at the time of writing, so no download link is offered here.
+
+### Platforms
+
+| Platform | State |
+|---|---|
+| Windows 10/11 | Runs from source. This is where it is developed and tested |
+| Linux | Should run from source; never tested on a Linux machine |
+| Android | A debug APK builds, but there are no touch controls yet, so it is not playable on a phone |
+| macOS / iOS | Not started |
+| Browser (HTML5) | Not started |
+
+## What it looks like
+
+| | |
+|---|---|
+| ![Storage room](assets/screenshots/storage.jpg) | ![Shelves and loot](assets/screenshots/storage_pad.jpg) |
+| ![The Pyramid](assets/screenshots/pyramid.jpg) | |
+
+These are real in-game screenshots of the current build, taken at 1280x720.
+Not a mockup, not a render.
+
+## What is in it
+
+- **Physics looting.** Grab, carry, throw and drop. Heavy items slow you down
+  and hard impacts knock value off them.
+- **Two AI buddies, Bolt and Rusty.** They pick up loot on their own, carry it
+  to the pad, and take orders: fetch, stay, distract a monster, regroup. They
+  also give you a spark of their own energy when you ask.
+- **Team lifts.** A few items are too heavy for one person. Grab one and a
+  buddy runs over to take the other side.
+- **A towable cart** that follows your path through doorways, and unloads onto
+  the pad when you get it there.
+- **Six maps**: Storage, Cold Storage, The Vault, The Boiler Room, The Toy Attic
+  and the huge Pyramid. Each has its own palette, loot mix and monsters.
+- **Monsters with jobs.** One sees you, one hears you, and The Collector steals
+  loose loot and hides it.
+- **Crouching and hiding.** Low cover breaks line of sight, and crates let you
+  wait out a monster.
+- **A run shop and a museum** that keeps every item you ever extracted.
+- **Three difficulty modes** with an optional, bounded help mode after two
+  failed runs in a row.
+- **Six to fifteen minutes per run**, so shuttling loot is a plan, not a race.
 
 ## Controls
 
-| Action | Input |
+| Action | Key |
 |---|---|
-| Move | WASD |
-| Look | Mouse |
-| Sprint | Shift (hold) |
-| Crouch / sneak | Ctrl (hold) |
-| Grab / release | E or RMB (toggle) |
-| Tow cart / let go | E while aiming at the cart (E or Q to let go) |
-| Hide / leave crate | E while aiming at a crate (Q to leave) |
-| Talk (makes noise) | T |
-| Buddy fetch / stay / distract / regroup (nearest buddy) | Z / X / C / V |
-| Ask nearby buddy for energy | H |
-| Use med kit / battery | R |
+| Move / look | WASD / mouse |
+| Sprint / crouch | Shift / Ctrl |
+| Grab or release | E or right mouse button |
+| Throw / drop | Left mouse button / Q |
+| Tow the cart | E while looking at it |
+| Hide in a crate / leave it | E while looking at it / Q |
+| Buddy orders: fetch, stay, distract, regroup | Z, X, C, V |
+| Ask a buddy for energy | H |
 | Chat with a buddy (pauses the run) | Enter |
-| Push-to-talk voice (falls back to text) | Y |
-| Throw | LMB while holding |
-| Drop | Q |
+| Use a med kit or battery | R |
 | Flashlight | F |
-| Extract early (on pad, below quota) | G |
+| Leave the pad early | G |
 | Pause menu | Esc |
 
-## Download & play (for everyone)
+## Feedback and ideas
 
-FreeBun is not on Steam or a web portal yet — for now it ships as a Godot
-project that anyone can download and run on Windows in a few minutes.
+Bug reports and ideas are welcome. Open one at
+[github.com/Yosef-Ibrahim/FreeBun/issues](https://github.com/Yosef-Ibrahim/FreeBun/issues)
+and say what happened, what you expected, and which map you were on. A
+screenshot helps a lot.
 
-1. **Download FreeBun.** Open the
-   [GitHub page](https://github.com/Yosef-Ibrahim/FreeBun), click the green
-   **`< > Code`** button → **Download ZIP**, and unzip it anywhere (e.g.
-   `D:\FreeBun`). With Git installed you can instead run:
-   ```sh
-   git clone https://github.com/Yosef-Ibrahim/FreeBun.git
-   ```
-2. **Install Godot 4.7.2 Standard** — the plain version, **not** the .NET one —
-   from <https://godotengine.org/download/windows/>. It is a single `.exe` with
-   no installer; put it anywhere (e.g. `D:\Godot\`) and run it.
-3. **Import the project.** In Godot click **Import**, select the
-   `project.godot` file inside the FreeBun folder, then **Import & Edit**. The
-   first import takes about a minute.
-4. **Play.** Press **F5** (or the ▶ button, top right). Click into the game
-   window to capture the mouse; **Esc** opens the pause menu.
+Honest negative feedback is useful. "This part is boring" and "this looks bad"
+are real answers, not rude ones.
 
-The game was built and tested on Godot **4.7.2**. Use exactly that version —
-other 4.x releases may refuse the project files.
+GitHub Discussions are not turned on for this repository yet, so Issues are the
+place to talk for now.
 
-### Local launcher scripts (optional)
+## How to help
 
-The two `.bat` files assume Godot is installed at
-`D:\Godot\Godot_v4.7.2-stable_win64.exe`, so they only work when the path
-matches this setup:
+- **Play and report.** The most useful thing right now.
+- **Code.** Read `AGENTS.md` first; it explains the scenes, the scripts, the
+  collision layers and the tuning. Small fixes and map improvements are welcome.
+- **Art, audio, maps, dialogue.** Ideas are welcome in Issues.
+- A full contribution guide (how to send a pull request, what gets accepted) is
+  being written. Until it exists, open an issue first so we agree on the change
+  before you spend time on it.
 
-- **`Play Game.bat`** — launches the game directly.
-- **`Open Editor.bat`** — opens the project in the Godot editor.
+## Roadmap
 
-On any other PC just follow steps 3–4 above, or edit the Godot path inside the
-`.bat` file. The main scene is `scenes/main.tscn`.
+`plan.md` is the design source of truth and holds the milestones and status log.
+The near-term order is: a runnable Windows build, touch controls for Android,
+then a first public release. Nothing is promised before it is tested.
 
-### Play on Android (development build)
+## Build from source (for developers)
 
-There is no store release yet. The project can build a debug APK, but **touch
-controls are not built yet**, so the app starts and shows the menu while the
-phone has no way to move or look. Treat it as a foundation build, not a playable
-port.
-
-To build it you need Godot 4.7.2 export templates, the Android SDK
-(platform-tools, build-tools 34.0.0, platform android-34) and JDK 17:
+Requirements: Godot 4.7.2 Standard. The project has no other dependencies, no
+package manager and no network calls.
 
 ```sh
-export JAVA_HOME="D:/Android/jdk17/jdk-17.0.21.1+2"
-export ANDROID_HOME="D:/Android/sdk"
-export PATH="$ANDROID_HOME/platform-tools:$JAVA_HOME/bin:$PATH"
-"/d/Godot/Godot_v4.7.2-stable_win64_console.exe" --headless --path "D:/Self Study programming/FreeBun" --export-debug "Android" "build/android/freebun-dev.apk"
+# open the project in the editor
+godot --path . -e
+
+# or run the game directly
+godot --path .
 ```
 
-Install it with `adb install -r build/android/freebun-dev.apk`, or copy the APK
-to the phone and open it (allow installs from unknown sources). The APK is
-arm64 only, min Android 7.0 (SDK 24), landscape.
-
-## How to play
-
-You are a small robot with two looting buddies. Fill the quota, then get out.
-
-1. **Pick a map and a difficulty** on the main menu, or in the Preparation Hub.
-2. **Grab loot.** Aim at an item and press **E**. Heavy items need a second
-   carrier: hold **E** and a buddy walks over to lift the other side.
-3. **Carry it to the green pad.** The pad counts only the value that physically
-   sits on it. The cart holds more than your hands: tow it with **E**.
-4. **Hit the quota, then step on the pad** to end the run. Press **G** on the pad
-   to leave early with less money.
-5. **Spend the money** in the Upgrade Shop (permanent) or the Preparation Hub
-   (supplies for the next run).
-6. **Win** and the quota grows by 30%, the next map unlocks, and delivered items
-   stay in the museum even when you miss the quota.
-
-Buddies: **Z** fetch, **X** stay, **C** distract, **V** regroup. **H** asks for
-energy. **Enter** opens a typed chat with them.
-
-Energy: sprinting drains it. A close buddy can hand you 25 of its own charge.
-Supplies: **R** uses a med kit when hurt, then a battery when low on energy.
-
-Monsters see you and hear you. Crouch behind cover, hide in crates, and throw
-something to make noise somewhere else. Death is not the end: you reboot at the
-start and the timer keeps running.
-
-Tips: the pad beacon is visible from far away, the cart saves many trips, and
-the museum keeps what you delivered even on a failed run.
-
-### Save file
-
-Progress is stored locally with `ConfigFile` at
-`%APPDATA%\Godot\app_userdata\FreeBun\save.cfg` (Windows), containing `money`,
-`quota`, `level_index`, upgrade levels (including cart upgrades), the `museum`
-collection, run statistics and the supplies bought in the hub (`[items]`).
-
-### Headless validation
+Headless checks used before any claim (they prove the code runs, not that it
+feels right):
 
 ```sh
-"/d/Godot/Godot_v4.7.2-stable_win64_console.exe" --headless --path "D:/Self Study programming/FreeBun" --import
-"/d/Godot/Godot_v4.7.2-stable_win64_console.exe" --headless --path "D:/Self Study programming/FreeBun" --quit-after 3600
+godot --headless --path . --import
+godot --headless --path . --quit-after 2400   # about 40 seconds
 ```
 
-`--quit-after N` counts frames at 60 fps (`3600` ≈ 60 s). Headless runs prove
-the code runs without errors; they do not prove feel or UI quality.
+The project is plain GDScript. `scenes/` holds the scenes, `scripts/` the code,
+`assets/` the original audio, icons and screenshots.
 
-## Project layout
+### Project documents
 
-```
-scenes/
-  main.tscn              # Main + LevelRoot, Player, two Buddies, HUD, RunEnd, Shop,
-                         # MapSelect, PauseMenu, MainMenu, SettingsMenu
-  level/level_01..06.tscn
-  cart.tscn              # towable hand-cart, spawned in every level
-  player/player.tscn
-  loot/                  # box / vase / statue / scarab / safe / sarcophagus
-  monster/monster.tscn
-  buddy/buddy.tscn
-  hide/hide_spot.tscn
-  ui/                    # hud, run_end, shop, map_select, menus
-scripts/
-  game_manager.gd        # level loading, run flow, save, shop wiring
-  player.gd / grabber.gd
-  loot.gd / cart.gd / buddy.gd / monster.gd / nav_route.gd / nav_baker.gd
-  hud.gd / run_end.gd / shop.gd / upgrades.gd / levels.gd
-  ui_theme.gd            # autoload: global menu/HUD theme (gold/teal palette)
-  settings.gd / sfx.gd / music.gd / noise_bus.gd  # autoloads
-  level_dressing.gd / clay_kit.gd / extraction_zone.gd / hide_spot.gd
-assets/
-  audio/music, audio/sfx, previews, branding, CREDITS.md
-icon.png                 # app/window icon (clay bunny + golden scarab)
-```
+- [`AGENTS.md`](AGENTS.md): full technical handoff. Scene wiring, script APIs,
+  collision layers, tuning tables.
+- [`plan.md`](plan.md): design pillars, architecture decisions, milestones and
+  the status log with what is verified and what is not.
+- [`assets/CREDITS.md`](assets/CREDITS.md): where every asset comes from.
 
-- **`plan.md`** is the design source of truth: pillars, architecture, tuning,
-  milestones and status log.
-- **`AGENTS.md`** is the full handoff doc for AI agents or humans: scene wiring,
-  collision layers, script APIs, tuning tables, troubleshooting.
+## License
 
-## Design notes
+MIT. This covers the code and the original assets in this repository (art,
+audio, icon, screenshots). See [`LICENSE`](LICENSE).
 
-- All levels share the same interior wall/doorway skeleton so `NavRoute` room
-  routing keeps working; outer bounds may grow (The Pyramid is 90 x 70 m).
-- Carrying uses a PD force controller (Godot 4.7 has no `SpringJoint3D`); the
-  wobble is intentional.
-- Two-carrier loot applies one combined PD force toward the average of both
-  hold points, so the item floats between the player and the buddy.
-- The cart is an upright `RigidBody3D` towed by the same PD approach (force +
-  yaw torque), not a joint; its collision box is slimmed to 1.0 m wide (visuals
-  1.3 m) so it clears the 2 m doorways, and it lane-centres itself when it
-  catches a jamb. Its bed holds loot, and reaching the pad dumps the cargo onto
-  it automatically.
-- The Pyramid is 90 x 70 m (6,300 m²) with the same interior doorway skeleton
-  as every other map, so bots can still route across it.
-- Monsters path on a runtime-baked `NavigationMesh`; buddies use the baked mesh
-  with a `NavRoute` doorway fallback.
-- Monsters arrive in waves: one starts active, the rest are parked off-map and
-  released every 65–95 s (first at 45 s) at a navmesh point far from the player.
-- Crouching lowers the head, and monsters raycast at the head point, so real
-  low cover blocks their vision (plus a 45% sight-range cut).
-- Surfaces use procedural noise albedo/normal maps with triplanar UVs — no
-  texture files, no third-party art.
-- Music/SFX are original pre-rendered WAVs generated for FreeBun, so there is
-  no third-party licensing risk.
-- Upgrades are applied when the next run loads, not mid-run.
-
-## Legal / assets
-
-This is an original project. Do not add the name, logo, designs, sounds or store
-copy of any existing game. Every third-party asset must be logged in
-[`assets/CREDITS.md`](assets/CREDITS.md) with name, author, license and URL.
+All content is original. FreeBun is inspired by the loot-and-extract loop of
+games such as R.E.P.O., but it uses no names, art, audio or code from them. If
+you add a third-party asset, record it in `assets/CREDITS.md` with its name,
+author, license and URL.

@@ -2,12 +2,29 @@
 .godot/
 *.tmp
 
-# Exports
+# Exports and builds
 build/
 export/
 *.pck
 *.zip
+*.apk
+*.aab
+*.idsig
+
+# Editor / tool folders (local only)
+feature_profiles/
+script_templates/
+text_editor_themes/
+
+# Agent and chat helpers
+.freebuff/
+.cloud-attachments/
+
+# Screenshots taken by scripts during a test run
+screenshot_*.png
+shot_*.png
 
 # OS / editor junk
 .DS_Store
 Thumbs.db
+*.swp

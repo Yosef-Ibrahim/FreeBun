@@ -740,6 +740,13 @@ system, shop/upgrade flow and save file instead of adding parallel ones.
 
 ## 14. Status log
 
+- 2026-12-13 — Community Phase C1 (branch `feature/open-source-community`):
+  README rewritten as a landing page (player path first, honest platform table,
+  feedback and contribution paths, no invented downloads or community), MIT
+  `LICENSE` for code and original assets, four real 1280x720 screenshots in
+  `assets/screenshots/`, and `.gitignore` extended for builds, editor folders and
+  local agent files.
+
 - 2026-12-13 — Hide-crate exit hardening + surface pass 1. `exit_hide()` used one
   fixed point, so a crate against a wall or prop could drop the player inside
   solid geometry. It now remembers the entry point and picks the first free stand
