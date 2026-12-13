@@ -740,6 +740,14 @@ system, shop/upgrade flow and save file instead of adding parallel ones.
 
 ## 14. Status log
 
+- 2026-12-13 — Scare pass 1: first-person hands are smaller dark gloves with
+  four fingers each; monsters are darkened, with back thorns, shoulder spikes,
+  foot claws, long fangs and a burning red eye; the Pyramid hall gets a colonnade
+  (4 x 3 stone columns), banners on the side walls, two seated statues and rubble
+  (mesh only, no collision, so the nav mesh is unchanged). Verified on screen:
+  hall view 131 fps, no script errors. Not verified: how the monsters read up
+  close, and the hall still looks sparse from some angles.
+
 - 2026-12-13 — Visual pass 2 (all six maps through the shared dressing): two more
   ceiling lamps (7 total, the two centre ones cast shadows), four low wall lamps,
   wall conduits on the long walls, vertical corner pipes, hazard paint at every

@@ -65,7 +65,8 @@ var damage_taken_multiplier := 1.0
 func _ready() -> void:
 	grabber = $Grabber
 	# The clay fists were huge: they covered the lower half of the screen.
-	viewmodel.scale = Vector3(0.78, 0.78, 0.78)
+	viewmodel.scale = Vector3(0.62, 0.62, 0.62)
+	_style_hands()
 	spawn_position = global_position
 	head_base_y = head.position.y
 	left_base_pos = left_hand.position
@@ -76,6 +77,33 @@ func _ready() -> void:
 	Settings.settings_changed.connect(_apply_settings)
 	health_changed.emit(hp, max_hp)
 	energy_changed.emit(energy, max_energy)
+
+## Dark leather gloves with visible fingers. The old viewmodel was one pale
+## sphere per hand, which read as a blob on screen.
+func _style_hands() -> void:
+	var glove := StandardMaterial3D.new()
+	glove.albedo_color = Color(0.23, 0.2, 0.18)
+	glove.roughness = 0.6
+	var finger_mesh := BoxMesh.new()
+	finger_mesh.size = Vector3(0.04, 0.062, 0.11)
+	for hand in [left_hand, right_hand]:
+		for part in hand.get_children():
+			if part is MeshInstance3D:
+				(part as MeshInstance3D).material_override = glove
+		for i in 4:
+			var finger := MeshInstance3D.new()
+			finger.mesh = finger_mesh
+			finger.material_override = glove
+			finger.position = Vector3(-0.068 + float(i) * 0.045, 0.055, -0.085)
+			finger.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			hand.add_child(finger)
+			var tip := MeshInstance3D.new()
+			tip.mesh = finger_mesh
+			tip.material_override = glove
+			tip.position = finger.position + Vector3(0, -0.018, -0.085)
+			tip.scale = Vector3(0.9, 0.85, 0.9)
+			tip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			hand.add_child(tip)
 
 func _apply_settings() -> void:
 	mouse_sensitivity = Settings.mouse_sensitivity

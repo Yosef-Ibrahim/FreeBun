@@ -13,6 +13,8 @@ static func build_buddy(root: MeshInstance3D, rusty: bool, base: Color) -> Dicti
 
 static func build_monster(root: MeshInstance3D, watcher: bool, base: Color,
 		egyptian := false) -> Dictionary:
+	# Darker clay reads as night creature instead of a toy.
+	base = base.darkened(0.34)
 	var rig: Dictionary
 	if watcher:
 		rig = _build_watcher(root, base)
@@ -20,6 +22,7 @@ static func build_monster(root: MeshInstance3D, watcher: bool, base: Color,
 		rig = _build_listener(root, base)
 	_add_tail(root, base)
 	_add_toes(root, base)
+	_scary_details(root, base, watcher)
 	if egyptian:
 		_add_egyptian(rig, root, watcher)
 	return rig
@@ -492,3 +495,40 @@ static func _box(w: float, h: float, d: float) -> BoxMesh:
 	var m := BoxMesh.new()
 	m.size = Vector3(w, h, d)
 	return m
+
+## Thorns, claws, long fangs and one burning eye, so a monster in a dark room
+## reads as a threat from far away.
+static func _scary_details(root: MeshInstance3D, base: Color, watcher: bool) -> void:
+	var bone := Color(0.86, 0.84, 0.74)
+	var ink := Color(0.05, 0.03, 0.03)
+	var ember := Color(0.95, 0.16, 0.08)
+	# Spine of thorns down the back.
+	for i in 4:
+		var y := 0.28 + float(i) * 0.26
+		var size := 0.26 - float(i) * 0.03
+		_add(root, _cylinder(0.005, 0.06, size, 6), bone,
+			Vector3(0, y, 0.52 + float(i) * 0.02), Vector3(-0.45, 0, 0),
+			Vector3.ONE, 0.55, false)
+	# Shoulder spikes.
+	_add(root, _cylinder(0.004, 0.05, 0.34, 6), bone,
+		Vector3(-0.42, 0.72, 0.16), Vector3(-0.2, 0, 0.6), Vector3.ONE, 0.55, false)
+	_add(root, _cylinder(0.004, 0.05, 0.34, 6), bone,
+		Vector3(0.42, 0.72, 0.16), Vector3(-0.2, 0, -0.6), Vector3.ONE, 0.55, false)
+	# Long claws on the front feet.
+	for side in [-1.0, 1.0]:
+		for i in 3:
+			_add(root, _cylinder(0.004, 0.035, 0.16, 5), bone,
+				Vector3(side * (0.16 + float(i) * 0.1), -0.62, -0.34),
+				Vector3(1.2, 0, 0), Vector3.ONE, 0.5, false)
+	# Fangs and a burning eye.
+	var eye_z := -0.66 if watcher else -0.52
+	_add(root, _sphere(0.1, 0.2, 10, 5), ember, Vector3(0, 0.9, eye_z),
+		Vector3.ZERO, Vector3(1, 1, 0.6), 0.2, false, 2.6)
+	for i in 3:
+		_add(root, _cylinder(0.002, 0.022, 0.14, 5), bone,
+			Vector3(-0.11 + float(i) * 0.11, 0.44, -0.55), Vector3(PI, 0, 0),
+			Vector3.ONE, 0.4, false)
+	_add(root, _sphere(0.03, 0.06, 6, 4), ink, Vector3(0.02, 0.2, -0.5),
+		Vector3.ZERO, Vector3(1, 2.2, 1), 0.3, false)
+	_add(root, _sphere(0.028, 0.056, 6, 4), ink, Vector3(-0.06, 0.18, -0.5),
+		Vector3.ZERO, Vector3(1, 1.6, 1), 0.3, false)

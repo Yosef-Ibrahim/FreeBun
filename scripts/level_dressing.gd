@@ -710,6 +710,7 @@ func _build_look_extras() -> void:
 			_build_toys()
 		Look.PYRAMID:
 			_build_pyramid()
+			_build_hall_dressing()
 
 func _build_rugs() -> void:
 	var rug := prop_color.darkened(0.5)
@@ -988,3 +989,59 @@ func _fire_point(pos: Vector3, rot_y: float) -> void:
 		pos + Vector3(0, 1.06, 0), 0.6)
 	_add_mesh(_box(Vector3(0.5, 0.06, 0.28)), Color(0.35, 0.34, 0.32),
 		pos + Vector3(0, 0.42, 0), 0.6, Vector3(0, rot_y, 0), Vector3.ONE, 0.0, "metal")
+
+## The Pyramid hall was a bare box. Rows of stone columns, hanging banners and
+## seated statues give it scale and depth. Mesh only, no collision, so the nav
+## mesh and every path stay exactly as they are.
+func _build_hall_dressing() -> void:
+	var stone := wall_color.lightened(0.14)
+	var stone_dark := wall_color.darkened(0.22)
+	var gold := Color(1.0, 0.82, 0.34)
+	var cloth := Color(0.42, 0.12, 0.1)
+	var glyph := Color(0.28, 0.86, 0.7)
+	for x in [-24.0, -12.0, 12.0, 24.0]:
+		for z in [11.0, 19.0, 27.0]:
+			_column(Vector3(x, 0, z), stone, stone_dark, glyph)
+	for z in [10.0, 16.0, 22.0, 28.0]:
+		_banner(Vector3(-34.5, ceiling_height - 0.2, z), cloth, gold)
+		_banner(Vector3(34.5, ceiling_height - 0.2, z), cloth, gold)
+	_statue(Vector3(-32, 0, 9), stone, gold)
+	_statue(Vector3(32, 0, 9), stone, gold)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 777
+	for i in 10:
+		var p := Vector3(rng.randf_range(-40, 40), 0, rng.randf_range(9, 32))
+		if Vector2(p.x, p.z).distance_to(Vector2(0, 14)) < 4.0:
+			continue
+		_add_mesh(_sphere(rng.randf_range(0.35, 0.8)), stone_dark,
+			p + Vector3(0, 0.12, 0), 0.98, Vector3.ZERO,
+			Vector3(1.6, 0.45, 1.3))
+
+func _column(base: Vector3, stone: Color, dark: Color, glyph: Color) -> void:
+	var height := ceiling_height - 0.4
+	_add_mesh(_box(Vector3(1.1, 0.3, 1.1)), dark, base + Vector3(0, 0.15, 0), 0.95)
+	_add_mesh(_cyl(0.42, 0.48, height, 12), stone,
+		base + Vector3(0, height * 0.5 + 0.3, 0), 0.92)
+	_add_mesh(_box(Vector3(1.0, 0.28, 1.0)), dark,
+		base + Vector3(0, height + 0.45, 0), 0.95)
+	_add_mesh(_cyl(0.46, 0.46, 0.08, 12), glyph,
+		base + Vector3(0, height * 0.62, 0), 0.4, Vector3.ZERO, Vector3.ONE, 1.4)
+	for i in 3:
+		_add_mesh(_box(Vector3(0.62, 0.05, 0.02)), glyph,
+			base + Vector3(0, 1.1 + float(i) * 0.9, -0.47), 0.4,
+			Vector3(0, 0, 0.1), Vector3.ONE, 1.2)
+
+func _banner(top: Vector3, cloth: Color, gold: Color) -> void:
+	_add_mesh(_box(Vector3(0.08, 0.08, 1.1)), gold, top, 0.5)
+	_add_mesh(_box(Vector3(0.05, 1.1, 0.95)), cloth, top + Vector3(0, -0.55, 0), 0.98)
+	_add_mesh(_box(Vector3(0.06, 0.34, 0.45)), gold, top + Vector3(0, -0.5, 0), 0.45)
+
+func _statue(base: Vector3, stone: Color, gold: Color) -> void:
+	_add_mesh(_box(Vector3(1.6, 0.5, 1.6)), stone, base + Vector3(0, 0.25, 0), 0.95)
+	_add_mesh(_box(Vector3(1.1, 1.9, 0.9)), stone, base + Vector3(0, 1.45, 0), 0.92)
+	_add_mesh(_sphere(0.42), stone, base + Vector3(0, 2.7, 0), 0.92)
+	_add_mesh(_box(Vector3(1.3, 0.16, 1.0)), gold, base + Vector3(0, 3.1, 0), 0.4)
+	_add_mesh(_box(Vector3(0.7, 1.2, 0.14)), stone, base + Vector3(-0.75, 1.6, 0), 0.92,
+		Vector3(0, 0, 0.12))
+	_add_mesh(_box(Vector3(0.7, 1.2, 0.14)), stone, base + Vector3(0.75, 1.6, 0), 0.92,
+		Vector3(0, 0, -0.12))
