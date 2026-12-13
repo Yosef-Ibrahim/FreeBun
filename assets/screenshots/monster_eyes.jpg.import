@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://skxcuvy8jd3n"
-path="res://.godot/imported/storage_pad.jpg-bd08c8b8ff20dba96732fb38cf0d96bc.ctex"
+uid="uid://7laxjfmvy6"
+path="res://.godot/imported/monster_eyes.jpg-9bff1d86eb310b976e6160a9bbc3f6da.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/screenshots/storage_pad.jpg"
-dest_files=["res://.godot/imported/storage_pad.jpg-bd08c8b8ff20dba96732fb38cf0d96bc.ctex"]
+source_file="res://assets/screenshots/monster_eyes.jpg"
+dest_files=["res://.godot/imported/monster_eyes.jpg-9bff1d86eb310b976e6160a9bbc3f6da.ctex"]
 
 [params]
 

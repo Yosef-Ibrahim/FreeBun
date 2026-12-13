@@ -8,6 +8,10 @@ extends Node3D
 enum Look { STORAGE, COLD, VAULT, BOILER, ATTIC, PYRAMID }
 
 @export var look: Look = Look.STORAGE
+
+## Map props go under this node while `_build_map_details()` runs, so a test can
+## find them and only them.
+var _decor_root: Node3D = null
 @export var room_size := Vector2(44, 34)
 @export var wall_color := Color(0.56, 0.66, 0.62)
 @export var floor_color := Color(0.32, 0.26, 0.21)
@@ -91,7 +95,10 @@ func _add_mesh(mesh: Mesh, color: Color, pos: Vector3, rough := 0.9,
 	node.rotation = rot
 	node.scale = scl
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
+	if _decor_root != null:
+		_decor_root.add_child(node)
+	else:
+		add_child(node)
 	return node
 
 func _box(size: Vector3) -> BoxMesh:
@@ -1069,6 +1076,9 @@ func _build_map_details(half_x: float, half_z: float) -> void:
 	var spots := _wall_spots(half_x, half_z)
 	if spots.is_empty():
 		return
+	_decor_root = Node3D.new()
+	_decor_root.name = "MapDecor"
+	add_child(_decor_root)
 	match look:
 		Look.STORAGE:
 			_details_storage(spots)
@@ -1082,6 +1092,7 @@ func _build_map_details(half_x: float, half_z: float) -> void:
 			_details_attic(spots)
 		Look.PYRAMID:
 			_details_pyramid(spots)
+	_decor_root = null
 
 ## Storage: shelves stacked with cardboard boxes, pallets, a bucket.
 func _details_storage(spots: Array) -> void:
@@ -1089,11 +1100,11 @@ func _details_storage(spots: Array) -> void:
 		var s: Dictionary = spots[i]
 		var at := _wall_x(s.pos, 0.35)
 		_shelf_unit(at, -1.0 if s.pos.x > 0.0 else 1.0)
-		_pile_of_boxes(at + Vector3(0, 0, 1.6), s.rot, 3)
+		_pile_of_boxes(_wall_x(s.pos, 0.95) + Vector3(0, 0, 1.6), s.rot, 3)
 	for i in range(3, mini(5, spots.size())):
 		var s2: Dictionary = spots[i]
-		var at2 := _wall_x(s2.pos, 0.6)
-		_pallet(at2, s2.rot)
+		var at2 := _wall_x(s2.pos, 0.95)
+		_pallet(at2, 0.0)
 		_pile_of_boxes(at2 + Vector3(0, 0.2, 0), s2.rot, 2)
 	_bucket(_wall_x(spots[0].pos, 0.9) + Vector3(0, 0, 0.9))
 
@@ -1108,8 +1119,8 @@ func _details_cold(spots: Array) -> void:
 			at + Vector3(0.1, 1.45, -0.1), 0.12)
 	for i in range(4, mini(6, spots.size())):
 		var s2: Dictionary = spots[i]
-		var at2 := _wall_x(s2.pos, 0.5)
-		_pallet(at2, s2.rot)
+		var at2 := _wall_x(s2.pos, 0.95)
+		_pallet(at2, 0.0)
 		_add_mesh(_box(Vector3(1.0, 0.8, 1.0)), Color(0.8, 0.86, 0.9),
 			at2 + Vector3(0, 0.55, 0), 0.7, Vector3(0, 0.3, 0), Vector3.ONE, 0.0, "wood")
 
@@ -1129,7 +1140,7 @@ func _details_vault(spots: Array) -> void:
 					-0.85 + float(col) * 0.85), 0.5)
 	for i in range(2, mini(5, spots.size())):
 		var s2: Dictionary = spots[i]
-		var at2 := _wall_x(s2.pos, 0.55)
+		var at2 := _wall_x(s2.pos, 0.95)
 		# A solid crate under the bars, so a stack never looks like it floats.
 		_add_mesh(_box(Vector3(1.0, 0.34, 1.1)), prop_color.darkened(0.3),
 			at2 + Vector3(0, 0.17, 0), 0.9, Vector3.ZERO, Vector3.ONE, 0.0, "wood")
@@ -1216,5 +1227,6 @@ func _pile_of_boxes(base: Vector3, rot: float, count: int) -> void:
 	for i in count:
 		var s := 0.55 + float(i % 2) * 0.15
 		_add_mesh(_box(Vector3.ONE * s), tones[i % tones.size()],
-			base + Vector3(float(i % 2) * 0.35, s * 0.5 + floorf(float(i) / 2.0) * s * 0.9, 0),
+			base + Vector3(0, s * 0.5 + floorf(float(i) / 2.0) * s * 0.9,
+				float(i % 2) * 0.35 * (1.0 if base.z >= 0.0 else -1.0)),
 			0.95, Vector3(0, rot + float(i) * 0.3, 0), Vector3.ONE, 0.0, "wood")

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ymtftdcdveym"
-path="res://.godot/imported/pyramid.jpg-9f38274ce5b74d5e411cf6917442666d.ctex"
+uid="uid://x607vwkxn0dg"
+path="res://.godot/imported/pyramid_hall.jpg-94438b737b1fe251e38492d3505684fc.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/screenshots/pyramid.jpg"
-dest_files=["res://.godot/imported/pyramid.jpg-9f38274ce5b74d5e411cf6917442666d.ctex"]
+source_file="res://assets/screenshots/pyramid_hall.jpg"
+dest_files=["res://.godot/imported/pyramid_hall.jpg-94438b737b1fe251e38492d3505684fc.ctex"]
 
 [params]
 

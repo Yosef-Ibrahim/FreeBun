@@ -48,11 +48,11 @@ or published at the time of writing, so no download link is offered here.
 
 | | |
 |---|---|
-| ![Storage room](assets/screenshots/storage.jpg) | ![Shelves and loot](assets/screenshots/storage_pad.jpg) |
-| ![The Pyramid](assets/screenshots/pyramid.jpg) | |
+| ![EYES, a one-eyed watcher](assets/screenshots/monster_eyes.jpg) | ![THE WARDEN in the Vault](assets/screenshots/monster_warden.jpg) |
+| ![THE PHARAOH in the Pyramid](assets/screenshots/monster_pharaoh.jpg) | ![The Pyramid hall](assets/screenshots/pyramid_hall.jpg) |
 
-These are real in-game screenshots of the current build, taken at 1280x720.
-Not a mockup, not a render.
+These are real in-game screenshots of the current build, taken at 1280x720
+from a fixed camera. Not a mockup, not a render.
 
 ## What is in it
 

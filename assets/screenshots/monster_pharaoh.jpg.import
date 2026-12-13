@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://tlp70e68gsm4"
-path="res://.godot/imported/storage.jpg-3c3c9049f7c92395349145cdc18ea60b.ctex"
+uid="uid://04xfo7u7y28s"
+path="res://.godot/imported/monster_pharaoh.jpg-3862f0e7e7416a5e56e01f36efa116fb.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/screenshots/storage.jpg"
-dest_files=["res://.godot/imported/storage.jpg-3c3c9049f7c92395349145cdc18ea60b.ctex"]
+source_file="res://assets/screenshots/monster_pharaoh.jpg"
+dest_files=["res://.godot/imported/monster_pharaoh.jpg-3862f0e7e7416a5e56e01f36efa116fb.ctex"]
 
 [params]
 
