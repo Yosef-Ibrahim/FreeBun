@@ -924,13 +924,11 @@ func _build_extra_details() -> void:
 			_hazard_strip(Vector3(px, 0.03, pz + (0.9 if pz > 0.0 else -0.9)), true)
 		else:
 			_hazard_strip(Vector3(px, 0.03, pz + 0.9), false)
-	_pallet(Vector3(-18.5, 0, -13.5), 0.2)
-	_pallet(Vector3(-18.5, 0.16, -13.5), 0.5)
-	_pallet(Vector3(17.0, 0, 15.0), -0.3)
-	_bucket(Vector3(9.0, 0, -16.0))
-	_bucket(Vector3(-4.0, 0, -16.4))
 	_wall_clock(Vector3(-7.0, 3.0, -half_z + 0.34), 0.0)
+	# The fire point stays on the same wall on every map: it is a shared prop,
+	# not map decor, so the player always finds it in the same place.
 	_fire_point(Vector3(half_x - 0.36, 0, -2.0), -PI * 0.5)
+	_build_map_details(half_x, half_z)
 	for spot in [Vector3(-half_x + 0.95, 2.2, -half_z * 0.65),
 			Vector3(half_x - 0.95, 2.2, half_z * 0.65),
 			Vector3(5.5, 2.2, half_z - 0.95),
@@ -1045,3 +1043,155 @@ func _statue(base: Vector3, stone: Color, gold: Color) -> void:
 		Vector3(0, 0, 0.12))
 	_add_mesh(_box(Vector3(0.7, 1.2, 0.14)), stone, base + Vector3(0.75, 1.6, 0), 0.92,
 		Vector3(0, 0, -0.12))
+
+## Wall spots for map props: close to an outer wall, facing the room, and kept
+## clear of the pad, the spawn area and the doorways. Props are mesh only, so a
+## misplaced one can never trap the player or block a path.
+func _wall_spots(half_x: float, half_z: float) -> Array:
+	var pad := _pad_position()
+	var spots: Array = []
+	# Interleaved order so the first few props of every map land in different
+	# parts of the room instead of all on one wall.
+	var zs := [-half_z + 2.6, 11.0, -half_z + 9.0, 3.0, half_z - 5.0]
+	for z in zs:
+		for side in [-1.0, 1.0]:
+			var p := Vector3(side * (half_x - 1.4), 0, z)
+			if absf(z - 7.0) < 3.0 or absf(z + 3.0) < 3.0:
+				continue
+			if Vector2(p.x, p.z).distance_to(Vector2(pad.x, pad.z)) < 5.0:
+				continue
+			if Vector2(p.x, p.z).distance_to(Vector2(0, half_z - 3.0)) < 5.0:
+				continue
+			spots.append({"pos": p, "rot": -PI * 0.5 * side})
+	return spots
+
+func _build_map_details(half_x: float, half_z: float) -> void:
+	var spots := _wall_spots(half_x, half_z)
+	if spots.is_empty():
+		return
+	match look:
+		Look.STORAGE:
+			_details_storage(spots)
+		Look.COLD:
+			_details_cold(spots)
+		Look.VAULT:
+			_details_vault(spots)
+		Look.BOILER:
+			_details_boiler(spots)
+		Look.ATTIC:
+			_details_attic(spots)
+		Look.PYRAMID:
+			_details_pyramid(spots)
+
+## Storage: shelves stacked with cardboard boxes, pallets, a bucket.
+func _details_storage(spots: Array) -> void:
+	for i in mini(3, spots.size()):
+		var s: Dictionary = spots[i]
+		_shelf_unit(s.pos + Vector3(0, 0, 0), 1.0 if s.rot > 0.0 else -1.0)
+		_pile_of_boxes(s.pos + Vector3(0, 0, 1.6), s.rot, 3)
+	for i in range(3, mini(5, spots.size())):
+		var s2: Dictionary = spots[i]
+		_pallet(s2.pos, s2.rot)
+		_pile_of_boxes(s2.pos + Vector3(0, 0.2, 0), s2.rot, 2)
+	_bucket(spots[0].pos + Vector3(0.9, 0, 0.9))
+
+## Cold storage: ice blocks and frosted crates along the walls.
+func _details_cold(spots: Array) -> void:
+	var ice := Color(0.62, 0.85, 0.95)
+	for i in mini(4, spots.size()):
+		var s: Dictionary = spots[i]
+		_add_mesh(_box(Vector3(1.5, 1.1, 1.3)), ice, s.pos + Vector3(0, 0.55, 0), 0.15)
+		_add_mesh(_box(Vector3(1.0, 0.7, 0.9)), ice.lightened(0.12),
+			s.pos + Vector3(0.1, 1.4, -0.1), 0.12)
+	for i in range(4, mini(6, spots.size())):
+		_pallet(spots[i].pos, spots[i].rot)
+		_add_mesh(_box(Vector3(1.0, 0.8, 1.0)), Color(0.8, 0.86, 0.9),
+			spots[i].pos + Vector3(0, 0.55, 0), 0.7, Vector3(0, 0.3, 0), Vector3.ONE, 0.0, "wood")
+
+## Vault: a bank of deposit boxes and stacks of gold bars.
+func _details_vault(spots: Array) -> void:
+	var steel := Color(0.42, 0.44, 0.46)
+	var gold := Color(1.0, 0.82, 0.32)
+	for i in mini(2, spots.size()):
+		var s: Dictionary = spots[i]
+		_add_mesh(_box(Vector3(0.24, 2.1, 2.8)), steel, s.pos + Vector3(0, 1.1, 0), 0.45,
+			Vector3(0, s.rot, 0), Vector3.ONE, 0.0, "metal")
+		for row in 4:
+			for col in 3:
+				_add_mesh(_box(Vector3(0.06, 0.28, 0.6)), steel.darkened(0.25),
+					s.pos + Vector3((-0.15 if s.rot < 0.0 else 0.15), 0.5 + float(row) * 0.5,
+					-0.85 + float(col) * 0.85), 0.5, Vector3(0, s.rot, 0))
+	for i in range(2, mini(5, spots.size())):
+		_pallet(spots[i].pos, spots[i].rot)
+		for row in 3:
+			for col in 2:
+				_add_mesh(_box(Vector3(0.34, 0.1, 0.18)), gold,
+					spots[i].pos + Vector3(-0.2 + float(col) * 0.4, 0.22 + float(row) * 0.11, 0),
+					0.25, Vector3(0, spots[i].rot, 0))
+
+## Boiler room: fat steam pipes, valve wheels and a pressure gauge on the walls.
+func _details_boiler(spots: Array) -> void:
+	var pipe := Color(0.44, 0.34, 0.28)
+	var brass := Color(0.72, 0.58, 0.28)
+	for i in mini(4, spots.size()):
+		var s: Dictionary = spots[i]
+		var along := Vector3(cos(s.rot), 0, -sin(s.rot))
+		_add_mesh(_cyl(0.22, 0.22, 3.4, 10), pipe,
+			s.pos + Vector3(0, 2.55, 0), 0.6,
+			Vector3(0, 0, PI * 0.5).rotated(Vector3.UP, s.rot), Vector3.ONE, 0.0, "metal")
+		_add_mesh(_cyl(0.26, 0.26, 0.3, 10), pipe.darkened(0.15),
+			s.pos + along * 1.2 + Vector3(0, 2.55, 0), 0.6)
+		_add_mesh(_cyl(0.34, 0.34, 0.05, 12), brass,
+			s.pos + along * 1.2 + Vector3(0, 2.55, 0), 0.4,
+			Vector3(0, 0, PI * 0.5).rotated(Vector3.UP, s.rot))
+		_add_mesh(_cyl(0.16, 0.16, 0.12, 12), brass,
+			s.pos + Vector3(0, 1.7, 0), 0.35, Vector3(0, 0, PI * 0.5))
+	for i in range(4, mini(6, spots.size())):
+		_add_mesh(_cyl(0.5, 0.5, 1.5, 12), pipe.darkened(0.1),
+			spots[i].pos + Vector3(0, 0.75, 0), 0.55, Vector3.ZERO, Vector3.ONE, 0.0, "metal")
+
+## Toy attic: a low shelf of blocks and a chest.
+func _details_attic(spots: Array) -> void:
+	var bright := [Color(0.9, 0.35, 0.35), Color(0.35, 0.55, 0.9), Color(0.95, 0.78, 0.25),
+		Color(0.45, 0.8, 0.45)]
+	for i in mini(4, spots.size()):
+		var s: Dictionary = spots[i]
+		_add_mesh(_box(Vector3(0.5, 1.0, 2.2)), prop_color.darkened(0.2),
+			s.pos + Vector3(0, 0.5, 0), 0.9, Vector3(0, s.rot, 0), Vector3.ONE, 0.0, "wood")
+		for k in 3:
+			_add_mesh(_box(Vector3(0.34, 0.34, 0.34)), bright[k % bright.size()],
+				s.pos + Vector3(0, 0.95, -0.7 + float(k) * 0.6), 0.8, Vector3(0, s.rot, 0))
+
+## Pyramid: sarcophagi, canopic urns and glowing glyph panels.
+func _details_pyramid(spots: Array) -> void:
+	var stone := wall_color.lightened(0.1)
+	var gold := Color(1.0, 0.82, 0.34)
+	var glyph := Color(0.28, 0.86, 0.7)
+	for i in mini(3, spots.size()):
+		var s: Dictionary = spots[i]
+		var at: Vector3 = s.pos
+		_add_mesh(_box(Vector3(1.05, 0.62, 2.2)), stone, at + Vector3(0, 0.31, 0), 0.92)
+		_add_mesh(_box(Vector3(0.9, 0.16, 2.0)), stone.lightened(0.06),
+			at + Vector3(0, 0.7, 0), 0.9, Vector3(0, s.rot, 0))
+		_add_mesh(_box(Vector3(0.34, 0.1, 2.1)), gold, at + Vector3(0, 0.79, 0), 0.35,
+			Vector3(0, s.rot, 0))
+		_add_mesh(_sphere(0.22), gold, at + Vector3(0, 0.84, 0.85), 0.3,
+			Vector3.ZERO, Vector3(1, 0.8, 1.3))
+	for i in range(3, mini(5, spots.size())):
+		var s2: Dictionary = spots[i]
+		_add_mesh(_box(Vector3(0.05, 1.6, 1.4)), stone.darkened(0.1),
+			s2.pos + Vector3(0, 1.9, 0), 0.95, Vector3(0, s2.rot, 0))
+		for k in 3:
+			_add_mesh(_box(Vector3(0.06, 0.12, 0.9)), glyph,
+				s2.pos + Vector3(0, 1.3 + float(k) * 0.4, 0), 0.4,
+				Vector3(0, s2.rot, 0), Vector3.ONE, 1.2)
+		_add_mesh(_cyl(0.18, 0.12, 0.5, 10), stone, s2.pos + Vector3(0.6, 0.25, 0.7), 0.9)
+		_add_mesh(_cyl(0.2, 0.14, 0.4, 10), gold, s2.pos + Vector3(0.9, 0.2, -0.2), 0.4)
+
+func _pile_of_boxes(base: Vector3, rot: float, count: int) -> void:
+	var tones := [prop_color, prop_color.darkened(0.12), prop_color.lightened(0.08)]
+	for i in count:
+		var s := 0.55 + float(i % 2) * 0.15
+		_add_mesh(_box(Vector3.ONE * s), tones[i % tones.size()],
+			base + Vector3(float(i % 2) * 0.35, s * 0.5 + floorf(float(i) / 2.0) * s * 0.9, 0),
+			0.95, Vector3(0, rot + float(i) * 0.3, 0), Vector3.ONE, 0.0, "wood")
