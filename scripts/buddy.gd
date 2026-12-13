@@ -47,11 +47,11 @@ var nav_timer := 0.0
 var nav_goal := Vector3.ZERO
 var active_destination := Vector3.ZERO
 var has_destination := false
-var stuck_timer := 0.0
 var sidestep_timer := 0.0
+var progress_timer := 0.0
+var progress_anchor := Vector3.ZERO
 var sidestep_dir := Vector3.ZERO
 var stuck_cycles := 0
-var ride_timer := 0.0
 var fear_cd := 0.0
 var flee_timer := 0.0
 var flee_from = null
@@ -78,6 +78,8 @@ var lines := [
 @onready var name_label: Label3D = $NameLabel
 
 func _ready() -> void:
+	add_to_group("buddy")
+	progress_anchor = global_position
 	energy = max_energy
 	base_mesh_y = mesh.position.y
 	var mat := StandardMaterial3D.new()
@@ -93,9 +95,11 @@ func _ready() -> void:
 func _build_look() -> void:
 	rig = ClayKit.build_buddy(mesh, style == Style.RUSTY, body_color)
 
-## True while a task should not be interrupted by a small energy hand-off.
+## True while a small energy hand-off must wait. Fetching, carrying light loot
+## and following are fine: the spark is a quick gesture and the buddy keeps
+## walking. Team lifts, distracting and fleeing are not fine.
 func is_busy() -> bool:
-	return state == State.CARRY or state == State.ASSIST or state == State.ASSIST_CARRY \
+	return state == State.ASSIST or state == State.ASSIST_CARRY \
 		or state == State.DISTRACT or state == State.FLEE
 
 func can_give_energy(target) -> bool:
@@ -235,6 +239,8 @@ func _physics_process(delta: float) -> void:
 			_state_flee(delta)
 
 	_face_motion(delta, global_position - before)
+	_update_progress(delta)
+	_separate_from_buddies()
 	_animate_rig(delta)
 
 func _state_follow(delta: float) -> void:
@@ -660,19 +666,6 @@ func _move_along_route(speed: float, delta: float) -> void:
 			return
 		_move_toward(route[route_index], 0.0, speed)
 
-	if velocity.length() < 0.2:
-		ride_timer = 0.0
-		stuck_timer += delta
-		if stuck_timer >= 0.8:
-			stuck_timer = 0.0
-			_start_sidestep()
-	else:
-		stuck_timer = maxf(stuck_timer - delta, 0.0)
-		ride_timer += delta
-		if ride_timer >= 0.8:
-			ride_timer = 0.0
-			stuck_cycles = 0
-
 func _nav_ready() -> bool:
 	if nav_ok:
 		return true
@@ -716,7 +709,7 @@ func _start_sidestep() -> void:
 	if not has_destination:
 		return
 	stuck_cycles += 1
-	sidestep_timer = 0.65
+	sidestep_timer = 0.9
 	var forward := active_destination - global_position
 	forward.y = 0.0
 	if forward.length() < 0.05:
@@ -729,9 +722,11 @@ func _start_sidestep() -> void:
 		if tangent.length() > 0.1:
 			dir = tangent.normalized()
 		else:
-			dir = normal.cross(Vector3.UP).normalized() * (1.0 if randf() < 0.5 else -1.0)
+			dir = normal.cross(Vector3.UP).normalized()
+			if dir.dot(forward) < 0.0:
+				dir = -dir
 	else:
-		dir = forward.cross(Vector3.UP).normalized() * (1.0 if randf() < 0.5 else -1.0)
+		dir = forward.cross(Vector3.UP).normalized()
 	sidestep_dir = dir
 	if stuck_cycles >= 4:
 		stuck_cycles = 0
@@ -762,17 +757,48 @@ func _recover_nudge() -> void:
 	velocity = Vector3.ZERO
 	_set_destination(active_destination)
 
+## Face the way the body really moved. The old velocity fallback made a blocked
+## buddy spin on the spot, because the intended velocity kept flipping.
 func _face_motion(delta: float, moved: Vector3) -> void:
 	var flat_speed := Vector3(moved.x, 0.0, moved.z).length() / maxf(delta, 0.0001)
-	var dir := Vector3.ZERO
-	if flat_speed > 0.4:
-		dir = moved
-	elif velocity.length() > 1.5:
-		dir = velocity
-	if dir.length() < 0.01:
+	if flat_speed < 0.3:
 		return
-	var target_yaw := atan2(-dir.x, -dir.z)
+	var target_yaw := atan2(-moved.x, -moved.z)
 	rotation.y = lerp_angle(rotation.y, target_yaw, minf(turn_speed * delta, 1.0))
+
+## Stuck detection uses real displacement, not the intended velocity: a buddy
+## pressed into a corner can hold full velocity while standing still.
+func _update_progress(delta: float) -> void:
+	if sidestep_timer > 0.0 or not _is_moving_state() or velocity.length() < 0.5:
+		progress_timer = 0.0
+		progress_anchor = global_position
+		return
+	progress_timer += delta
+	if progress_timer < 0.5:
+		return
+	var moved := global_position.distance_to(progress_anchor)
+	progress_timer = 0.0
+	progress_anchor = global_position
+	if moved < 0.25:
+		_start_sidestep()
+	else:
+		stuck_cycles = 0
+
+func _is_moving_state() -> bool:
+	return state == State.FOLLOW or state == State.FETCH or state == State.CARRY \
+		or state == State.ASSIST or state == State.DISTRACT or state == State.FLEE
+
+## The two buddies do not collide, so keep them from standing inside each other.
+func _separate_from_buddies() -> void:
+	for other in get_tree().get_nodes_in_group("buddy"):
+		if other == self or not is_instance_valid(other):
+			continue
+		var away: Vector3 = global_position - (other as Node3D).global_position
+		away.y = 0.0
+		var d := away.length()
+		if d < 0.001 or d >= 1.1:
+			continue
+		global_position += away.normalized() * minf((1.1 - d) * 0.5, 0.05)
 
 func _say(text: String) -> void:
 	comment.emit(text)

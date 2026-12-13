@@ -644,37 +644,33 @@ func _handle_buddy_orders() -> void:
 		if not ordered:
 			hud.show_subtitle("Both buddies are busy delivering.")
 
-## H: ask the closest available buddy for a spark. Buddies refuse when busy,
-## too far away, or low on their own charge - the HUD says which.
+## H: the closest buddy that can help gives a spark. Otherwise the HUD says
+## why the closest buddy could not.
 func _request_energy() -> void:
 	if player.energy_ratio() >= 0.95:
-		hud.show_item("Your energy is already full.")
+		hud.show_energy_note("Your energy is already full.")
 		return
 	var candidates: Array = []
 	for b in _buddies_by_distance(player.global_position):
 		if is_instance_valid(b):
 			candidates.append(b)
-	var spoke := false
 	for b in candidates:
-		if b.can_give_energy(player):
-			if b.give_energy(player):
-				spoke = true
-				hud.show_item("%s hands you %d energy." % [b.buddy_name, int(b.energy_gift)])
-				break
-	if spoke:
-		return
-	var closest = candidates[0] if not candidates.is_empty() else null
-	var reason := "No buddy nearby to help."
-	if closest != null:
-		if closest.is_busy():
-			reason = "%s is busy right now." % closest.buddy_name
-		elif closest.gift_timer > 0.0:
-			reason = "%s needs a moment before another spark." % closest.buddy_name
-		elif closest.energy < closest.energy_gift_cost:
-			reason = "%s is low on charge." % closest.buddy_name
-		elif closest.global_position.distance_to(player.global_position) > closest.gift_range:
-			reason = "Get closer to %s first." % closest.buddy_name
-	hud.show_item(reason)
+		if b.give_energy(player):
+			hud.show_energy_note("%s hands you %d energy." % [b.buddy_name, int(b.energy_gift)])
+			return
+	hud.show_energy_note(_energy_refusal(candidates[0] if not candidates.is_empty() else null))
+
+## Why a buddy said no, most useful reason first.
+func _energy_refusal(buddy) -> String:
+	if buddy == null:
+		return "No buddy nearby to help."
+	if buddy.global_position.distance_to(player.global_position) > buddy.gift_range:
+		return "Get closer to %s (within %dm)." % [buddy.buddy_name, int(buddy.gift_range)]
+	if buddy.is_busy():
+		return "%s is busy (%s)." % [buddy.buddy_name, str(buddy.status_text()).to_lower()]
+	if buddy.gift_timer > 0.0:
+		return "%s needs %ds before another spark." % [buddy.buddy_name, int(ceil(buddy.gift_timer))]
+	return "%s is low on charge (%d%%)." % [buddy.buddy_name, buddy.energy_percent()]
 
 ## R: use the most useful supply (med kit first when hurt, then battery).
 func _use_item() -> void:
@@ -766,7 +762,9 @@ func _energy_hint() -> String:
 	for b in buddies:
 		if is_instance_valid(b) and b.can_give_energy(player):
 			return "[H] %s can give you a spark" % b.buddy_name
-	return "Low energy: [R] use a supply (buy more in the Hub)"
+	if int(inventory.get("medkit", 0)) + int(inventory.get("battery", 0)) > 0:
+		return "Low energy: [R] use a supply"
+	return "Low energy: get close to a buddy and press [H]"
 
 func _update_buddy_hud() -> void:
 	for b in buddies:

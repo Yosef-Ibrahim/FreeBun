@@ -127,8 +127,10 @@ FreeBun/
   .gitignore               # ignores .godot/, exports, OS junk
   Play Game.bat
   Open Editor.bat
+  LICENSE                  # MIT, code and original assets
   assets/
     CREDITS.md             # asset attribution log (original CC0 WAVs + procedural visuals)
+    screenshots/*.jpg      # real 1280x720 in-game captures used by the README
     branding/              # full-res icon source (FreeBun_icon_1024.png)
     audio/music/*.wav      # 7 seamless looping tracks (menu + 6 maps)
     audio/sfx/*.wav        # 21 foley & comedy SFX files
@@ -285,6 +287,10 @@ Layer numbers in `project.godot` names:
   `aimed_hide_spot`; E calls `enter_hide(spot)` (teleports inside, crouches camera,
   blocks movement/actions, sets `hidden = true`), E/Q leaves via `exit_hide()`.
   Monsters ignore hidden players (`monster._can_see_player` checks `player.hidden`).
+  Leaving a crate is not a fixed teleport: `_free_stand_point()` tries the entry
+  point, the crate's front and the four sides, and returns the first point where
+  the player capsule does not touch world geometry (mask 1). Keep it that way: a
+  crate against a wall or another prop otherwise drops the player inside a solid.
 - Talk (T): `Sfx.play("talk")` + `NoiseBus.emit_noise` (radius 26 m, 2.5 s
   cooldown); emits `talked` (game_manager shows a subtitle).
 - Death: `alive = false`, drops loot, plays death sound, spawns `debris_count` (6)
@@ -316,7 +322,10 @@ Layer numbers in `project.godot` names:
 - Exports `base_value`, `display_name`, `break_speed`, `required_carriers`;
   vars `integrity`, `broken`, `carrier`, `carriers`, `claimed_by`, `delivered`.
   Join group `loot` in `_ready`.
-- Impact above `break_speed` degrades integrity; `get_value()` returns degraded
+- Impact above `break_speed` (4.5 m/s default; Safe/Sarcophagus 8, Scarab 7.5)
+  degrades integrity. `_last_speed` (recorded each physics frame) is used, not
+  the post-bounce velocity, so carried items really do lose value when you slam
+  them into a wall. `get_value()` returns degraded
   value. `carrier` is the current primary carrier; `carriers` is the full list
   (max `required_carriers`). `claimed_by` is a buddy reservation; `delivered` =
   inside pad.
@@ -377,13 +386,17 @@ Layer numbers in `project.godot` names:
   gets > 28 m away.
 - Movement uses `nav_route.gd` waypoints; route recomputed every 0.5 s in FOLLOW
   and whenever a target changes. Waypoints closer than 1.2 m are skipped.
-- Facing is smoothed (`turn_speed` 8, `_face_motion`) from the actual frame
-  displacement, not the intended velocity — this is what stops the "buddy
-  spins in place" artefact when direction intent flips while blocked.
-- Stuck recovery (`_move_along_route`): under 0.2 m/s for 0.8 s -> 0.65 s
-  sidestep along the blocking wall's tangent (via `_wall_normal()`); after 4
-  failed cycles `_recover_nudge()` hops to the closest navmesh point toward the
-  goal so a buddy wedged by the cart/crates/corners never jiggles forever.
+- Facing is smoothed (`turn_speed` 8, `_face_motion`) only from real frame
+  displacement; under 0.3 m/s it holds the current yaw. The old velocity
+  fallback made a blocked buddy spin in place, so do not bring it back.
+- Stuck recovery (`_update_progress`): under 0.25 m of real progress in 0.5 s
+  starts a 0.9 s sidestep along the blocking wall's tangent (deterministic
+  direction via `_wall_normal()`, no random flip); after 4 failed cycles
+  `_recover_nudge()` hops to the closest navmesh point toward the goal. This
+  uses displacement, not velocity: a wedged buddy can hold full velocity while
+  standing still.
+- Buddies join group `buddy` and `_separate_from_buddies()` pushes them apart
+  within 1.1 m (max 0.05 m per frame), so the two never stand inside each other.
 - Emits `comment(text)` for subtitles (idle barks + pickup/delivery lines).
 - Clay look: `style` export (`BOLT` / `RUSTY`). `_build_look()` runs in `_ready`
   and delegates to `ClayKit.build_buddy()`, which adds low-poly
@@ -668,7 +681,9 @@ Layer numbers in `project.godot` names:
 ### hud.gd
 - CanvasLayer with `StyleBoxFlat` panels. API used by game code:
   `set_energy(energy, max_energy)`, `set_supplies(medkits, batteries)`,
-  `show_item(text)` (pickup/toast popup), `set_mic_active(bool)` (reserved for a
+  `show_item(text)` (pickup/toast popup), `show_energy_note(text)`
+  (6 s readable energy result/refusal above the crosshair),
+  `set_mic_active(bool)` (reserved for a
   real recognizer; nothing turns it on today),
   `set_money(int)`, `set_quota(int)` (the run target), `set_difficulty(name, adapted)`,
   `on_pad_value_changed(value)`, `set_buddy_status(name, status, warm)`,
@@ -744,7 +759,11 @@ Layer numbers in `project.godot` names:
   (watcher -20, -30), THE WHISPER (listener 6, -6, hearing 34). All monsters use
   `roam_whole_map = true`. Extra outer pillars, crates and four far lamps keep
   the ring navigable and lit.
-- **Dressing layer:** every level has a `Dressing` node (`level_dressing.gd`)
+- **Dressing layer:** every level has a `Dressing` node (`level_dressing.gd`).
+  `_build_extra_details()` adds wall conduits, corner pipes, hazard paint at the
+  seven `DOORWAYS`, pallets, buckets, a wall clock and a fire point, plus four
+  low wall lamps. Seven ceiling lamps, the two centre ones cast shadows only (a
+  cost choice on `gl_compatibility`).
   with a `look` enum, palette exports and `room_size` (default 44 x 34; pyramid
   90 x 70). It adds the ceiling + beams, checker floor tiles, wall
   skirting/rail, hanging lamp fixtures, wall crates/barrels, theme props
@@ -768,7 +787,7 @@ Layer numbers in `project.godot` names:
 | Hold distance | 2.2 m |
 | Hold follow / damping / max force | 12 / 10 / 4000 |
 | Throw impulse | 8 x mass |
-| Break impact speed | 8 m/s |
+| Break impact speed | 4.5 m/s (Safe/Sarcophagus 8, Scarab 7.5) |
 | Loot value / mass | 20/2, 50/6, 120/12, scarab 200/8 |
 | Heavy Safe / Sarcophagus | $280/34 kg, $320/32 kg, 2 carriers |
 | Heavy speed mult (solo / team) | 0.62 / 0.82 |
@@ -851,7 +870,8 @@ Layer numbers in `project.godot` names:
     bar. Energy is per-run (never saved); death refills it on respawn.
   - `buddy.gd`: each buddy has its own `energy` (100), `energy_gift` 25,
     `energy_gift_cost` 30, regen 5/s, `gift_cooldown` 14 s, `gift_range` 4.5 m,
-    `is_busy()` (fetching/carrying/staying put is fine, carrying is not),
+    `is_busy()` (walking to fetch, carrying light loot and staying put are fine;
+    team lifts, distracting and fleeing are not),
     `can_give_energy(target)` and `give_energy(target)` which spawns a travelling
     energy arc (tween runs while paused) and calls `add_energy` on arrival.
     HUD shows each buddy's charge inside the buddy panel.

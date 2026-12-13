@@ -8,6 +8,9 @@ All assets in FreeBun are original and copyright-clean.
 ## 3D Visuals
 - All character models, props, and environments are built using original Godot engine primitives and procedural shaders/materials (`scripts/clay_kit.gd`, `scripts/level_dressing.gd`).
 
+## Screenshots
+- `assets/screenshots/*.jpg` are real in-game captures at 1280x720 taken from this build (MIT / Original).
+
 ## Branding
 - `icon.png` (512x512) and `assets/branding/FreeBun_icon_1024.png` are original artwork created for FreeBun (clay-toy bunny mascot with a golden scarab). No third-party characters or assets are used. CC0 / Original.
 

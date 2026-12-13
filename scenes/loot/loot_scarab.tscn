@@ -45,7 +45,7 @@ max_contacts_reported = 4
 script = ExtResource("1_loot")
 base_value = 200
 display_name = "Golden Scarab"
-break_speed = 9.0
+break_speed = 7.5
 
 [node name="Mesh" type="MeshInstance3D" parent="."]
 transform = Transform3D(1.15, 0, 0, 0, 0.75, 0, 0, 0, 1.5, 0, 0, 0)

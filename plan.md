@@ -555,10 +555,14 @@ system, shop/upgrade flow and save file instead of adding parallel ones.
   refills it, so energy is a within-run teamwork resource, not a currency.
 - **Buddy-assisted recharge.** Each buddy holds its own 100 charge, regens 5/s,
   gives 25 for 30 of its own charge, 14 s cooldown, 4.5 m range, and refuses
-  while carrying loot (`is_busy()`), out of range, flat or during cooldown.
+  only while team-lifting, distracting or fleeing (`is_busy()`), out of range,
+  flat or during cooldown. Walking to fetch and carrying light loot are fine,
+  so H works in the first seconds of a run.
   H (or typing "give me energy") spawns a visible arc from the buddy to the
   player; energy is added when it lands, so the transfer reads as a hand-off.
-  Refusals get a spoken/text line explaining which condition failed.
+  The result and any refusal stay 6 s in a dedicated HUD note (`show_energy_note`)
+  with the exact reason: busy and what it is doing, cooldown seconds, charge
+  percent, or the distance to walk.
 - **Supplies and hub economy.** `supplies.gd` (`Supplies`): med kit $60 (heal
   40), battery $80 (+50 energy), patch $120 (+20 max HP next run), sparkplug
   $100 (buddy regen x1.6 next run), boost $140 (+10% speed next run). Stack
@@ -605,7 +609,7 @@ system, shop/upgrade flow and save file instead of adding parallel ones.
 | Hold distance | 2.2 m |
 | Hold follow / damping / max force | 12 / 10 / 4000 |
 | Throw impulse | 8 × mass |
-| Break impact speed | 8 m/s |
+| Break impact speed | 4.5 m/s (Safe/Sarcophagus 8, Scarab 7.5) |
 | Loot base values | 20 / 50 / 120 / 200 |
 | Loot masses | 2 / 6 / 12 / 8 kg |
 | Heavy loot (Safe / Sarcophagus) | $280 / 34 kg, $320 / 32 kg, 2 carriers |
@@ -736,6 +740,54 @@ system, shop/upgrade flow and save file instead of adding parallel ones.
 
 ## 14. Status log
 
+- 2026-12-13 — Visual pass 2 (all six maps through the shared dressing): two more
+  ceiling lamps (7 total, the two centre ones cast shadows), four low wall lamps,
+  wall conduits on the long walls, vertical corner pipes, hazard paint at every
+  doorway, pallets, buckets, a wall clock and a fire point. Ambient light 0.95 ->
+  1.35, exposure 1.06 -> 1.12, lamps 1.15 -> 1.6. Before/after capture of Storage
+  at three fixed cameras: same frame rate (144 / 86 / 104 vs 144 / 90 / 106), so
+  the extra props and lights cost almost nothing. Not judged by a human yet.
+
+- 2026-12-13 — Loot is fragile now. The impact check read the velocity after
+  the contact had already bounced the item back, so carried loot almost never
+  broke. It now uses the speed from the previous physics frame. Default
+  `break_speed` 4.5 m/s (walking 5, sprinting 7), damage `clamp(over / 8, 0.08,
+  0.5)` per hit; Safe/Sarcophagus 8, Scarab 7.5. Probe: 3 m/s no damage,
+  5.5 m/s -12%, 9 m/s -38%.
+
+- 2026-12-13 — Community Phase C1 (branch `feature/open-source-community`):
+  README rewritten as a landing page (player path first, honest platform table,
+  feedback and contribution paths, no invented downloads or community), MIT
+  `LICENSE` for code and original assets, four real 1280x720 screenshots in
+  `assets/screenshots/`, and `.gitignore` extended for builds, editor folders and
+  local agent files.
+
+- 2026-12-13 — Hide-crate exit hardening + surface pass 1. `exit_hide()` used one
+  fixed point, so a crate against a wall or prop could drop the player inside
+  solid geometry. It now remembers the entry point and picks the first free stand
+  point (capsule shape query, world mask), with a null guard for a freed crate.
+  I could not reproduce a real freeze on the Pyramid map (all six crates entered
+  and left at 140 fps, no frame gap over 23 ms), so this hardens the likely cause
+  instead of a proven one. Visual pass 1: wall/floor/wood/metal albedo patterns
+  rebuilt with two noise layers (fine grain + faint stains) and style shapes
+  (planks, brush marks), normal maps made finer and weaker, texture repeats
+  smaller, a glow + contrast/saturation tune on the environment, hide crates got
+  plank lines and steel brackets, and the first-person fists are 22% smaller.
+- 2026-12-13 — Buddy spin fix (see the entry above this line).
+
+- 2026-12-11 — Buddy spin fix: both buddies could wedge on a crate and rotate
+  on the spot forever, overlapping under one name label. Stuck detection now
+  uses real displacement (0.25 m per 0.5 s) instead of velocity, the sidestep
+  direction is deterministic, facing ignores the intended velocity, and buddies
+  gently push apart within 1.1 m. Verified: 60 s soak with 0 frozen samples and
+  0 spin samples, worst gap 1.48 m, and both buddies delivered to the pad.
+- 2026-12-11 — Energy hand-off fix: a buddy that is only walking to fetch (or
+  carrying light loot) can now give a spark, so H works in the first seconds of
+  a run; only team lifts, distracting and fleeing refuse. The result and the
+  refusal reason now stay 6 s in a dedicated HUD note above the crosshair
+  instead of a 1.8 s popup, and the low-energy hint no longer tells you to
+  press R when you carry no supplies. Checked in the real game: FETCH and CARRY
+  allowed, ASSIST and DISTRACT refused, 20 -> 47.8 energy on a real gift.
 - 2026-12-11 — Energy + Hub + Buddy chat/voice: player stamina with HUD bar and
   low-energy prompt; buddy charge hand-off (arc, cooldown, range, busy/flat
   refusals); `supplies.gd` five-item economy with `[items]` save; `hub.tscn`

@@ -41,7 +41,7 @@ max_contacts_reported = 4
 script = ExtResource("1_loot")
 base_value = 320
 display_name = "Golden Sarcophagus"
-break_speed = 10.0
+break_speed = 8.0
 required_carriers = 2
 
 [node name="Mesh" type="MeshInstance3D" parent="."]

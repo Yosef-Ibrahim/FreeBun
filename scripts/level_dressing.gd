@@ -19,11 +19,12 @@ enum Look { STORAGE, COLD, VAULT, BOILER, ATTIC, PYRAMID }
 
 var _cache: Dictionary = {}
 
+## uv is metres per texture repeat: a bigger value paints the pattern smaller.
 const SURFACE_STYLES := {
-	"wall": {"seed": 11, "freq": 0.05, "contrast": 0.20, "normal": 1.2, "uv": 2.4},
-	"floor": {"seed": 23, "freq": 0.085, "contrast": 0.26, "normal": 1.8, "uv": 3.2},
-	"wood": {"seed": 37, "freq": 0.03, "contrast": 0.34, "normal": 2.2, "uv": 1.4},
-	"metal": {"seed": 51, "freq": 0.12, "contrast": 0.14, "normal": 0.8, "uv": 2.0},
+	"wall": {"seed": 11, "freq": 0.05, "contrast": 0.20, "normal": 0.9, "uv": 1.9},
+	"floor": {"seed": 23, "freq": 0.085, "contrast": 0.22, "normal": 1.2, "uv": 2.6},
+	"wood": {"seed": 37, "freq": 0.03, "contrast": 0.30, "normal": 1.6, "uv": 0.9},
+	"metal": {"seed": 51, "freq": 0.12, "contrast": 0.14, "normal": 0.7, "uv": 1.5},
 }
 
 const CRATE_SPOTS := [
@@ -36,7 +37,15 @@ const CRATE_SPOTS := [
 
 const LAMP_SPOTS := [
 	Vector3(0, 3.3, 11), Vector3(0, 3.3, 1), Vector3(-13, 3.3, -10),
-	Vector3(13, 3.3, -10),
+	Vector3(13, 3.3, -10), Vector3(-13, 3.3, 2), Vector3(13, 3.3, 2),
+	Vector3(0, 3.3, -13),
+]
+
+## Doorways from NavRoute: [x, z, opening along X].
+const DOORWAYS := [
+	[-13.0, 7.0, true], [0.0, 7.0, true], [13.0, 7.0, true],
+	[-13.0, -3.0, true], [0.0, -3.0, true], [13.0, -3.0, true],
+	[0.0, -10.0, false],
 ]
 
 func _ready() -> void:
@@ -52,6 +61,7 @@ func _ready() -> void:
 	_build_wall_details()
 	_build_big_props()
 	_build_clutter()
+	_build_extra_details()
 	_build_pad_beacon()
 
 func _mat(color: Color, rough := 0.9, emit := 0.0) -> StandardMaterial3D:
@@ -97,24 +107,53 @@ func _cyl(top: float, bottom: float, height: float, segments := 16) -> CylinderM
 	m.radial_segments = segments
 	return m
 
+## Albedo pattern per surface. Two noise layers (fine grain + large stains) plus
+## style shapes: planks and grain for wood, brush marks for metal, soft streaks
+## for plaster. One flat noise field read like sandpaper on every wall, which is
+## what made the rooms look cheap.
 func _noise_tex(style: String) -> ImageTexture:
 	var key := "alb|" + style
 	if _cache.has(key):
 		return _cache[key]
 	var st: Dictionary = SURFACE_STYLES[style]
-	var size := 128
-	var n := FastNoiseLite.new()
-	n.seed = int(st.seed)
-	n.frequency = float(st.freq)
-	n.noise_type = FastNoiseLite.TYPE_SIMPLEX
-	n.fractal_octaves = 4
-	n.fractal_gain = 0.55
+	var size := 256
 	var contrast := float(st.contrast)
+	var grain := FastNoiseLite.new()
+	grain.seed = int(st.seed)
+	grain.frequency = float(st.freq) * 0.3
+	grain.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	grain.fractal_octaves = 5
+	grain.fractal_gain = 0.5
+	var stain := FastNoiseLite.new()
+	stain.seed = int(st.seed) + 31
+	stain.frequency = maxf(float(st.freq) * 0.085, 0.005)
+	stain.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	stain.fractal_octaves = 3
 	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
 	for y in size:
 		for x in size:
-			var v := clampf(0.5 + n.get_noise_2d(float(x), float(y)) * contrast * 2.0, 0.0, 1.0)
-			img.set_pixel(x, y, Color(v, v, v))
+			var fx := float(x)
+			var fy := float(y)
+			var g := grain.get_noise_2d(fx, fy)
+			var b := stain.get_noise_2d(fx, fy)
+			var v := 0.5
+			match style:
+				"wood":
+					var band := fposmod(fy + g * 6.0, 32.0)
+					var seam := 1.0 if band < 2.0 else 0.0
+					v = 0.54 + sin(band * 0.42) * 0.05 + sin(fy * 1.7 + g * 5.0) * 0.035
+					v += g * 0.07 + b * 0.08 - seam * 0.2
+				"metal":
+					v = 0.5 + b * 0.1 + sin(fy * 0.22) * 0.045 + sin(fy * 2.1) * 0.012 + g * 0.03
+					if b > 0.42:
+						v -= 0.03
+				"floor":
+					v = 0.5 + g * 0.07 + b * 0.1 + sin(fx * 0.05) * 0.01
+				_:
+					# plaster: mostly level, faint damp patches, thin vertical streaks
+					v = 0.52 + g * 0.10 + b * 0.03
+					v += sin(fx * 0.045 + b * 3.0) * 0.012 + sin(fy * 0.03) * 0.008
+			img.set_pixel(x, y, Color(clampf(v, 0.0, 1.0), clampf(v, 0.0, 1.0), clampf(v, 0.0, 1.0)))
 	var tex := ImageTexture.create_from_image(img)
 	_cache[key] = tex
 	return tex
@@ -127,7 +166,7 @@ func _normal_tex(style: String) -> ImageTexture:
 	var size := 96
 	var n := FastNoiseLite.new()
 	n.seed = int(st.seed) + 7
-	n.frequency = float(st.freq) * 2.0
+	n.frequency = float(st.freq) * 5.0
 	n.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	var strength := float(st.normal)
 	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
@@ -157,7 +196,7 @@ func _surface_mat(color: Color, style: String, rough := 0.9, emit := 0.0) -> Sta
 	mat.uv1_scale = Vector3(uv, uv, uv)
 	mat.normal_enabled = true
 	mat.normal_texture = _normal_tex(style)
-	mat.normal_scale = clampf(float(st.normal) * 0.35, 0.1, 1.0)
+	mat.normal_scale = clampf(float(st.normal) * 0.16, 0.05, 1.0)
 	if emit > 0.0:
 		mat.emission_enabled = true
 		mat.emission = color
@@ -195,8 +234,16 @@ func _tune_environment() -> void:
 				env = Environment.new()
 				(child as WorldEnvironment).environment = env
 			env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-			env.tonemap_exposure = 1.06
-			env.ambient_light_energy = maxf(env.ambient_light_energy, 0.95)
+			env.tonemap_exposure = 1.12
+			env.ambient_light_energy = maxf(env.ambient_light_energy, 1.35)
+			env.glow_enabled = true
+			env.glow_intensity = 0.32
+			env.glow_strength = 1.0
+			env.glow_bloom = 0.04
+			env.glow_hdr_threshold = 1.15
+			env.adjustment_enabled = true
+			env.adjustment_contrast = 1.07
+			env.adjustment_saturation = 1.05
 			return
 
 func _build_ceiling() -> void:
@@ -270,7 +317,8 @@ func _build_wall_trim() -> void:
 
 func _build_lamps() -> void:
 	var shade := wall_color.darkened(0.5)
-	for spot in LAMP_SPOTS:
+	for index in LAMP_SPOTS.size():
+		var spot: Vector3 = LAMP_SPOTS[index]
 		var cord := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
 		cm.top_radius = 0.02
@@ -287,8 +335,13 @@ func _build_lamps() -> void:
 			spot + Vector3(0, -0.02, 0), 0.3, Vector3.ZERO, Vector3.ONE, 2.4)
 		var light := OmniLight3D.new()
 		light.light_color = lamp_color
-		light.light_energy = 0.95
-		light.omni_range = 9.0
+		light.light_energy = 1.6
+		light.omni_range = 11.0
+		light.omni_attenuation = 1.2
+		# Only the two centre lamps cast shadows: enough contact shadow for the
+		# rooms without paying for seven shadow maps on the compatibility renderer.
+		light.shadow_enabled = index < 2
+		light.shadow_bias = 0.05
 		light.position = spot + Vector3(0, -0.15, 0)
 		add_child(light)
 
@@ -842,3 +895,96 @@ func _build_pad_beacon() -> void:
 	light.omni_range = 9.0
 	light.position = Vector3(0, 2.0, 0)
 	pad.add_child(light)
+
+## Small set dressing that makes a room read as a real place: wall conduits,
+## hazard paint at every doorway, pallets, buckets, a clock, a fire point and
+## low wall lamps that add local pools of light.
+func _build_extra_details() -> void:
+	var half_x := room_size.x * 0.5
+	var half_z := room_size.y * 0.5
+	var pipe := Color(0.36, 0.35, 0.33)
+	for side in [-1.0, 1.0]:
+		_add_mesh(_cyl(0.06, 0.06, room_size.x - 3.0, 8), pipe,
+			Vector3(0, 2.95, side * (half_z - 0.42)), 0.6,
+			Vector3(0, 0, PI * 0.5), Vector3.ONE, 0.0, "metal")
+		for i in int(room_size.x / 6.0):
+			var x := -room_size.x * 0.5 + 3.0 + float(i) * 6.0
+			_add_mesh(_box(Vector3(0.1, 0.28, 0.16)), pipe.darkened(0.2),
+				Vector3(x, 2.95, side * (half_z - 0.42)), 0.7)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_add_mesh(_cyl(0.09, 0.09, 3.6, 8), pipe,
+				Vector3(sx * (half_x - 0.55), 1.8, sz * (half_z - 0.55)), 0.7,
+				Vector3.ZERO, Vector3.ONE, 0.0, "metal")
+	for door in DOORWAYS:
+		var px: float = door[0]
+		var pz: float = door[1]
+		if bool(door[2]):
+			_hazard_strip(Vector3(px, 0.03, pz + (0.9 if pz > 0.0 else -0.9)), true)
+		else:
+			_hazard_strip(Vector3(px, 0.03, pz + 0.9), false)
+	_pallet(Vector3(-18.5, 0, -13.5), 0.2)
+	_pallet(Vector3(-18.5, 0.16, -13.5), 0.5)
+	_pallet(Vector3(17.0, 0, 15.0), -0.3)
+	_bucket(Vector3(9.0, 0, -16.0))
+	_bucket(Vector3(-4.0, 0, -16.4))
+	_wall_clock(Vector3(-7.0, 3.0, -half_z + 0.34), 0.0)
+	_fire_point(Vector3(half_x - 0.36, 0, -2.0), -PI * 0.5)
+	for spot in [Vector3(-half_x + 0.95, 2.2, -half_z * 0.65),
+			Vector3(half_x - 0.95, 2.2, half_z * 0.65),
+			Vector3(5.5, 2.2, half_z - 0.95),
+			Vector3(-5.5, 2.2, -half_z + 0.95)]:
+		var lamp := OmniLight3D.new()
+		lamp.light_color = lamp_color
+		lamp.light_energy = 0.8
+		lamp.omni_range = 5.0
+		lamp.omni_attenuation = 1.4
+		lamp.position = spot
+		add_child(lamp)
+
+func _hazard_strip(pos: Vector3, along_x: bool) -> void:
+	var stripe := Color(0.86, 0.72, 0.18)
+	var dark := Color(0.12, 0.12, 0.12)
+	var length := 2.4
+	var count := 6
+	for i in count:
+		var t := -length * 0.5 + length * (float(i) + 0.5) / float(count)
+		var size := Vector3(length / float(count) - 0.02, 0.02, 0.3)
+		var p := pos + Vector3(t, 0, 0)
+		if not along_x:
+			size = Vector3(0.3, 0.02, length / float(count) - 0.02)
+			p = pos + Vector3(0, 0, t)
+		_add_mesh(_box(size), stripe if i % 2 == 0 else dark, p, 0.9)
+
+func _pallet(base: Vector3, yaw: float) -> void:
+	var wood := prop_color.darkened(0.28)
+	for i in 5:
+		_add_mesh(_box(Vector3(1.2, 0.06, 0.16)), wood,
+			base + Vector3(0, 0.14, -0.5 + float(i) * 0.25), 0.95, Vector3(0, yaw, 0))
+	for s in [-0.5, 0.0, 0.5]:
+		_add_mesh(_box(Vector3(0.16, 0.12, 1.2)), wood.darkened(0.18),
+			base + Vector3(s, 0.06, 0), 0.95, Vector3(0, yaw, 0))
+
+func _bucket(base: Vector3) -> void:
+	var colour := prop_color.darkened(0.1)
+	_add_mesh(_cyl(0.19, 0.15, 0.34, 10), colour, base + Vector3(0, 0.17, 0), 0.8,
+		Vector3.ZERO, Vector3.ONE, 0.0, "metal")
+	_add_mesh(_cyl(0.2, 0.2, 0.03, 10), colour.darkened(0.3),
+		base + Vector3(0, 0.35, 0), 0.6)
+
+func _wall_clock(pos: Vector3, rot_y: float) -> void:
+	_add_mesh(_cyl(0.32, 0.32, 0.06, 18), Color(0.18, 0.17, 0.16), pos, 0.7,
+		Vector3(PI * 0.5, 0, rot_y), Vector3.ONE, 0.0, "metal")
+	_add_mesh(_cyl(0.28, 0.28, 0.03, 18), Color(0.86, 0.84, 0.76), pos + Vector3(0, 0, 0.02), 0.9,
+		Vector3(PI * 0.5, 0, rot_y))
+	_add_mesh(_box(Vector3(0.03, 0.2, 0.01)), Color(0.1, 0.1, 0.1), pos + Vector3(0, 0.09, 0.04), 0.6)
+	_add_mesh(_box(Vector3(0.15, 0.03, 0.01)), Color(0.1, 0.1, 0.1), pos + Vector3(0.06, 0, 0.04), 0.6)
+
+func _fire_point(pos: Vector3, rot_y: float) -> void:
+	var red := Color(0.62, 0.12, 0.1)
+	_add_mesh(_cyl(0.12, 0.12, 0.55, 12), red, pos + Vector3(0, 0.75, 0), 0.55,
+		Vector3.ZERO, Vector3.ONE, 0.0, "metal")
+	_add_mesh(_cyl(0.05, 0.05, 0.12, 8), Color(0.2, 0.2, 0.2),
+		pos + Vector3(0, 1.06, 0), 0.6)
+	_add_mesh(_box(Vector3(0.5, 0.06, 0.28)), Color(0.35, 0.34, 0.32),
+		pos + Vector3(0, 0.42, 0), 0.6, Vector3(0, rot_y, 0), Vector3.ONE, 0.0, "metal")

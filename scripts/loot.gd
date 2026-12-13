@@ -2,7 +2,7 @@ extends RigidBody3D
 
 @export var base_value := 20
 @export var display_name := "Loot"
-@export var break_speed := 8.0
+@export var break_speed := 4.5
 @export var required_carriers := 1
 
 var integrity := 1.0
@@ -13,6 +13,7 @@ var delivered := false
 var carriers: Array = []
 var _carry_anchors: Dictionary = {}
 var _carry_tuning: Dictionary = {}
+var _last_speed := 0.0
 
 func _ready() -> void:
 	body_entered.connect(_on_body_entered)
@@ -21,13 +22,23 @@ func _ready() -> void:
 func _physics_process(_delta: float) -> void:
 	if carriers.size() >= 2:
 		_apply_team_force()
+	# Remember the speed BEFORE the contact pushes back. Reading only the
+	# post-impact velocity made carried items almost unbreakable.
+	_last_speed = linear_velocity.length()
 
-func _on_body_entered(_body: Node) -> void:
-	var speed := linear_velocity.length()
-	if speed < break_speed:
+## Any hit above `break_speed` costs value. A carried item that is slammed into
+## a wall at walking speed chips; a sprint hit or a throw really hurts.
+func _on_body_entered(body: Node) -> void:
+	var speed := maxf(_last_speed, linear_velocity.length())
+	if body is RigidBody3D:
+		speed = maxf(speed, (linear_velocity - (body as RigidBody3D).linear_velocity).length())
+	var over := speed - break_speed
+	if over <= 0.0:
 		return
-	NoiseBus.emit_noise(global_position, 16.0, self)
-	integrity = maxf(integrity - clampf((speed - break_speed) / 20.0, 0.05, 0.35), 0.0)
+	NoiseBus.emit_noise(global_position, clampf(8.0 + over * 2.0, 8.0, 24.0), self)
+	integrity = maxf(integrity - clampf(over / 8.0, 0.08, 0.5), 0.0)
+	if not broken:
+		Sfx.play("drop", randf_range(1.25, 1.45), -12.0)
 	if integrity <= 0.15 and not broken:
 		broken = true
 		Sfx.play("break", randf_range(0.9, 1.2), -6.0)
