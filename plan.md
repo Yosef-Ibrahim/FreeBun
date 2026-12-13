@@ -740,6 +740,12 @@ system, shop/upgrade flow and save file instead of adding parallel ones.
 
 ## 14. Status log
 
+- 2026-12-13 — Jump added to the player. Space jumps 1.12 m (measured in a
+  headless probe), one jump per air with a 0.12 s coyote window, so a crate lip
+  or a low ledge is reachable but no wall or doorway can be skipped. Bound to
+  Space and gamepad A, documented in the controls list, the help screen and
+  `AGENTS.md` tuning notes. Loot, monsters, saves and level layout untouched.
+
 - 2026-12-13 — Branch cleanup: `feature/open-source-community` pushed (two
   commits were unpushed), `feature/freebun-standalone-lan` and
   `feature/freebun-mobile` deleted locally and the stale

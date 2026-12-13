@@ -82,6 +82,7 @@ from a fixed camera. Not a mockup, not a render.
 |---|---|
 | Move / look | WASD / mouse |
 | Sprint / crouch | Shift / Ctrl |
+| Jump | Space |
 | Grab or release | E or right mouse button |
 | Throw / drop | Left mouse button / Q |
 | Tow the cart | E while looking at it |

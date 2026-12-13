@@ -103,6 +103,7 @@ say so in the same message.
 | Move | WASD |
 | Look | Mouse |
 | Sprint | Shift (hold) |
+| Jump | Space (about 1.1 m; one per air, small coyote window after a step) |
 | Crouch | Ctrl (hold; lowers head + quiet steps, breaks monster sight behind cover) |
 | Grab / release | E or RMB (toggle) |
 | Tow cart / let go | E while aiming at the cart (E or Q to let go) |

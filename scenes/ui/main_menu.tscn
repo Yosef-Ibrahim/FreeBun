@@ -136,7 +136,7 @@ size_flags_vertical = 3
 theme_type_variation = "InstrumentBody"
 autowrap_mode = 2
 custom_minimum_size = Vector2(550, 0)
-text = "Move/look: WASD and mouse  ·  Shift sprint  ·  Ctrl crouch  ·  Esc pause
+text = "Move/look: WASD and mouse  ·  Shift sprint  ·  Space jump  ·  Ctrl crouch  ·  Esc pause
 Grab/release: E or right-click  ·  Q drop  ·  left-click throws while carrying
 Hide: E at a crate  ·  T talk makes noise  ·  crouch behind cover
 Buddy orders: Z fetch  ·  X stay  ·  C distract  ·  V regroup  ·  H request energy

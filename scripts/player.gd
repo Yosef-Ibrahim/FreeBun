@@ -26,6 +26,10 @@ signal energy_changed(energy: float, max_energy: float)
 @export var max_energy := 100.0
 @export var sprint_drain := 12.0
 @export var energy_regen := 4.0
+## Jump: 4.6 m/s clears about 1.1 m, high enough for a crate lip or a low
+## ledge, not enough to skip a 2 m doorway wall.
+@export var jump_speed := 4.6
+@export var coyote_time := 0.12
 
 var hp := 100.0
 var energy := 100.0
@@ -51,6 +55,8 @@ var left_base_pos := Vector3.ZERO
 var right_base_pos := Vector3.ZERO
 var controls_enabled := true
 var speed_multiplier := 1.0
+var coyote_timer := 0.0
+var jumped_this_air := false
 ## Set by game_manager from the chosen difficulty (1.0 = baseline damage).
 var damage_taken_multiplier := 1.0
 
@@ -170,8 +176,18 @@ func _physics_process(delta: float) -> void:
 		_update_viewmodel(delta, false, false)
 		return
 	aimed_hide_spot = _find_aimed_hide_spot()
-	if not is_on_floor():
+	if is_on_floor():
+		coyote_timer = coyote_time
+		jumped_this_air = false
+	else:
+		coyote_timer = maxf(coyote_timer - delta, 0.0)
 		velocity.y -= gravity * delta
+	# Space jumps. A short coyote window keeps a jump working just after a step.
+	if Input.is_action_just_pressed("jump") and coyote_timer > 0.0 and not jumped_this_air:
+		velocity.y = jump_speed
+		coyote_timer = 0.0
+		jumped_this_air = true
+		Sfx.play("boing", 1.15, -20.0)
 	var want_crouch := Input.is_action_pressed("crouch") and is_on_floor()
 	if want_crouch != crouching:
 		crouching = want_crouch
