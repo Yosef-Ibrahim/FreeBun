@@ -740,6 +740,23 @@ system, shop/upgrade flow and save file instead of adding parallel ones.
 
 ## 14. Status log
 
+- 2026-12-13 — Follow-up backlog written in `BACKLOG.md` and the doable items
+  carried out: a kept headless dressing check (`tests/dressing_check.tscn`) that
+  proves no map prop passes a wall, sinks under the floor or floats on all six
+  maps; the pallet yaw on side walls fixed (it stuck 0.15 m into the wall);
+  `Backup Save.bat` / `Restore Save.bat`; and three new monster screenshots plus
+  a Pyramid hall shot for the README. Playtest, map balance, decor sound and the
+  branch cleanup are still open.
+
+- 2026-12-13 — Per-map wall dressing. `_build_map_details()` puts themed props on
+  wall spots chosen by `_wall_spots()`, which rejects doorway lanes (3 m), the pad
+  ring (5 m) and the spawn area, so nothing stands in a path. Storage gets packed
+  shelves; Cold Storage ice blocks; The Vault deposit boxes and gold stacks; The
+  Boiler Room steam pipes with valve wheels and tanks; The Toy Attic shelves of
+  blocks; The Pyramid sarcophagi, glyph panels and urns. Every prop is a
+  `MeshInstance3D` with no collision, so a misplaced one can never trap the
+  player. Checked on Storage, The Boiler Room and The Pyramid (81-115 fps).
+
 - 2026-12-13 — Scare pass 1: first-person hands are smaller dark gloves with
   four fingers each; monsters are darkened, with back thorns, shoulder spikes,
   foot claws, long fangs and a burning red eye; the Pyramid hall gets a colonnade
@@ -1323,9 +1340,10 @@ Android preset; keep UI responsive for 16:9, 18:9, 19.5:9 and tablet 4:3.
 
 ## 17. Visual redesign program — Phase V0 audit and plan (2026-12-11)
 
-> **Status:** audit complete, **no code changed**. Phase V1 is not started and
-> waits for approval. Branch for V1+: `feature/freebun-visual` (to be created
-> from `main`). Nothing here is committed or pushed.
+> **Status:** V1 HUD + main-menu first slice approved. V2 restyling of the
+> remaining existing UI screens is implemented and awaiting screenshot approval.
+> The new 3D hub and later art phases have not started. Do not push until every
+> phase is approved.
 
 ### 17.0 What was inspected
 
@@ -1572,6 +1590,22 @@ required loot.
 
 Per map: 3 story props, 6-9 lights, 8-10 doors total (including the current
 openings), one flickering fixture, one moving machine, one ambient loop.
+
+Map picker previews (2026-12-13): each card shows a 640x360 still taken from the
+map's own `hero` pose in `Levels.DEFS`, with no HUD and no monsters, so the six
+cards read as six places. Chosen angles:
+
+| Map | Hero angle |
+|---|---|
+| The Storage | from (-9, 2.4, -5) toward the NW corner: shelf of boxes, pad, wall lamp |
+| Cold Storage | from (6, 2.4, -8) toward the NE corner: ice blocks, pillars, pad glow |
+| The Vault | from (-12, 2.4, -8) toward the west wall: deposit boxes, crates |
+| The Boiler Room | from (12, 2.2, 8) toward the east wall: pipes and wall lamp |
+| The Toy Attic | from (-4, 2.4, -4) toward the NW corner: toy shelves, blocks, clock |
+| The Pyramid | from (0, 2.4, 30) down the hall axis: colonnade, banners, glyphs |
+
+The signature props named above (forklift, meat hooks, claw machine, gauge wall)
+do not exist yet; the previews show the dressing that is in the game today.
 Nothing touches loot placement, monster counts, pad position, time limits or the
 wall skeleton.
 
@@ -1604,16 +1638,19 @@ wall skeleton.
 | Phase | Scope | Key files | Acceptance |
 |---|---|---|---|
 | **V0** | This audit and plan | `plan.md` §17 | Documented, no code changed |
-| **V1** | Design tokens + HUD rebuild | `scripts/ui_theme.gd`, `scripts/hud.gd`, `scenes/ui/hud.tscn`, new `scripts/ui_tokens.gd` | No overlap at 1280x720, 1920x1080, 1024x768, 20:9; every current HUD API still called; screenshots attached |
-| **V2** | Materials + door system | `scripts/door.gd`, `scenes/props/door.tscn`, `scripts/interactable.gd`, `level_dressing.gd`, `level_01.tscn` (flagged) | All 6 states, 3 interruption cases, cart pass-through, bot pass-through, no trap; one map only |
-| **V3** | 3D hub | `scenes/hub/hub_world.tscn`, `scripts/hub_world.gd`, `scripts/station.gd`, `game_manager.gd` wiring | Walk in, use all 7 stations, close interface returns to walking, no duplicate economy, save unchanged |
-| **V4** | Main menu + map selection | `scenes/ui/main_menu.tscn`, `scripts/main_menu.gd`, `map_select.gd/.tscn` | Working buttons, live 3D background, six cards with preview/name/description/difficulty/time/loot |
-| **V5** | Shop, museum, results | `scenes/ui/{shop,museum,run_end}.tscn` and scripts | Same signals, same money/museum math, new presentation |
-| **V6** | Map pass, one map per approval | level scenes + `level_dressing.gd` + new props | Loot, monsters, pad, timers unchanged; frame budget met; camera walkthrough per map |
-| **V7** | QA + optimization | all of the above | Honest test report; desktop measured; mobile marked as simulated or NOT TESTED |
+| **V1** | Shared tokens + HUD and main-menu first slice | `scripts/ui_theme.gd`, `scripts/hud.gd`, `scenes/ui/{hud,main_menu}.tscn`, `scripts/main_menu.gd` | No measured overlap or clipping at 1280x720, 1920x1080, 1024x768 and 20:9; all 24 HUD methods/signatures retained; before/after screenshots; approval gate |
+| **V2** | Restyle remaining existing UI | Map select, shop, museum, run end, pause, settings, prep hub and buddy chat scenes/scripts | Existing signals/economy/save behavior preserved; responsive screenshots and approval gate |
+| **V3** | 3D preparation hub | `scenes/hub/hub_world.tscn`, `scripts/hub_world.gd`, station scenes and wiring | Existing panels act as stations; same economy/save behavior; screenshot and approval gate |
+| **V4** | Clay characters and first-person hands | `scripts/clay_kit.gd`, character scenes | Rig keys and gameplay preserved; smaller, lower, dimmer hands; map picker previews re-shot from the `Levels.DEFS` hero poses; screenshots and approval gate |
+| **V5** | Monster silhouettes | `scripts/clay_kit.gd`, `scripts/monster.gd`, monster scenes | Collision, attack reach, joke behaviors and timing unchanged; screenshots and approval gate |
+| **V6** | Maps and original loot content, one map per approval | Level scenes, `scripts/level_dressing.gd`, new procedural props | Shared wall skeleton, loot placement, pad and monster placement preserved; 6-9 lights, moving/flickering fixtures, frame budget and fixed-camera screenshots |
+| **V7** | Regression QA + optimization | All changed scenes/scripts | Isolated headless import and smoke/logic tests; no player-save changes; desktop measured; mobile marked simulated or NOT TESTED |
 
-Phase gates: each phase ends with a screenshot set, a headless regression run
-(save backed up and restored), and a STOP for approval.
+Phase gates: each phase ends with a before/after screenshot set, a headless
+regression run using an isolated test project, and a STOP for approval. Do not
+change gameplay, balance, save format, or existing audio behavior in this pass.
+The approved 3D hub, new original loot (including a two-carrier heavy item),
+and the retained towable cart do not change the existing lift/tow rules.
 
 ### 17.8 Risks
 
@@ -1633,18 +1670,51 @@ Phase gates: each phase ends with a screenshot set, a headless regression run
 7. **Visual regressions.** The game is currently playable; a fog or light pass
    can make loot unreadable. Contrast checks per map are part of V6.
 
-### 17.9 Decisions needed before V1
+### 17.9 Decisions recorded before V1
 
-1. Keep the existing 2D shop/hub/museum screens **as the station interfaces**
-   inside the 3D hub (recommended), or build new in-world panels?
-2. Should locked/powered doors ever gate loot, or stay decorative plus side-room
-   only (recommended: side rooms only, so difficulty does not change)?
-3. Ambient audio: allow a few CC0 loops in `assets/audio/ambient` (logged in
-   CREDITS), or synth-only like `sfx.gd`?
-4. Typography: add one OFL technical sans + one stencil display font
-   (recommended), or keep the built-in font?
-5. Reduce the clay viewmodel size by ~25 % in V1 (pure visual change)?
-6. Branch name `feature/freebun-visual` off `main` — confirm.
+1. Build a walkable 3D preparation hub and keep the existing shop, museum and
+   map screens as its station interfaces.
+2. Do not add gameplay-changing doors or loot gates in this visual pass.
+3. Use original procedural ambience only; preserve existing audio triggers and
+   settings behavior.
+4. Keep the built-in font; use one shared typography scale.
+5. Make the first-person hands smaller, dimmer and lower in frame.
+6. Do not push between approval gates; after all gates, push only this visual
+   pass to `main`.
+
+### 17.10 V1 first-slice result (2026-12-13)
+
+- Implemented the shared industrial UI tokens in `scripts/ui_theme.gd`, applied
+  to the HUD and main menu. The main menu keeps its existing actions and help
+  panel; gameplay and the HUD's 24 public methods/signatures are unchanged.
+- Reworked the HUD layout and menu panels in `scenes/ui/hud.tscn` and
+  `scenes/ui/main_menu.tscn`; fixed the timer/compass collision, anchored the
+  objective backing, and kept the hidden-state indicator within the viewport.
+- Captured before/after menu and HUD images at 1280x720, plus after images at
+  1920x1080, 1024x768 and 2400x1080 (20:9). Automated viewport, visible-widget,
+  sibling-layout and known HUD collision checks passed at all four sizes.
+- Godot 4.7.2 isolated import and `--quit-after 2400` gameplay smoke test exited
+  cleanly. The import reported only the SDK target fallback to build-tools
+  34.0.0. This does not constitute a human visual or feel playtest.
+- Tests ran from a temporary project named `FreeBunVisualTest`; the player's
+  `save.cfg` and `.bak` were restored and SHA-256 verified against the backups.
+- User approved the V1 first slice. Nothing was committed or pushed.
+
+### 17.11 V2 existing-screen restyle (2026-12-13)
+
+- Applied the same industrial theme variations to map select, shop, museum,
+  run results, pause, settings, prep hub and buddy chat. UI actions, public
+  signals, economy, settings behavior and save format are unchanged.
+- Removed scene-local styleboxes and per-label font-size/color overrides; map
+  cards now use shared theme variations with their map-color marker.
+- Before/after screenshots were captured for every screen at 1280x720;
+  layout/overlap checks also passed at 1920x1080, 1024x768 and 2400x1080.
+- Isolated Godot 4.7.2 import and 40-second gameplay smoke test exited with
+  code 0. The smoke and screenshot harnesses show the known two-ObjectDB
+  exit-time warning. No human visual/feel test has been done.
+- The player save files were restored and SHA-256 verified. Waiting for
+  approval before building the new 3D hub or starting character/monster/map
+  phases. Nothing was committed or pushed.
 ---
 
 ## 18. Android export foundation — Phase M1 result (2026-12-11)

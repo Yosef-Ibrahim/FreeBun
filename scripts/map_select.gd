@@ -16,17 +16,18 @@ var _diff_title: Label
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	UITheme.apply_to($Panel)
 	back_button.pressed.connect(_on_back_pressed)
 	_build_difficulty_row()
+	get_viewport().size_changed.connect(_update_columns)
 	visible = false
 
 func _build_difficulty_row() -> void:
 	var box := VBoxContainer.new()
 	box.name = "DifficultyBox"
-	box.add_theme_constant_override("separation", 4)
+	box.theme_type_variation = "InstrumentTightStack"
 	_diff_title = Label.new()
-	_diff_title.add_theme_font_size_override("font_size", 13)
-	_diff_title.add_theme_color_override("font_color", Color(0.55, 0.62, 0.72))
+	_diff_title.theme_type_variation = "InstrumentCaption"
 	box.add_child(_diff_title)
 	_diff_row = UITheme.difficulty_selector(Settings.difficulty, _on_difficulty_picked)
 	box.add_child(_diff_row)
@@ -53,6 +54,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func open(level_index: int) -> void:
 	current_index = level_index
 	_update_difficulty_text()
+	_update_columns()
 	_rebuild()
 	hint.text = "Pick a difficulty above, then click a map card to start there. Esc goes back."
 	visible = true
@@ -64,107 +66,105 @@ func _rebuild() -> void:
 	for i in Levels.count():
 		grid.add_child(_make_card(i))
 
+## One card: a 16:9 picture across the top, then the name, the tagline and one
+## meta line. The picture comes from `Levels.DEFS["preview"]`; if the file is
+## missing the plate shows the map name instead of an empty box.
 func _make_card(index: int) -> Button:
 	var def: Dictionary = Levels.def_at(index)
-	var color: Color = def["color"]
 	var selected := index == current_index
 
 	var card := Button.new()
-	card.custom_minimum_size = Vector2(416, 126)
+	card.custom_minimum_size = Vector2(250, 206)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.text = ""
-	card.add_theme_stylebox_override("normal", _card_style(color, false, selected))
-	card.add_theme_stylebox_override("hover", _card_style(color, true, selected))
-	card.add_theme_stylebox_override("pressed", _card_style(color, true, true))
+	card.clip_contents = true
+	card.theme_type_variation = "InstrumentMapCardSelected" if selected else "InstrumentMapCard"
 	card.pressed.connect(_on_card_pressed.bind(index))
 
-	var row := HBoxContainer.new()
-	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = 12
-	row.offset_top = 10
-	row.offset_right = -12
-	row.offset_bottom = -10
-	row.add_theme_constant_override("separation", 14)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(row)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, 8)
+	for side in ["top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 8)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(margin)
 
-	var thumb_frame := PanelContainer.new()
-	thumb_frame.custom_minimum_size = Vector2(158, 89)
-	thumb_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	thumb_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var frame_style := StyleBoxFlat.new()
-	frame_style.bg_color = Color(0.04, 0.05, 0.07, 1)
-	frame_style.border_width_left = 2
-	frame_style.border_width_top = 2
-	frame_style.border_width_right = 2
-	frame_style.border_width_bottom = 2
-	frame_style.border_color = color if selected else color.darkened(0.35)
-	frame_style.corner_radius_top_left = 8
-	frame_style.corner_radius_top_right = 8
-	frame_style.corner_radius_bottom_right = 8
-	frame_style.corner_radius_bottom_left = 8
-	thumb_frame.add_theme_stylebox_override("panel", frame_style)
-	row.add_child(thumb_frame)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 3)
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(stack)
 
-	var preview := TextureRect.new()
-	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var preview_path := str(def.get("preview", ""))
-	if preview_path != "" and ResourceLoader.exists(preview_path):
-		preview.texture = load(preview_path)
-	thumb_frame.add_child(preview)
-
-	var info := VBoxContainer.new()
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	info.add_theme_constant_override("separation", 5)
-	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(info)
+	stack.add_child(_make_picture(def, selected))
 
 	var title_lbl := Label.new()
-	title_lbl.text = "%s%s" % ["▶ " if selected else "", str(def["name"])]
-	title_lbl.add_theme_font_size_override("font_size", 19)
-	title_lbl.add_theme_color_override("font_color", Color(1.0, 0.93, 0.72) if selected else Color(0.96, 0.97, 1.0))
+	title_lbl.text = str(def["name"])
+	title_lbl.theme_type_variation = "InstrumentValue" if selected else "InstrumentBody"
 	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	info.add_child(title_lbl)
+	stack.add_child(title_lbl)
 
 	var tag_lbl := Label.new()
 	tag_lbl.text = str(def["tagline"])
-	tag_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tag_lbl.add_theme_font_size_override("font_size", 13)
-	tag_lbl.add_theme_color_override("font_color", Color(0.76, 0.81, 0.88))
+	tag_lbl.clip_text = true
+	tag_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	tag_lbl.theme_type_variation = "InstrumentNotice"
 	tag_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	info.add_child(tag_lbl)
+	stack.add_child(tag_lbl)
 
 	var meta_lbl := Label.new()
-	meta_lbl.text = "%d loot  ·  %d monsters\nTime %s  ·  %s" % [
-		int(def["loot"]), int(def["monsters"]),
-		_fmt_time(float(def.get("time", 480))), str(def["difficulty"]),
+	meta_lbl.text = "%d loot  ·  %d monsters  ·  %s" % [
+		int(def["loot"]), int(def["monsters"]), _fmt_time(float(def.get("time", 480))),
 	]
-	meta_lbl.add_theme_font_size_override("font_size", 13)
-	meta_lbl.add_theme_color_override("font_color", color.lightened(0.25))
+	meta_lbl.theme_type_variation = "InstrumentCaption"
 	meta_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	info.add_child(meta_lbl)
+	stack.add_child(meta_lbl)
 
 	return card
+
+## The 16:9 picture well. A selected card also gets a faint amber wash, so the
+## choice reads at a glance without hiding the room.
+func _make_picture(def: Dictionary, selected: bool) -> Control:
+	var frame := PanelContainer.new()
+	frame.theme_type_variation = "InstrumentMapImage"
+	frame.custom_minimum_size = Vector2(0, 118)
+	frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	frame.clip_contents = true
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var preview_path := str(def.get("preview", ""))
+	if preview_path != "" and ResourceLoader.exists(preview_path):
+		var preview := TextureRect.new()
+		preview.texture = load(preview_path)
+		preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		frame.add_child(preview)
+	else:
+		var fallback := Label.new()
+		fallback.text = str(def["name"])
+		fallback.theme_type_variation = "InstrumentNotice"
+		fallback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		fallback.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		fallback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		fallback.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		frame.add_child(fallback)
+
+	if selected:
+		var wash := ColorRect.new()
+		wash.color = Color(UITheme.AMBER.r, UITheme.AMBER.g, UITheme.AMBER.b, 0.16)
+		wash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		frame.add_child(wash)
+	return frame
+
+## Three columns when the window is wide, two when it is not, so no card is cut.
+func _update_columns() -> void:
+	var width := get_viewport().get_visible_rect().size.x
+	grid.columns = 3 if width >= 1180.0 else 2
 
 func _fmt_time(seconds: float) -> String:
 	var total := int(seconds)
 	return "%d:%02d" % [int(float(total) / 60.0), total % 60]
-
-func _card_style(color: Color, hover: bool, selected: bool) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color.darkened(0.78 if not hover else 0.62)
-	style.border_width_left = 6 if selected else 3
-	style.border_width_top = 1
-	style.border_width_right = 1
-	style.border_width_bottom = 1
-	style.border_color = color if selected else color.darkened(0.35)
-	style.corner_radius_top_left = 12
-	style.corner_radius_top_right = 12
-	style.corner_radius_bottom_right = 12
-	style.corner_radius_bottom_left = 12
-	return style
 
 func _on_card_pressed(index: int) -> void:
 	Sfx.play("menu", 1.1, -8.0)

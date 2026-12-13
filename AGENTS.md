@@ -89,6 +89,10 @@ because `game_manager._apply_supplies()` saves on scene load.
    matches the backup.
 4. Tell the user in the final message that the save was backed up and restored.
 
+On Windows, overriding `APPDATA` alone may not redirect Godot's `user://` path.
+For automated runs, use a temporary project copy with a unique
+`application/config/name`, then verify the real save hashes still match.
+
 If a save is damaged anyway, rebuild it from the last known printed values and
 say so in the same message.
 
@@ -134,7 +138,7 @@ FreeBun/
     branding/              # full-res icon source (FreeBun_icon_1024.png)
     audio/music/*.wav      # 7 seamless looping tracks (menu + 6 maps)
     audio/sfx/*.wav        # 21 foley & comedy SFX files
-    previews/map_*.png     # 400x225 in-game screenshots for the map picker
+    previews/map_*.png     # 640x360 in-game screenshots for the map picker
   scenes/
     main.tscn              # Main(game_manager) -> LevelRoot, MenuCamera, Player, Buddy, Buddy2, HUD, RunEnd, Shop, MapSelect, PauseMenu, MainMenu, SettingsMenu, Museum
     cart.tscn              # shared towable hand-cart (RigidBody3D, loot bed), spawned per level
@@ -167,7 +171,7 @@ FreeBun/
     ui/chat_box.tscn       # typed buddy chat over a dark overlay (layer 4, ALWAYS)
   scripts/
     settings.gd            # autoload Settings: persistent audio/controls/display/HUD/voice settings
-    ui_theme.gd            # autoload UITheme: global Theme (gold/teal, fonts, buttons, panels)
+    ui_theme.gd            # autoload UITheme: shared industrial tokens, typography, controls and panels
     game_manager.gd        # menu/run flow, level loading, timer, save, UI wiring, hub/chat
     supplies.gd            # global class Supplies: $ items (medkit/battery/boost/patch/sparkplug)
     hub.gd                 # prep hub screen: wallet, run status, item cards, buddies, start
@@ -694,8 +698,12 @@ Layer numbers in `project.godot` names:
   crate), `set_threat(active, total)` (monster counter, green/amber/red),
   `set_objective(text)` (fades after 8 s), `show_subtitle(text)` (4 s).
 - Node paths: `TopLeft/VBox/{Money,Quota,RunBar,RunLabel}`, `TimerPanel/Timer`,
-  `Objective`, `HPanel/VBox/{HPBar,HPLabel}`, `CarryPanel/CarryLabel`, `Prompt`,
+  `PadCompassPanel/PadCompass`, `ObjectiveBacking`, `Objective`,
+  `HPanel/VBox/{HPBar,HPLabel}`, `CarryPanel/CarryLabel`, `Prompt`,
   `SubtitlePanel/Subtitle`, `HiddenPanel`, `ThreatPanel/Label`, `CrouchPanel`.
+- Keep all 24 public HUD methods and signatures stable. HUD/menu styling comes
+  from the shared `UITheme` autoload; do not add per-label font-size overrides
+  or scene-local styleboxes.
 - `Crosshair` Control runs `crosshair.gd` (`_draw` dot + ticks, mouse_filter 2).
 
 ### run_end.gd
@@ -970,7 +978,7 @@ Layer numbers in `project.godot` names:
   bake precision warnings). Audio quality and menu look are NOT verified by ear
   or eye — that needs a manual playtest.
 - Map previews + fullscreen (2026-12-10): `assets/previews/map_1..5.png` are
-  in-game 400x225 screenshots; `Levels.DEFS` carries a `preview` path per map and
+  in-game 640x360 screenshots; `Levels.DEFS` carries a `preview` path per map and
   `map_select.gd` renders each card as a thumbnail (158x89 frame, 16:9) plus
   name/tagline/loot/monster/difficulty. The game now launches fullscreen:
   `project.godot` sets `window/size/mode=3` and `Settings.fullscreen` defaults to
@@ -1126,6 +1134,25 @@ Layer numbers in `project.godot` names:
     busy-nearest fetch routing, foreign-claim refusal, museum save -> load round
     trip); 30 s live run clean (only the known benign exit leak); user save
     backed up, byte-compared and restored.
+- Visual overhaul V1 first slice (2026-12-13):
+  - Shared industrial tokens now style the HUD and main menu. HUD method
+    signatures are unchanged; `PadCompass` now lives under `PadCompassPanel`,
+    and `ObjectiveBacking` sits behind the objective copy.
+  - Responsive screenshot/layout checks passed at 1280x720, 1920x1080,
+    1024x768 and 2400x1080 (20:9); isolated import and 40 s headless gameplay
+    smoke run exited cleanly.
+  - The user approved this slice before the remaining screens were styled.
+- Visual overhaul V2 existing-screen restyle (2026-12-13):
+  - Map select, shop, museum, run end, pause, settings, prep hub and buddy chat
+    use the shared industrial theme; preserve their signals and behavior.
+  - Keep typography, colors and panel/card/button styles in `UITheme`. Do not
+    add per-label font overrides or scene-local styleboxes; map card styles
+    belong in the shared theme, not `map_select.gd`.
+  - Isolated screenshots/layout checks passed at 1280x720, 1920x1080,
+    1024x768 and 2400x1080; isolated import and 40 s smoke exited 0 with the
+    known two-ObjectDB exit-time warning. Player save and backup were restored.
+  - Waiting for approval before building the new 3D preparation hub or starting
+    character, monster or map phases. No visual-pass changes were pushed.
 - Known limitations / next steps:
   - Audio is original CC0 WAV; optional future pass is recorded/licensed music.
   - Monsters use the navmesh; buddies prefer the navmesh and fall back to

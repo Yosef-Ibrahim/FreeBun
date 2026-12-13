@@ -1,22 +1,6 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/map_select.gd" id="1_map_select"]
-
-[sub_resource type="StyleBoxFlat" id="panel_style"]
-content_margin_left = 26.0
-content_margin_top = 20.0
-content_margin_right = 26.0
-content_margin_bottom = 20.0
-bg_color = Color(0.05, 0.06, 0.08, 0.98)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(1, 1, 1, 0.12)
-corner_radius_top_left = 14
-corner_radius_top_right = 14
-corner_radius_bottom_right = 14
-corner_radius_bottom_left = 14
 
 [node name="MapSelect" type="CanvasLayer"]
 process_mode = 3
@@ -35,28 +19,26 @@ anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
 offset_left = -455.0
-offset_top = -315.0
+offset_top = -350.0
 offset_right = 455.0
-offset_bottom = 315.0
+offset_bottom = 350.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_styles/panel = SubResource("panel_style")
+theme_type_variation = "InstrumentPanelRail"
 
 [node name="VBox" type="VBoxContainer" parent="Panel"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_type_variation = "InstrumentStack"
 
 [node name="Title" type="Label" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.9, 0.6, 1)
-theme_override_font_sizes/font_size = 32
+theme_type_variation = "InstrumentTitle"
 horizontal_alignment = 1
 text = "CHOOSE A MAP"
 
 [node name="Subtitle" type="Label" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.68, 0.73, 0.8, 1)
-theme_override_font_sizes/font_size = 14
+theme_type_variation = "InstrumentNotice"
 horizontal_alignment = 1
 text = "Pick any place. Your quota and money carry over."
 
@@ -69,14 +51,12 @@ horizontal_scroll_mode = 0
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_override_constants/h_separation = 14
-theme_override_constants/v_separation = 14
+theme_type_variation = "InstrumentGrid"
 columns = 2
 
 [node name="Hint" type="Label" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.62, 0.67, 0.74, 1)
-theme_override_font_sizes/font_size = 13
+theme_type_variation = "InstrumentCaption"
 horizontal_alignment = 1
 text = "Click a map to load it right away."
 
@@ -87,5 +67,5 @@ alignment = 1
 [node name="Back" type="Button" parent="Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(180, 48)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_type_variation = "InstrumentButton"
 text = "Back"

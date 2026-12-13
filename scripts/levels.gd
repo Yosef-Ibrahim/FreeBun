@@ -13,6 +13,7 @@ const DEFS := [
 		"difficulty": "Easy",
 		"time": 480,
 		"preview": "res://assets/previews/map_1.png",
+		"hero": {"pos": Vector3(-9.0, 2.4, -5.0), "look": Vector3(-21.0, 1.6, -13.0)},
 	},
 	{
 		"name": "Cold Storage",
@@ -23,6 +24,7 @@ const DEFS := [
 		"difficulty": "Normal",
 		"time": 480,
 		"preview": "res://assets/previews/map_2.png",
+		"hero": {"pos": Vector3(6.0, 2.4, -8.0), "look": Vector3(20.0, 1.5, -13.0)},
 	},
 	{
 		"name": "The Vault",
@@ -33,6 +35,7 @@ const DEFS := [
 		"difficulty": "Hard",
 		"time": 540,
 		"preview": "res://assets/previews/map_3.png",
+		"hero": {"pos": Vector3(-12.0, 2.4, -8.0), "look": Vector3(-21.0, 1.5, -13.0)},
 	},
 	{
 		"name": "The Boiler Room",
@@ -43,6 +46,7 @@ const DEFS := [
 		"difficulty": "Hard",
 		"time": 540,
 		"preview": "res://assets/previews/map_4.png",
+		"hero": {"pos": Vector3(12.0, 2.2, 8.0), "look": Vector3(21.0, 1.7, 2.0)},
 	},
 	{
 		"name": "The Toy Attic",
@@ -53,6 +57,7 @@ const DEFS := [
 		"difficulty": "Insane",
 		"time": 600,
 		"preview": "res://assets/previews/map_5.png",
+		"hero": {"pos": Vector3(-4.0, 2.4, -4.0), "look": Vector3(-21.0, 1.5, -12.0)},
 	},
 	{
 		"name": "The Pyramid",
@@ -63,6 +68,7 @@ const DEFS := [
 		"difficulty": "Insane",
 		"time": 900,
 		"preview": "res://assets/previews/map_6.png",
+		"hero": {"pos": Vector3(0.0, 2.4, 30.0), "look": Vector3(0.0, 2.0, 8.0)},
 	},
 ]
 
