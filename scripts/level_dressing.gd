@@ -1087,26 +1087,31 @@ func _build_map_details(half_x: float, half_z: float) -> void:
 func _details_storage(spots: Array) -> void:
 	for i in mini(3, spots.size()):
 		var s: Dictionary = spots[i]
-		_shelf_unit(s.pos + Vector3(0, 0, 0), 1.0 if s.rot > 0.0 else -1.0)
-		_pile_of_boxes(s.pos + Vector3(0, 0, 1.6), s.rot, 3)
+		var at := _wall_x(s.pos, 0.35)
+		_shelf_unit(at, -1.0 if s.pos.x > 0.0 else 1.0)
+		_pile_of_boxes(at + Vector3(0, 0, 1.6), s.rot, 3)
 	for i in range(3, mini(5, spots.size())):
 		var s2: Dictionary = spots[i]
-		_pallet(s2.pos, s2.rot)
-		_pile_of_boxes(s2.pos + Vector3(0, 0.2, 0), s2.rot, 2)
-	_bucket(spots[0].pos + Vector3(0.9, 0, 0.9))
+		var at2 := _wall_x(s2.pos, 0.6)
+		_pallet(at2, s2.rot)
+		_pile_of_boxes(at2 + Vector3(0, 0.2, 0), s2.rot, 2)
+	_bucket(_wall_x(spots[0].pos, 0.9) + Vector3(0, 0, 0.9))
 
 ## Cold storage: ice blocks and frosted crates along the walls.
 func _details_cold(spots: Array) -> void:
 	var ice := Color(0.62, 0.85, 0.95)
 	for i in mini(4, spots.size()):
 		var s: Dictionary = spots[i]
-		_add_mesh(_box(Vector3(1.5, 1.1, 1.3)), ice, s.pos + Vector3(0, 0.55, 0), 0.15)
+		var at := _wall_x(s.pos, 0.78)
+		_add_mesh(_box(Vector3(1.5, 1.1, 1.3)), ice, at + Vector3(0, 0.55, 0), 0.15)
 		_add_mesh(_box(Vector3(1.0, 0.7, 0.9)), ice.lightened(0.12),
-			s.pos + Vector3(0.1, 1.4, -0.1), 0.12)
+			at + Vector3(0.1, 1.45, -0.1), 0.12)
 	for i in range(4, mini(6, spots.size())):
-		_pallet(spots[i].pos, spots[i].rot)
+		var s2: Dictionary = spots[i]
+		var at2 := _wall_x(s2.pos, 0.5)
+		_pallet(at2, s2.rot)
 		_add_mesh(_box(Vector3(1.0, 0.8, 1.0)), Color(0.8, 0.86, 0.9),
-			spots[i].pos + Vector3(0, 0.55, 0), 0.7, Vector3(0, 0.3, 0), Vector3.ONE, 0.0, "wood")
+			at2 + Vector3(0, 0.55, 0), 0.7, Vector3(0, 0.3, 0), Vector3.ONE, 0.0, "wood")
 
 ## Vault: a bank of deposit boxes and stacks of gold bars.
 func _details_vault(spots: Array) -> void:
@@ -1114,20 +1119,25 @@ func _details_vault(spots: Array) -> void:
 	var gold := Color(1.0, 0.82, 0.32)
 	for i in mini(2, spots.size()):
 		var s: Dictionary = spots[i]
-		_add_mesh(_box(Vector3(0.24, 2.1, 2.8)), steel, s.pos + Vector3(0, 1.1, 0), 0.45,
-			Vector3(0, s.rot, 0), Vector3.ONE, 0.0, "metal")
+		var at := _wall_x(s.pos, 0.16)
+		_add_mesh(_box(Vector3(0.24, 2.1, 2.8)), steel, at + Vector3(0, 1.05, 0), 0.45,
+			Vector3.ZERO, Vector3.ONE, 0.0, "metal")
 		for row in 4:
 			for col in 3:
-				_add_mesh(_box(Vector3(0.06, 0.28, 0.6)), steel.darkened(0.25),
-					s.pos + Vector3((-0.15 if s.rot < 0.0 else 0.15), 0.5 + float(row) * 0.5,
-					-0.85 + float(col) * 0.85), 0.5, Vector3(0, s.rot, 0))
+				_add_mesh(_box(Vector3(0.08, 0.28, 0.6)), steel.darkened(0.25),
+					at + Vector3(-0.14 * signf(at.x), 0.45 + float(row) * 0.5,
+					-0.85 + float(col) * 0.85), 0.5)
 	for i in range(2, mini(5, spots.size())):
-		_pallet(spots[i].pos, spots[i].rot)
+		var s2: Dictionary = spots[i]
+		var at2 := _wall_x(s2.pos, 0.55)
+		# A solid crate under the bars, so a stack never looks like it floats.
+		_add_mesh(_box(Vector3(1.0, 0.34, 1.1)), prop_color.darkened(0.3),
+			at2 + Vector3(0, 0.17, 0), 0.9, Vector3.ZERO, Vector3.ONE, 0.0, "wood")
 		for row in 3:
 			for col in 2:
 				_add_mesh(_box(Vector3(0.34, 0.1, 0.18)), gold,
-					spots[i].pos + Vector3(-0.2 + float(col) * 0.4, 0.22 + float(row) * 0.11, 0),
-					0.25, Vector3(0, spots[i].rot, 0))
+					at2 + Vector3(-0.2 + float(col) * 0.4, 0.39 + float(row) * 0.1, 0),
+					0.25, Vector3(0, s2.rot, 0))
 
 ## Boiler room: fat steam pipes, valve wheels and a pressure gauge on the walls.
 func _details_boiler(spots: Array) -> void:
@@ -1135,20 +1145,24 @@ func _details_boiler(spots: Array) -> void:
 	var brass := Color(0.72, 0.58, 0.28)
 	for i in mini(4, spots.size()):
 		var s: Dictionary = spots[i]
-		var along := Vector3(cos(s.rot), 0, -sin(s.rot))
-		_add_mesh(_cyl(0.22, 0.22, 3.4, 10), pipe,
-			s.pos + Vector3(0, 2.55, 0), 0.6,
-			Vector3(0, 0, PI * 0.5).rotated(Vector3.UP, s.rot), Vector3.ONE, 0.0, "metal")
+		var at := _wall_x(s.pos, 0.36)
+		_add_mesh(_cyl(0.22, 0.22, 3.4, 10), pipe, at + Vector3(0, 2.3, 0), 0.6,
+			Vector3(PI * 0.5, 0, 0), Vector3.ONE, 0.0, "metal")
 		_add_mesh(_cyl(0.26, 0.26, 0.3, 10), pipe.darkened(0.15),
-			s.pos + along * 1.2 + Vector3(0, 2.55, 0), 0.6)
+			at + Vector3(0, 2.3, 1.2), 0.6, Vector3(PI * 0.5, 0, 0))
 		_add_mesh(_cyl(0.34, 0.34, 0.05, 12), brass,
-			s.pos + along * 1.2 + Vector3(0, 2.55, 0), 0.4,
-			Vector3(0, 0, PI * 0.5).rotated(Vector3.UP, s.rot))
-		_add_mesh(_cyl(0.16, 0.16, 0.12, 12), brass,
-			s.pos + Vector3(0, 1.7, 0), 0.35, Vector3(0, 0, PI * 0.5))
+			at + Vector3(0, 2.3, 1.2), 0.4, Vector3(PI * 0.5, 0, 0))
+		# Drop pipe and gauge, so the dial hangs from the pipe instead of floating.
+		var drop := at + Vector3(0.05 * signf(at.x), 1.85, -0.9)
+		_add_mesh(_cyl(0.05, 0.05, 0.9, 8), pipe.darkened(0.15), drop + Vector3(0, 0.45, 0), 0.6)
+		_add_mesh(_cyl(0.18, 0.18, 0.1, 14), brass, drop, 0.35,
+			Vector3(0, 0, PI * 0.5))
+		_add_mesh(_box(Vector3(0.16, 0.1, 0.1)), pipe.darkened(0.2), drop + Vector3(0, 0.1, 0), 0.6)
 	for i in range(4, mini(6, spots.size())):
+		var s2: Dictionary = spots[i]
 		_add_mesh(_cyl(0.5, 0.5, 1.5, 12), pipe.darkened(0.1),
-			spots[i].pos + Vector3(0, 0.75, 0), 0.55, Vector3.ZERO, Vector3.ONE, 0.0, "metal")
+			_wall_x(s2.pos, 0.62) + Vector3(0, 0.75, 0), 0.55, Vector3.ZERO, Vector3.ONE,
+			0.0, "metal")
 
 ## Toy attic: a low shelf of blocks and a chest.
 func _details_attic(spots: Array) -> void:
@@ -1156,11 +1170,12 @@ func _details_attic(spots: Array) -> void:
 		Color(0.45, 0.8, 0.45)]
 	for i in mini(4, spots.size()):
 		var s: Dictionary = spots[i]
+		var at := _wall_x(s.pos, 0.3)
 		_add_mesh(_box(Vector3(0.5, 1.0, 2.2)), prop_color.darkened(0.2),
-			s.pos + Vector3(0, 0.5, 0), 0.9, Vector3(0, s.rot, 0), Vector3.ONE, 0.0, "wood")
+			at + Vector3(0, 0.5, 0), 0.9, Vector3.ZERO, Vector3.ONE, 0.0, "wood")
 		for k in 3:
 			_add_mesh(_box(Vector3(0.34, 0.34, 0.34)), bright[k % bright.size()],
-				s.pos + Vector3(0, 0.95, -0.7 + float(k) * 0.6), 0.8, Vector3(0, s.rot, 0))
+				at + Vector3(0, 1.17, -0.7 + float(k) * 0.6), 0.8)
 
 ## Pyramid: sarcophagi, canopic urns and glowing glyph panels.
 func _details_pyramid(spots: Array) -> void:
@@ -1169,24 +1184,32 @@ func _details_pyramid(spots: Array) -> void:
 	var glyph := Color(0.28, 0.86, 0.7)
 	for i in mini(3, spots.size()):
 		var s: Dictionary = spots[i]
-		var at: Vector3 = s.pos
+		var at := _wall_x(s.pos, 0.62)
 		_add_mesh(_box(Vector3(1.05, 0.62, 2.2)), stone, at + Vector3(0, 0.31, 0), 0.92)
 		_add_mesh(_box(Vector3(0.9, 0.16, 2.0)), stone.lightened(0.06),
-			at + Vector3(0, 0.7, 0), 0.9, Vector3(0, s.rot, 0))
-		_add_mesh(_box(Vector3(0.34, 0.1, 2.1)), gold, at + Vector3(0, 0.79, 0), 0.35,
-			Vector3(0, s.rot, 0))
-		_add_mesh(_sphere(0.22), gold, at + Vector3(0, 0.84, 0.85), 0.3,
+			at + Vector3(0, 0.7, 0), 0.9)
+		_add_mesh(_box(Vector3(0.34, 0.1, 2.1)), gold, at + Vector3(0, 0.79, 0), 0.35)
+		_add_mesh(_sphere(0.22), gold, at + Vector3(0, 0.95, 0.85), 0.3,
 			Vector3.ZERO, Vector3(1, 0.8, 1.3))
 	for i in range(3, mini(5, spots.size())):
 		var s2: Dictionary = spots[i]
-		_add_mesh(_box(Vector3(0.05, 1.6, 1.4)), stone.darkened(0.1),
-			s2.pos + Vector3(0, 1.9, 0), 0.95, Vector3(0, s2.rot, 0))
+		var wx := _wall_x(s2.pos, 0.09)
+		_add_mesh(_box(Vector3(0.06, 1.6, 1.4)), stone.darkened(0.1),
+			wx + Vector3(0, 1.9, 0), 0.95)
 		for k in 3:
-			_add_mesh(_box(Vector3(0.06, 0.12, 0.9)), glyph,
-				s2.pos + Vector3(0, 1.3 + float(k) * 0.4, 0), 0.4,
-				Vector3(0, s2.rot, 0), Vector3.ONE, 1.2)
-		_add_mesh(_cyl(0.18, 0.12, 0.5, 10), stone, s2.pos + Vector3(0.6, 0.25, 0.7), 0.9)
-		_add_mesh(_cyl(0.2, 0.14, 0.4, 10), gold, s2.pos + Vector3(0.9, 0.2, -0.2), 0.4)
+			_add_mesh(_box(Vector3(0.08, 0.12, 0.9)), glyph,
+				wx + Vector3(-0.03 * signf(wx.x), 1.3 + float(k) * 0.4, 0), 0.4,
+				Vector3.ZERO, Vector3.ONE, 1.2)
+		var urns := _wall_x(s2.pos, 0.5)
+		_add_mesh(_cyl(0.18, 0.12, 0.5, 10), stone, urns + Vector3(0, 0.25, 0.7), 0.9)
+		_add_mesh(_cyl(0.2, 0.14, 0.4, 10), gold, urns + Vector3(0, 0.2, -0.2), 0.4)
+
+## Puts a prop against the side wall it belongs to. `inset` is the distance from
+## the wall face, so a thin panel sits on the wall and a deep shelf touches it.
+func _wall_x(pos: Vector3, inset: float) -> Vector3:
+	var wall := room_size.x * 0.5
+	var sign_x := 1.0 if pos.x > 0.0 else -1.0
+	return Vector3(sign_x * (wall - inset), 0.0, pos.z)
 
 func _pile_of_boxes(base: Vector3, rot: float, count: int) -> void:
 	var tones := [prop_color, prop_color.darkened(0.12), prop_color.lightened(0.08)]
