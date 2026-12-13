@@ -15,6 +15,7 @@ var rows: Dictionary = {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	UITheme.apply_to($Panel)
 	back_button.pressed.connect(_on_back_pressed)
 	start_button.pressed.connect(_on_start_pressed)
 	visible = false
@@ -41,39 +42,36 @@ func _build_row(id: String) -> void:
 	var def: Dictionary = Upgrades.DEFS[id]
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 18)
+	row.theme_type_variation = "InstrumentRow"
 
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.add_theme_constant_override("separation", 2)
+	info.theme_type_variation = "InstrumentCompactStack"
 
 	var title := Label.new()
 	title.text = str(def["name"])
-	title.add_theme_font_size_override("font_size", 22)
-	title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.55))
+	title.theme_type_variation = "InstrumentValue"
 	info.add_child(title)
 
 	var desc := Label.new()
 	desc.text = str(def["desc"])
-	desc.add_theme_font_size_override("font_size", 14)
-	desc.add_theme_color_override("font_color", Color(0.7, 0.75, 0.82))
+	desc.theme_type_variation = "InstrumentNotice"
 	info.add_child(desc)
 
 	var effects := Label.new()
-	effects.add_theme_font_size_override("font_size", 13)
-	effects.add_theme_color_override("font_color", Color(0.62, 0.86, 0.72))
+	effects.theme_type_variation = "InstrumentTeal"
 	info.add_child(effects)
 	row.add_child(info)
 
 	var level_label := Label.new()
 	level_label.custom_minimum_size = Vector2(110, 0)
 	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	level_label.add_theme_font_size_override("font_size", 18)
+	level_label.theme_type_variation = "InstrumentBody"
 	row.add_child(level_label)
 
 	var buy_button := Button.new()
 	buy_button.custom_minimum_size = Vector2(170, 46)
-	buy_button.add_theme_font_size_override("font_size", 18)
+	buy_button.theme_type_variation = "InstrumentButton"
 	buy_button.pressed.connect(_on_buy_pressed.bind(id))
 	row.add_child(buy_button)
 

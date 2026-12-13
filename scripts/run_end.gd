@@ -27,6 +27,7 @@ signal hub_requested
 var _locked := false
 
 func _ready() -> void:
+	UITheme.apply_to($Panel)
 	shop_button.pressed.connect(_on_shop_pressed)
 	map_button.pressed.connect(_on_map_pressed)
 	museum_button.pressed.connect(_on_museum_pressed)
@@ -52,11 +53,11 @@ func show_result(result: Dictionary) -> void:
 	kicker.text = "RUN SUMMARY  ·  %s" % difficulty.to_upper()
 	if success:
 		title_label.text = "EXTRACTED!"
-		title_label.modulate = Color(0.45, 0.95, 0.55)
+		title_label.modulate = UITheme.OXIDE_TEAL.lightened(0.5)
 		subtitle_label.text = "Quota met. This map is cleared and the next one is waiting."
 	else:
 		title_label.text = "QUOTA MISSED"
-		title_label.modulate = Color(1.0, 0.42, 0.42)
+		title_label.modulate = UITheme.FADED_RED.lightened(0.45)
 		if items > 0:
 			subtitle_label.text = "Not enough value. The %d item%s you reached the pad with still count as museum exhibits." % [
 				items, "" if items == 1 else "s"
@@ -69,7 +70,7 @@ func show_result(result: Dictionary) -> void:
 	wallet_value.text = "$%d" % int(result.get("wallet", 0))
 	items_value.text = "%d" % items
 	museum_value.text = ("+%d new" % new_exhibits) if new_exhibits > 0 else "no new items"
-	museum_value.modulate = Color(0.62, 0.9, 0.68) if new_exhibits > 0 else Color(0.68, 0.72, 0.8)
+	museum_value.modulate = UITheme.OXIDE_TEAL.lightened(0.5) if new_exhibits > 0 else UITheme.BONE
 
 	var notes: Array[String] = []
 	if success:

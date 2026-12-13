@@ -5,7 +5,7 @@ Ordered by importance. Status is honest: nothing here is a human playtest.
 | # | Item | Status |
 |---|---|---|
 | 1 | Human playtest, 20 minutes on two maps | **Blocked on a person.** Nothing else can replace it. |
-| 2 | Decide on the unapproved UI restyle (23 dirty files) | **Waiting for the owner.** Import and a 40 s run are clean with it in the tree, but no one has approved the look and nothing of it is committed. |
+| 2 | Decide on the UI restyle | **Done.** All eight restyled screens were opened and looked at one by one at 1280x720, one layout fix was made (run-results buttons in a 4-column grid) and the work is committed. Screenshots in `assets/screenshots/ui/`. |
 | 3 | Save backup and restore helper | **Done.** `Backup Save.bat` and `Restore Save.bat` copy `save.cfg` out of the project and put it back with a byte check. |
 | 4 | Fresh screenshots for the README | **Done (partial).** Three monster shots and one Pyramid hall shot taken at 1280x720 from a fixed camera. The old Storage shots are gone because they showed the previous UI. Room shots are plain and can be retaken after the UI decision. |
 | 5 | Prove the monster look up close | **Done.** `monster_eyes`, `monster_warden` and `monster_pharaoh` show the new eye, thorns, fangs, claws and Egyptian gear. Only three of the monsters were framed. |

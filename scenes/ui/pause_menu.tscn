@@ -1,22 +1,6 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/pause_menu.gd" id="1_pause"]
-
-[sub_resource type="StyleBoxFlat" id="panel_style"]
-content_margin_left = 30.0
-content_margin_top = 22.0
-content_margin_right = 30.0
-content_margin_bottom = 22.0
-bg_color = Color(0.05, 0.06, 0.08, 0.97)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(1, 1, 1, 0.12)
-corner_radius_top_left = 14
-corner_radius_top_right = 14
-corner_radius_bottom_right = 14
-corner_radius_bottom_left = 14
 
 [node name="PauseMenu" type="CanvasLayer"]
 process_mode = 3
@@ -40,65 +24,62 @@ offset_right = 245.0
 offset_bottom = 295.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_styles/panel = SubResource("panel_style")
+theme_type_variation = "InstrumentPanelRail"
 
 [node name="VBox" type="VBoxContainer" parent="Panel"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_type_variation = "InstrumentStack"
 
 [node name="Title" type="Label" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.9, 0.6, 1)
-theme_override_font_sizes/font_size = 34
+theme_type_variation = "InstrumentTitle"
 horizontal_alignment = 1
 text = "PAUSED"
 
 [node name="Subtitle" type="Label" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.68, 0.73, 0.8, 1)
-theme_override_font_sizes/font_size = 14
+theme_type_variation = "InstrumentNotice"
 horizontal_alignment = 1
 text = "Esc to resume."
 
 [node name="Buttons" type="VBoxContainer" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_type_variation = "InstrumentCompactStack"
 
 [node name="Resume" type="Button" parent="Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
-theme_type_variation = "AccentButton"
-theme_override_font_sizes/font_size = 20
+theme_type_variation = "InstrumentPrimaryButton"
 text = "Resume"
 
 [node name="Restart" type="Button" parent="Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_type_variation = "InstrumentButton"
 text = "Restart Run"
 
 [node name="Maps" type="Button" parent="Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_type_variation = "InstrumentButton"
 text = "Change Map"
 
 [node name="Settings" type="Button" parent="Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_type_variation = "InstrumentButton"
 text = "Settings"
 
 [node name="MainMenu" type="Button" parent="Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_type_variation = "InstrumentButton"
 text = "Main Menu"
 
 [node name="Quit" type="Button" parent="Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_type_variation = "InstrumentButton"
 text = "Quit Game"
 
 [node name="Divider" type="HSeparator" parent="Panel/VBox"]
@@ -106,17 +87,16 @@ layout_mode = 2
 
 [node name="Settings" type="VBoxContainer" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_type_variation = "InstrumentCompactStack"
 
 [node name="MusicRow" type="HBoxContainer" parent="Panel/VBox/Settings"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_type_variation = "InstrumentRow"
 
 [node name="Name" type="Label" parent="Panel/VBox/Settings/MusicRow"]
 custom_minimum_size = Vector2(90, 0)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.82, 0.86, 0.92, 1)
-theme_override_font_sizes/font_size = 16
+theme_type_variation = "InstrumentBody"
 text = "Music"
 
 [node name="Slider" type="HSlider" parent="Panel/VBox/Settings/MusicRow"]
@@ -130,13 +110,12 @@ value = 0.7
 
 [node name="SfxRow" type="HBoxContainer" parent="Panel/VBox/Settings"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_type_variation = "InstrumentRow"
 
 [node name="Name" type="Label" parent="Panel/VBox/Settings/SfxRow"]
 custom_minimum_size = Vector2(90, 0)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.82, 0.86, 0.92, 1)
-theme_override_font_sizes/font_size = 16
+theme_type_variation = "InstrumentBody"
 text = "Sounds"
 
 [node name="Slider" type="HSlider" parent="Panel/VBox/Settings/SfxRow"]

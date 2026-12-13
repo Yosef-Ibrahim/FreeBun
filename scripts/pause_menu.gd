@@ -24,6 +24,7 @@ var is_open := false
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
+	UITheme.apply_to($Panel)
 	resume_button.pressed.connect(_on_resume_pressed)
 	restart_button.pressed.connect(_on_restart_pressed)
 	maps_button.pressed.connect(_on_maps_pressed)

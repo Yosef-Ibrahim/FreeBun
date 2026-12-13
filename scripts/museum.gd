@@ -21,6 +21,7 @@ const SWATCHES := [
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	UITheme.apply_to($Panel)
 	back_button.pressed.connect(_on_back_pressed)
 	visible = false
 
@@ -64,8 +65,7 @@ func _build(data: Dictionary) -> void:
 		var header := Label.new()
 		header.text = shelf.to_upper()
 		header.custom_minimum_size = Vector2(226, 0)
-		header.add_theme_font_size_override("font_size", 12)
-		header.add_theme_color_override("font_color", Color(0.55, 0.62, 0.72))
+		header.theme_type_variation = "InstrumentCaption"
 		grid.add_child(header)
 		for key in grouped[shelf]:
 			grid.add_child(_card(str(key), int(data[key]["count"]), int(data[key]["value"])))
@@ -84,9 +84,10 @@ func _shelf_for(item_name: String) -> String:
 
 func _card(item_name: String, count: int, value: int) -> Control:
 	var card := PanelContainer.new()
+	card.theme_type_variation = "InstrumentCard"
 	card.custom_minimum_size = Vector2(226.0, 66.0)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
+	row.theme_type_variation = "InstrumentRow"
 	card.add_child(row)
 	var swatch := ColorRect.new()
 	swatch.custom_minimum_size = Vector2(46.0, 46.0)
@@ -95,17 +96,15 @@ func _card(item_name: String, count: int, value: int) -> Control:
 	row.add_child(swatch)
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.add_theme_constant_override("separation", 2)
+	info.theme_type_variation = "InstrumentCompactStack"
 	row.add_child(info)
 	var title := Label.new()
 	title.text = item_name
-	title.add_theme_font_size_override("font_size", 17)
-	title.add_theme_color_override("font_color", Color(1.0, 0.9, 0.62))
+	title.theme_type_variation = "InstrumentValue"
 	info.add_child(title)
 	var detail := Label.new()
 	detail.text = "x%d   ·   $%d" % [count, value]
-	detail.add_theme_font_size_override("font_size", 14)
-	detail.add_theme_color_override("font_color", Color(0.72, 0.78, 0.86))
+	detail.theme_type_variation = "InstrumentNotice"
 	info.add_child(detail)
 	return card
 

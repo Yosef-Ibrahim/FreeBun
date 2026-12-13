@@ -23,6 +23,7 @@ var lines: Array[String] = []
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
+	UITheme.apply_to($Panel)
 	send_button.pressed.connect(_submit)
 	input_line.text_submitted.connect(func(_text: String) -> void: _submit())
 	mic_button.pressed.connect(func() -> void: mic_requested.emit())
@@ -54,13 +55,13 @@ func refresh_voice_state() -> void:
 	mic_button.disabled = not Settings.voice_input
 
 func say(speaker: String, text: String, index := -1) -> void:
-	var color := "#ffd97a"
+	var color := "#" + UITheme.BONE.to_html(false)
 	if index == 0:
-		color = "#7fc4ff"
+		color = "#" + UITheme.SCREEN_CYAN.to_html(false)
 	elif index == 1:
-		color = "#ffb066"
+		color = "#" + UITheme.AMBER.to_html(false)
 	elif index == -1:
-		color = "#9fb3c8"
+		color = "#" + UITheme.MUTED.to_html(false)
 	lines.append("%s: %s" % [speaker, text])
 	log_label.append_text("[color=%s][b]%s[/b][/color]  %s\n" % [color, speaker, text])
 	# The log is a RichTextLabel; append_text keeps it scrolling at the bottom.

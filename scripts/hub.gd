@@ -26,6 +26,7 @@ var _rows: Dictionary = {}
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
+	UITheme.apply_to($Panel)
 	back_button.pressed.connect(_on_back)
 	settings_button.pressed.connect(_on_settings)
 	upgrades_button.pressed.connect(_on_upgrades)
@@ -91,8 +92,7 @@ func _build_rows() -> void:
 	for station in order:
 		var header := Label.new()
 		header.text = str(station_titles.get(station, station.to_upper()))
-		header.add_theme_font_size_override("font_size", 12)
-		header.add_theme_color_override("font_color", Color(0.55, 0.64, 0.76))
+		header.theme_type_variation = "InstrumentCaption"
 		cards_box.add_child(header)
 		for id in Supplies.DEFS:
 			if str(Supplies.def(id).get("station", "")) == station:
@@ -101,38 +101,36 @@ func _build_rows() -> void:
 func _make_row(id: String) -> Control:
 	var def: Dictionary = Supplies.def(id)
 	var panel := PanelContainer.new()
+	panel.theme_type_variation = "InstrumentCard"
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.theme_type_variation = "InstrumentRow"
 	panel.add_child(row)
 
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.add_theme_constant_override("separation", 1)
+	info.theme_type_variation = "InstrumentCompactStack"
 	row.add_child(info)
 
 	var title := Label.new()
 	title.text = str(def.get("name", id))
-	title.add_theme_font_size_override("font_size", 19)
-	title.add_theme_color_override("font_color", Color(1.0, 0.89, 0.6))
+	title.theme_type_variation = "InstrumentValue"
 	info.add_child(title)
 
 	var effect := Label.new()
 	effect.text = str(def.get("effect", ""))
-	effect.add_theme_font_size_override("font_size", 13)
-	effect.add_theme_color_override("font_color", Color(0.68, 0.82, 0.75))
+	effect.theme_type_variation = "InstrumentNotice"
 	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.add_child(effect)
 
 	var owned := Label.new()
 	owned.custom_minimum_size = Vector2(120, 0)
 	owned.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	owned.add_theme_font_size_override("font_size", 15)
-	owned.add_theme_color_override("font_color", Color(0.78, 0.83, 0.9))
+	owned.theme_type_variation = "InstrumentBody"
 	row.add_child(owned)
 
 	var buy := Button.new()
 	buy.custom_minimum_size = Vector2(150, 46)
-	buy.add_theme_font_size_override("font_size", 17)
+	buy.theme_type_variation = "InstrumentButton"
 	buy.pressed.connect(func() -> void:
 		Sfx.play("menu", 1.05, -10.0)
 		buy_requested.emit(id)

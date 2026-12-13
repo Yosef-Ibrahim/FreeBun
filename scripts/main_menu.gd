@@ -30,6 +30,9 @@ var _last: Dictionary = {}
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
+	var shared_theme := UITheme.shared_theme()
+	main_panel.theme = shared_theme
+	help_panel.theme = shared_theme
 	_build_difficulty_row()
 	play_button.pressed.connect(func() -> void:
 		Sfx.play("menu", 1.1, -8.0)
@@ -65,14 +68,17 @@ func _ready() -> void:
 func _build_difficulty_row() -> void:
 	var box := VBoxContainer.new()
 	box.name = "DifficultyBox"
-	box.add_theme_constant_override("separation", 4)
+	box.add_theme_constant_override("separation", int(UITheme.CONTROL_GAP / 2))
 	var title := Label.new()
 	title.text = "DIFFICULTY"
-	title.add_theme_font_size_override("font_size", 12)
-	title.add_theme_color_override("font_color", Color(0.55, 0.62, 0.72))
+	title.theme_type_variation = "InstrumentCaption"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
-	box.add_child(UITheme.difficulty_selector(Settings.difficulty, _on_difficulty_picked))
+	var selector := UITheme.difficulty_selector(Settings.difficulty, _on_difficulty_picked)
+	for control in selector.get_children():
+		if control is Button:
+			control.theme_type_variation = "InstrumentButton"
+	box.add_child(selector)
 	$Panel/VBox.add_child(box)
 	$Panel/VBox.move_child(box, 3)
 
@@ -113,7 +119,7 @@ func _add_replay_tutorial_button() -> void:
 	var replay := Button.new()
 	replay.text = "Replay Tutorial on the Next Run"
 	replay.custom_minimum_size = Vector2(0, 38)
-	replay.add_theme_font_size_override("font_size", 16)
+	replay.theme_type_variation = "InstrumentButton"
 	replay.pressed.connect(func() -> void:
 		Settings.tutorial_seen = false
 		Settings.save()

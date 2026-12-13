@@ -6,7 +6,7 @@ extends CanvasLayer
 @onready var run_bar: ProgressBar = $TopLeft/VBox/RunBar
 @onready var run_label: Label = $TopLeft/VBox/RunLabel
 @onready var timer_label: Label = $TimerPanel/Timer
-@onready var pad_compass: Label = $PadCompass
+@onready var pad_compass: Label = $PadCompassPanel/PadCompass
 @onready var objective_label: Label = $Objective
 @onready var fps_label: Label = $FPSLabel
 @onready var hp_bar: ProgressBar = $HPanel/VBox/HPBar
@@ -43,6 +43,10 @@ var energy_note_timer := 0.0
 var _last_pad_value := 0
 
 func _ready() -> void:
+	var shared_theme := UITheme.shared_theme()
+	for child in get_children():
+		if child is Control:
+			child.theme = shared_theme
 	_apply_settings()
 	Settings.settings_changed.connect(_apply_settings)
 
@@ -54,18 +58,18 @@ func _apply_settings() -> void:
 		subtitle_label.text = ""
 	if not Settings.show_hints:
 		objective_label.text = ""
-	subtitle_label.add_theme_font_size_override("font_size", Settings.subtitle_size)
+	UITheme.apply_subtitle_size(Settings.subtitle_size)
 
 func set_money(value: int) -> void:
-	money_label.text = "MONEY  $%d" % value
+	money_label.text = "WALLET  $%d" % value
 
 func set_quota(value: int) -> void:
-	quota_label.text = "QUOTA  $%d" % value
+	quota_label.text = "RUN TARGET  $%d" % value
 
 func set_difficulty(difficulty_name: String, adapted: bool) -> void:
 	difficulty_chip.text = difficulty_name.to_upper()
 	if adapted:
-		difficulty_chip.text += "  ·  HELP ON"
+		difficulty_chip.text += "  /  ASSIST"
 
 ## Shows a small "+$X delivered" pulse when the pad value goes up.
 func on_pad_value_changed(value: int) -> void:
@@ -89,7 +93,7 @@ func set_energy(energy: float, max_energy: float) -> void:
 	energy_bar.max_value = maxf(max_energy, 1.0)
 	energy_bar.value = clampf(energy, 0.0, max_energy)
 	energy_label.text = "ENERGY  %d / %d" % [int(round(energy)), int(round(max_energy))]
-	energy_label.modulate = Color(1.0, 0.55, 0.5) if energy <= max_energy * 0.2 else Color(0.55, 0.92, 0.98)
+	energy_label.modulate = UITheme.FADED_RED if energy <= max_energy * 0.2 else UITheme.SCREEN_CYAN
 
 ## Energy feedback that stays long enough to read. Used for the hand-off
 ## result and for the reason a buddy refused.
@@ -114,18 +118,18 @@ func set_run_progress(value: int, quota: int) -> void:
 	run_bar.max_value = maxf(float(quota), 1.0)
 	run_bar.value = clampf(float(value), 0.0, run_bar.max_value)
 	if value >= quota:
-		run_label.text = "READY TO EXTRACT!  $%d / $%d" % [value, quota]
-		run_label.modulate = Color(0.45, 0.98, 0.55)
+		run_label.text = "TARGET MET  /  PAD VALUE $%d" % value
+		run_label.modulate = UITheme.OXIDE_TEAL
 	else:
-		run_label.text = "This run: $%d / $%d" % [value, quota]
-		run_label.modulate = Color(0.85, 0.88, 0.94)
+		run_label.text = "PAD VALUE  $%d" % value
+		run_label.modulate = UITheme.BONE
 
 func set_time(time: float) -> void:
 	var total := int(ceil(time))
 	var mins := total / 60
 	var secs := total % 60
 	timer_label.text = "%02d:%02d" % [mins, secs]
-	timer_label.modulate = Color(1.0, 0.35, 0.35) if total <= 30 else Color(1.0, 1.0, 1.0)
+	timer_label.modulate = UITheme.FADED_RED if total <= 30 else UITheme.BONE
 
 func set_pad_compass(player_node: Node3D, pad_pos: Vector3) -> void:
 	if player_node == null:
@@ -192,11 +196,11 @@ func set_crouched(is_crouching: bool) -> void:
 func set_threat(active: int, total: int) -> void:
 	threat_label.text = "MONSTERS  %d / %d" % [active, total]
 	if active >= 3:
-		threat_label.modulate = Color(1.0, 0.42, 0.38)
+		threat_label.modulate = UITheme.FADED_RED
 	elif active >= 2:
-		threat_label.modulate = Color(1.0, 0.72, 0.32)
+		threat_label.modulate = UITheme.WARNING_YELLOW
 	else:
-		threat_label.modulate = Color(0.62, 0.9, 0.68)
+		threat_label.modulate = UITheme.OXIDE_TEAL
 
 func set_objective(text: String, seconds := 8.0) -> void:
 	if not Settings.show_hints:

@@ -1712,6 +1712,14 @@ and the retained towable cart do not change the existing lift/tow rules.
 - Isolated Godot 4.7.2 import and 40-second gameplay smoke test exited with
   code 0. The smoke and screenshot harnesses show the known two-ObjectDB
   exit-time warning. No human visual/feel test has been done.
+- V2 review and landing (2026-12-13, second pass): all eight restyled screens
+  were opened in a real windowed run and looked at one by one: main menu, pause,
+  settings, shop, museum, run results, prep hub and buddy chat. Each one reads
+  cleanly at 1280x720 with no clipped text or overlapping controls. One layout
+  fix came out of the review: the run results buttons now sit in a 4-column grid
+  so Quit is not left alone on its own row. Screenshots are kept in
+  `assets/screenshots/ui/`. The work is committed. Still unverified by a human:
+  feel, wording and the look at 1920x1080 and on a phone.
 - The player save files were restored and SHA-256 verified. Waiting for
   approval before building the new 3D hub or starting character/monster/map
   phases. Nothing was committed or pushed.

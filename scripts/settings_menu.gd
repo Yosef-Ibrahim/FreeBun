@@ -18,6 +18,7 @@ var _confirm_timer := 0.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
+	UITheme.apply_to($Panel)
 	_build_ui()
 	defaults_button.pressed.connect(_on_defaults_pressed)
 	reset_save_button.pressed.connect(_on_reset_save_pressed)
@@ -87,15 +88,13 @@ func _build_ui() -> void:
 
 func _add_difficulty() -> void:
 	var row := VBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+	row.theme_type_variation = "InstrumentTightStack"
 	var title := Label.new()
 	title.text = "Difficulty (applies to the next run you start)"
-	title.add_theme_font_size_override("font_size", 16)
-	title.add_theme_color_override("font_color", Color(0.88, 0.91, 0.96))
+	title.theme_type_variation = "InstrumentBody"
 	row.add_child(title)
 	var blurb := Label.new()
-	blurb.add_theme_font_size_override("font_size", 13)
-	blurb.add_theme_color_override("font_color", Color(0.66, 0.72, 0.82))
+	blurb.theme_type_variation = "InstrumentNotice"
 	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	blurb.text = Difficulty.blurb_of(Settings.difficulty)
 	row.add_child(blurb)
@@ -110,10 +109,9 @@ func _add_difficulty() -> void:
 
 func _add_voice_note() -> void:
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
+	box.theme_type_variation = "InstrumentCompactStack"
 	var note := Label.new()
-	note.add_theme_font_size_override("font_size", 12)
-	note.add_theme_color_override("font_color", Color(0.74, 0.68, 0.55))
+	note.theme_type_variation = "InstrumentCaption"
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.text = "Voice replies use the operating system's built-in speech. Nothing is recorded or uploaded. " \
 		+ Voice.input_status()
@@ -121,6 +119,7 @@ func _add_voice_note() -> void:
 	var test := Button.new()
 	test.text = "Test Buddy Voice"
 	test.custom_minimum_size = Vector2(180, 34)
+	test.theme_type_variation = "InstrumentButton"
 	test.pressed.connect(func() -> void:
 		Sfx.play("menu", 1.0, -10.0)
 		Voice.preview()
@@ -133,19 +132,17 @@ func _add_voice_note() -> void:
 func _add_section(title: String) -> void:
 	var lbl := Label.new()
 	lbl.text = title
-	lbl.add_theme_font_size_override("font_size", 15)
-	lbl.add_theme_color_override("font_color", Color(0.55, 0.85, 1.0))
+	lbl.theme_type_variation = "InstrumentCyan"
 	rows_box.add_child(lbl)
 
 func _add_slider(key: String, label_text: String, min_v: float, max_v: float, step_v: float, fmt: Callable) -> void:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
+	row.theme_type_variation = "InstrumentRow"
 
 	var name_lbl := Label.new()
 	name_lbl.custom_minimum_size = Vector2(240, 0)
 	name_lbl.text = label_text
-	name_lbl.add_theme_font_size_override("font_size", 16)
-	name_lbl.add_theme_color_override("font_color", Color(0.88, 0.91, 0.96))
+	name_lbl.theme_type_variation = "InstrumentBody"
 	row.add_child(name_lbl)
 
 	var slider := HSlider.new()
@@ -160,8 +157,7 @@ func _add_slider(key: String, label_text: String, min_v: float, max_v: float, st
 	var val_lbl := Label.new()
 	val_lbl.custom_minimum_size = Vector2(84, 0)
 	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	val_lbl.add_theme_font_size_override("font_size", 15)
-	val_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.55))
+	val_lbl.theme_type_variation = "InstrumentAmber"
 	row.add_child(val_lbl)
 
 	slider.value_changed.connect(func(v: float) -> void:
@@ -175,13 +171,12 @@ func _add_slider(key: String, label_text: String, min_v: float, max_v: float, st
 
 func _add_toggle(key: String, label_text: String) -> void:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
+	row.theme_type_variation = "InstrumentRow"
 
 	var name_lbl := Label.new()
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_lbl.text = label_text
-	name_lbl.add_theme_font_size_override("font_size", 16)
-	name_lbl.add_theme_color_override("font_color", Color(0.88, 0.91, 0.96))
+	name_lbl.theme_type_variation = "InstrumentBody"
 	row.add_child(name_lbl)
 
 	var btn := CheckButton.new()

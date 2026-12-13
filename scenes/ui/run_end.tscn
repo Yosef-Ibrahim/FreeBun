@@ -1,25 +1,6 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/run_end.gd" id="1_run_end"]
-
-[sub_resource type="StyleBoxFlat" id="panel_style"]
-content_margin_left = 30.0
-content_margin_top = 24.0
-content_margin_right = 30.0
-content_margin_bottom = 24.0
-bg_color = Color(0.055, 0.065, 0.09, 0.98)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(1, 1, 1, 0.12)
-corner_radius_top_left = 16
-corner_radius_top_right = 16
-corner_radius_bottom_right = 16
-corner_radius_bottom_left = 16
-shadow_color = Color(0, 0, 0, 0.5)
-shadow_size = 18
-shadow_offset = Vector2(0, 6)
 
 [node name="RunEnd" type="CanvasLayer"]
 process_mode = 3
@@ -42,29 +23,27 @@ offset_right = 330.0
 offset_bottom = 268.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_styles/panel = SubResource("panel_style")
+theme_type_variation = "InstrumentPanelRail"
 
 [node name="VBox" type="VBoxContainer" parent="Panel"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_type_variation = "InstrumentStack"
 
 [node name="Kicker" type="Label" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.55, 0.6, 0.7, 1)
-theme_override_font_sizes/font_size = 13
+theme_type_variation = "InstrumentCaption"
 horizontal_alignment = 1
 text = "RUN SUMMARY  ·  STANDARD"
 
 [node name="Title" type="Label" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 38
+theme_type_variation = "InstrumentDisplay"
 horizontal_alignment = 1
 text = "EXTRACTED!"
 
 [node name="Subtitle" type="Label" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.72, 0.77, 0.84, 1)
-theme_override_font_sizes/font_size = 15
+theme_type_variation = "InstrumentNotice"
 horizontal_alignment = 1
 autowrap_mode = 2
 text = "Quota met."
@@ -74,7 +53,7 @@ layout_mode = 2
 
 [node name="Stats" type="VBoxContainer" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 7
+theme_type_variation = "InstrumentTightStack"
 
 [node name="EarnedRow" type="HBoxContainer" parent="Panel/VBox/Stats"]
 layout_mode = 2
@@ -82,14 +61,12 @@ layout_mode = 2
 [node name="Name" type="Label" parent="Panel/VBox/Stats/EarnedRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.8, 0.84, 0.9, 1)
-theme_override_font_sizes/font_size = 18
+theme_type_variation = "InstrumentBody"
 text = "Delivered value"
 
 [node name="Value" type="Label" parent="Panel/VBox/Stats/EarnedRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.84, 0.4, 1)
-theme_override_font_sizes/font_size = 18
+theme_type_variation = "InstrumentAmber"
 horizontal_alignment = 2
 text = "$0"
 
@@ -99,14 +76,12 @@ layout_mode = 2
 [node name="Name" type="Label" parent="Panel/VBox/Stats/QuotaRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.8, 0.84, 0.9, 1)
-theme_override_font_sizes/font_size = 18
+theme_type_variation = "InstrumentBody"
 text = "Quota target"
 
 [node name="Value" type="Label" parent="Panel/VBox/Stats/QuotaRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.9, 0.92, 0.96, 1)
-theme_override_font_sizes/font_size = 18
+theme_type_variation = "InstrumentValue"
 horizontal_alignment = 2
 text = "$100"
 
@@ -116,14 +91,12 @@ layout_mode = 2
 [node name="Name" type="Label" parent="Panel/VBox/Stats/WalletRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.8, 0.84, 0.9, 1)
-theme_override_font_sizes/font_size = 18
+theme_type_variation = "InstrumentBody"
 text = "Wallet after this run"
 
 [node name="Value" type="Label" parent="Panel/VBox/Stats/WalletRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.84, 0.4, 1)
-theme_override_font_sizes/font_size = 18
+theme_type_variation = "InstrumentAmber"
 horizontal_alignment = 2
 text = "$0"
 
@@ -133,14 +106,12 @@ layout_mode = 2
 [node name="Name" type="Label" parent="Panel/VBox/Stats/ItemsRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.8, 0.84, 0.9, 1)
-theme_override_font_sizes/font_size = 18
+theme_type_variation = "InstrumentBody"
 text = "Items on the pad"
 
 [node name="Value" type="Label" parent="Panel/VBox/Stats/ItemsRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.9, 0.92, 0.96, 1)
-theme_override_font_sizes/font_size = 18
+theme_type_variation = "InstrumentValue"
 horizontal_alignment = 2
 text = "0"
 
@@ -150,71 +121,66 @@ layout_mode = 2
 [node name="Name" type="Label" parent="Panel/VBox/Stats/MuseumRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.8, 0.84, 0.9, 1)
-theme_override_font_sizes/font_size = 18
+theme_type_variation = "InstrumentBody"
 text = "Museum exhibits"
 
 [node name="Value" type="Label" parent="Panel/VBox/Stats/MuseumRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.62, 0.9, 0.68, 1)
-theme_override_font_sizes/font_size = 18
+theme_type_variation = "InstrumentTeal"
 horizontal_alignment = 2
 text = "0 new"
 
 [node name="Note" type="Label" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.72, 0.78, 0.86, 1)
-theme_override_font_sizes/font_size = 14
+theme_type_variation = "InstrumentNotice"
 horizontal_alignment = 1
 autowrap_mode = 2
 text = ""
 
 [node name="Buttons" type="GridContainer" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_constants/h_separation = 10
-theme_override_constants/v_separation = 9
-columns = 3
+theme_type_variation = "InstrumentGrid"
+columns = 4
 alignment = 1
 
 [node name="Shop" type="Button" parent="Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(150, 44)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_type_variation = "InstrumentButton"
 text = "Shop"
 
 [node name="Maps" type="Button" parent="Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(150, 44)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_type_variation = "InstrumentButton"
 text = "Maps"
 
 [node name="Museum" type="Button" parent="Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(150, 44)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_type_variation = "InstrumentButton"
 text = "Museum"
 
 [node name="Hub" type="Button" parent="Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(150, 44)
 layout_mode = 2
-theme_type_variation = "AccentButton"
-theme_override_font_sizes/font_size = 19
+theme_type_variation = "InstrumentPrimaryButton"
 text = "Prep Hub"
 
 [node name="Retry" type="Button" parent="Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(140, 44)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_type_variation = "InstrumentButton"
 text = "Retry"
 
 [node name="MainMenu" type="Button" parent="Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(130, 44)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
+theme_type_variation = "InstrumentButton"
 text = "Menu"
 
 [node name="Quit" type="Button" parent="Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(140, 44)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_type_variation = "InstrumentButton"
 text = "Quit"

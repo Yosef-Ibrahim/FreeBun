@@ -1,38 +1,6 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/main_menu.gd" id="1_main_menu"]
-
-[sub_resource type="StyleBoxFlat" id="panel_style"]
-content_margin_left = 30.0
-content_margin_top = 26.0
-content_margin_right = 30.0
-content_margin_bottom = 26.0
-bg_color = Color(0.05, 0.06, 0.09, 0.94)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(1, 1, 1, 0.14)
-corner_radius_top_left = 16
-corner_radius_top_right = 16
-corner_radius_bottom_right = 16
-corner_radius_bottom_left = 16
-shadow_color = Color(0, 0, 0, 0.45)
-shadow_size = 14
-shadow_offset = Vector2(0, 5)
-
-[sub_resource type="StyleBoxFlat" id="info_style"]
-content_margin_left = 16.0
-content_margin_top = 12.0
-content_margin_right = 16.0
-content_margin_bottom = 12.0
-bg_color = Color(0.075, 0.095, 0.13, 0.95)
-border_width_left = 3
-border_color = Color(0.3, 0.86, 0.6, 0.85)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
 
 [node name="MainMenu" type="CanvasLayer"]
 process_mode = 3
@@ -43,104 +11,99 @@ script = ExtResource("1_main_menu")
 [node name="Overlay" type="ColorRect" parent="."]
 anchor_right = 1.0
 anchor_bottom = 1.0
-color = Color(0.02, 0.03, 0.05, 0.55)
+mouse_filter = 2
+color = Color(0.02, 0.025, 0.032, 0.58)
 
 [node name="Panel" type="PanelContainer" parent="."]
 anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -280.0
-offset_top = -300.0
-offset_right = 280.0
-offset_bottom = 300.0
+offset_left = -300.0
+offset_top = -294.0
+offset_right = 300.0
+offset_bottom = 294.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_styles/panel = SubResource("panel_style")
+theme_type_variation = "InstrumentPanelRail"
 
 [node name="VBox" type="VBoxContainer" parent="Panel"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_type_variation = "InstrumentTightStack"
 
 [node name="Title" type="Label" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.88, 0.45, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.55)
-theme_override_constants/shadow_offset_x = 0
-theme_override_constants/shadow_offset_y = 4
-theme_override_font_sizes/font_size = 40
+theme_type_variation = "InstrumentDisplay"
 horizontal_alignment = 1
 text = "FREEBUN"
 
 [node name="Tagline" type="Label" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.74, 0.8, 0.88, 1)
-theme_override_font_sizes/font_size = 15
+theme_type_variation = "InstrumentCaption"
 horizontal_alignment = 1
 text = "Grab fragile junk. Dodge weird monsters. Feed the green pad."
 
 [node name="StatusCard" type="PanelContainer" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_styles/panel = SubResource("info_style")
+theme_type_variation = "InstrumentPanel"
 
 [node name="Info" type="Label" parent="Panel/VBox/StatusCard"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.92, 0.95, 0.99, 1)
-theme_override_font_sizes/font_size = 15
+theme_type_variation = "InstrumentBody"
 horizontal_alignment = 1
-text = "Map: The Storage (Easy)\nQuota: $100   ·   Wallet: $0"
+autowrap_mode = 2
+text = "Selected map: The Storage · Standard\nRun target: $100 · Wallet: $0"
 
 [node name="Buttons" type="VBoxContainer" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_type_variation = "InstrumentCompactStack"
 
 [node name="Play" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
-theme_type_variation = "AccentButton"
-theme_override_font_sizes/font_size = 22
+theme_type_variation = "InstrumentPrimaryButton"
 text = "▶  Start Run"
 
 [node name="Maps" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 40)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_type_variation = "InstrumentButton"
 text = "Choose Map"
 
 [node name="Shop" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 40)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_type_variation = "InstrumentButton"
 text = "Upgrade Shop"
 
 [node name="Museum" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 36)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
+theme_type_variation = "InstrumentButton"
 text = "The Museum"
 
 [node name="Hub" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 38)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
+theme_type_variation = "InstrumentButton"
 text = "Preparation Hub"
 
 [node name="Settings" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 38)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_type_variation = "InstrumentButton"
 text = "Settings"
 
 [node name="Help" type="Button" parent="Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
-theme_override_font_sizes/font_size = 17
+theme_type_variation = "InstrumentButton"
 text = "How to Play & Controls"
 
 [node name="Quit" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
-theme_override_font_sizes/font_size = 17
+theme_type_variation = "InstrumentButton"
 text = "Quit"
 
 [node name="HelpPanel" type="PanelContainer" parent="."]
@@ -155,48 +118,35 @@ offset_right = 360.0
 offset_bottom = 300.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_styles/panel = SubResource("panel_style")
+theme_type_variation = "InstrumentPanel"
 
 [node name="VBox" type="VBoxContainer" parent="HelpPanel"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_type_variation = "InstrumentStack"
 
 [node name="Title" type="Label" parent="HelpPanel/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.9, 0.55, 1)
-theme_override_font_sizes/font_size = 28
+theme_type_variation = "InstrumentTitle"
 horizontal_alignment = 1
 text = "HOW TO PLAY"
 
 [node name="Body" type="Label" parent="HelpPanel/VBox"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_colors/font_color = Color(0.88, 0.91, 0.96, 1)
-theme_override_font_sizes/font_size = 16
+theme_type_variation = "InstrumentBody"
 autowrap_mode = 2
-text = "• WASD: Move    |    Shift: Sprint    |    Ctrl (hold): Crouch low
-• E / Right-Click: Grab or release loot    |    Q: Drop gently
-• Left-Click (while holding): Throw loot (fast throws STUN monsters!)
-• E (aiming at a crate): Hide inside! Monsters cannot see you.
-• Crouch behind cover (Ctrl): monsters lose sight of your head — stay low and quiet.
-• F: Toggle Flashlight    |    T: Talk (attracts EARS monsters!)
-• G (on green pad): Extract early if below quota    |    Esc: Pause
-
-BUDDY ORDERS
-• Z: send a buddy to the item you are aiming at
-• X: both buddies guard this spot    |    V: both buddies regroup on you
-• C: both buddies distract the nearest monster (they may get scared!)
-Buddies also panic and drop cargo when a monster gets close.
-
-Monsters arrive in waves; THE COLLECTOR sneaks in with the first wave and drags
-loose loot to its nest (cage your cart to stop it!). One box per map is a MIMIC
-that bites when carried. Fill the MUSEUM from the main menu with extracted
-treasure. Bring loot onto the glowing green Extraction Pad — once its value hits
-the quota, step onto the pad to extract!"
+custom_minimum_size = Vector2(550, 0)
+text = "Move/look: WASD and mouse  ·  Shift sprint  ·  Ctrl crouch  ·  Esc pause
+Grab/release: E or right-click  ·  Q drop  ·  left-click throws while carrying
+Hide: E at a crate  ·  T talk makes noise  ·  crouch behind cover
+Buddy orders: Z fetch  ·  X stay  ·  C distract  ·  V regroup  ·  H request energy
+Objective: deliver valuables to the green pad, reach quota, then step on it.
+G extracts early. The Listener follows noise; the Collector steals loose loot.
+The cart cage protects cargo. Each map has a biting mimic; fast throws stun."
 
 [node name="CloseHelp" type="Button" parent="HelpPanel/VBox"]
 custom_minimum_size = Vector2(180, 44)
 layout_mode = 2
 size_flags_horizontal = 4
-theme_override_font_sizes/font_size = 18
+theme_type_variation = "InstrumentPrimaryButton"
 text = "Got It"
