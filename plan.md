@@ -740,6 +740,19 @@ system, shop/upgrade flow and save file instead of adding parallel ones.
 
 ## 14. Status log
 
+- 2026-12-13 — Hide-crate exit hardening + surface pass 1. `exit_hide()` used one
+  fixed point, so a crate against a wall or prop could drop the player inside
+  solid geometry. It now remembers the entry point and picks the first free stand
+  point (capsule shape query, world mask), with a null guard for a freed crate.
+  I could not reproduce a real freeze on the Pyramid map (all six crates entered
+  and left at 140 fps, no frame gap over 23 ms), so this hardens the likely cause
+  instead of a proven one. Visual pass 1: wall/floor/wood/metal albedo patterns
+  rebuilt with two noise layers (fine grain + faint stains) and style shapes
+  (planks, brush marks), normal maps made finer and weaker, texture repeats
+  smaller, a glow + contrast/saturation tune on the environment, hide crates got
+  plank lines and steel brackets, and the first-person fists are 22% smaller.
+- 2026-12-13 — Buddy spin fix (see the entry above this line).
+
 - 2026-12-11 — Buddy spin fix: both buddies could wedge on a crate and rotate
   on the spot forever, overlapping under one name label. Stuck detection now
   uses real displacement (0.25 m per 0.5 s) instead of velocity, the sidestep

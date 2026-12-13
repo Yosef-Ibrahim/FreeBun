@@ -38,6 +38,7 @@ var hidden := false
 var crouching := false
 var hide_spot = null
 var aimed_hide_spot = null
+var hide_entry_point := Vector3.ZERO
 var talk_timer := 0.0
 var step_accum := 0.0
 var sprint_active := false
@@ -63,6 +64,8 @@ var damage_taken_multiplier := 1.0
 
 func _ready() -> void:
 	grabber = $Grabber
+	# The clay fists were huge: they covered the lower half of the screen.
+	viewmodel.scale = Vector3(0.78, 0.78, 0.78)
 	spawn_position = global_position
 	head_base_y = head.position.y
 	left_base_pos = left_hand.position
@@ -244,6 +247,7 @@ func _find_aimed_hide_spot() -> Node:
 func enter_hide(spot) -> void:
 	if spot.occupant != null:
 		return
+	hide_entry_point = global_position
 	hidden = true
 	if crouching:
 		crouching = false
@@ -258,14 +262,48 @@ func enter_hide(spot) -> void:
 	Sfx.play("hide_in", 1.0, -10.0)
 	hidden_changed.emit(true)
 
+## Leave the crate at the first free stand point. The old code always used one
+## fixed point, so a crate against a wall or another prop put the player inside
+## solid geometry, where he could not move.
 func exit_hide() -> void:
-	global_position = hide_spot.get_exit_point()
-	hide_spot.release()
+	if hide_spot == null or not is_instance_valid(hide_spot):
+		hide_spot = null
+		hidden = false
+		head.position.y = head_base_y
+		return
+	var spot = hide_spot
+	global_position = _free_stand_point(spot)
+	spot.release()
 	hide_spot = null
 	hidden = false
+	velocity = Vector3.ZERO
 	head.position.y = head_base_y
 	Sfx.play("hide_out", 1.0, -10.0)
 	hidden_changed.emit(false)
+
+## First of these that fits the player capsule without touching the world.
+func _free_stand_point(spot) -> Vector3:
+	var origin: Vector3 = spot.global_position
+	var options: Array = [hide_entry_point]
+	options.append(spot.get_exit_point())
+	for i in 4:
+		var dir := Vector3.FORWARD.rotated(Vector3.UP, i * PI * 0.5)
+		options.append(origin + dir * 1.8 + Vector3(0, 0.05, 0))
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.38
+	shape.height = 1.7
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.collision_mask = 1
+	var space := get_world_3d().direct_space_state
+	for point in options:
+		var p: Vector3 = point
+		if p.distance_to(origin) < 1.2:
+			continue
+		query.transform = Transform3D(Basis(), Vector3(p.x, p.y + 0.95, p.z))
+		if space.intersect_shape(query, 1).is_empty():
+			return p
+	return spot.get_exit_point()
 
 # Monsters raycast at this point, so crouching behind cover actually hides you.
 func get_sight_point() -> Vector3:

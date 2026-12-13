@@ -285,6 +285,10 @@ Layer numbers in `project.godot` names:
   `aimed_hide_spot`; E calls `enter_hide(spot)` (teleports inside, crouches camera,
   blocks movement/actions, sets `hidden = true`), E/Q leaves via `exit_hide()`.
   Monsters ignore hidden players (`monster._can_see_player` checks `player.hidden`).
+  Leaving a crate is not a fixed teleport: `_free_stand_point()` tries the entry
+  point, the crate's front and the four sides, and returns the first point where
+  the player capsule does not touch world geometry (mask 1). Keep it that way: a
+  crate against a wall or another prop otherwise drops the player inside a solid.
 - Talk (T): `Sfx.play("talk")` + `NoiseBus.emit_noise` (radius 26 m, 2.5 s
   cooldown); emits `talked` (game_manager shows a subtitle).
 - Death: `alive = false`, drops loot, plays death sound, spawns `debris_count` (6)
