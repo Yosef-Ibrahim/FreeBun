@@ -759,7 +759,11 @@ Layer numbers in `project.godot` names:
   (watcher -20, -30), THE WHISPER (listener 6, -6, hearing 34). All monsters use
   `roam_whole_map = true`. Extra outer pillars, crates and four far lamps keep
   the ring navigable and lit.
-- **Dressing layer:** every level has a `Dressing` node (`level_dressing.gd`)
+- **Dressing layer:** every level has a `Dressing` node (`level_dressing.gd`).
+  `_build_extra_details()` adds wall conduits, corner pipes, hazard paint at the
+  seven `DOORWAYS`, pallets, buckets, a wall clock and a fire point, plus four
+  low wall lamps. Seven ceiling lamps, the two centre ones cast shadows only (a
+  cost choice on `gl_compatibility`).
   with a `look` enum, palette exports and `room_size` (default 44 x 34; pyramid
   90 x 70). It adds the ceiling + beams, checker floor tiles, wall
   skirting/rail, hanging lamp fixtures, wall crates/barrels, theme props

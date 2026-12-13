@@ -740,6 +740,14 @@ system, shop/upgrade flow and save file instead of adding parallel ones.
 
 ## 14. Status log
 
+- 2026-12-13 — Visual pass 2 (all six maps through the shared dressing): two more
+  ceiling lamps (7 total, the two centre ones cast shadows), four low wall lamps,
+  wall conduits on the long walls, vertical corner pipes, hazard paint at every
+  doorway, pallets, buckets, a wall clock and a fire point. Ambient light 0.95 ->
+  1.35, exposure 1.06 -> 1.12, lamps 1.15 -> 1.6. Before/after capture of Storage
+  at three fixed cameras: same frame rate (144 / 86 / 104 vs 144 / 90 / 106), so
+  the extra props and lights cost almost nothing. Not judged by a human yet.
+
 - 2026-12-13 — Loot is fragile now. The impact check read the velocity after
   the contact had already bounced the item back, so carried loot almost never
   broke. It now uses the speed from the previous physics frame. Default
