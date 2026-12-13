@@ -15,6 +15,7 @@ extends CanvasLayer
 @onready var energy_label: Label = $HPanel/VBox/EnergyLabel
 @onready var supplies_label: Label = $HPanel/VBox/Supplies
 @onready var item_popup: Label = $ItemPopup
+@onready var energy_note: Label = $EnergyNote
 @onready var mic_chip: Label = $MicChip
 @onready var carry_panel: PanelContainer = $CarryPanel
 @onready var carry_label: Label = $CarryPanel/CarryLabel
@@ -37,6 +38,8 @@ var objective_timer := 0.0
 var flash_alpha := 0.0
 var delivery_timer := 0.0
 var item_timer := 0.0
+const ENERGY_NOTE_TIME := 6.0
+var energy_note_timer := 0.0
 var _last_pad_value := 0
 
 func _ready() -> void:
@@ -87,6 +90,13 @@ func set_energy(energy: float, max_energy: float) -> void:
 	energy_bar.value = clampf(energy, 0.0, max_energy)
 	energy_label.text = "ENERGY  %d / %d" % [int(round(energy)), int(round(max_energy))]
 	energy_label.modulate = Color(1.0, 0.55, 0.5) if energy <= max_energy * 0.2 else Color(0.55, 0.92, 0.98)
+
+## Energy feedback that stays long enough to read. Used for the hand-off
+## result and for the reason a buddy refused.
+func show_energy_note(text: String) -> void:
+	energy_note.text = text
+	energy_note.modulate.a = 1.0
+	energy_note_timer = ENERGY_NOTE_TIME
 
 ## Short, non-blocking line for item / energy feedback.
 func show_item(text: String) -> void:
@@ -235,3 +245,9 @@ func _process(delta: float) -> void:
 		item_popup.modulate.a = clampf(item_timer / 0.6, 0.0, 1.0)
 		if item_timer <= 0.0:
 			item_popup.text = ""
+
+	if energy_note_timer > 0.0:
+		energy_note_timer -= delta
+		energy_note.modulate.a = clampf(energy_note_timer / 0.8, 0.0, 1.0)
+		if energy_note_timer <= 0.0:
+			energy_note.text = ""

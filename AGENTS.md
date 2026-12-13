@@ -377,13 +377,17 @@ Layer numbers in `project.godot` names:
   gets > 28 m away.
 - Movement uses `nav_route.gd` waypoints; route recomputed every 0.5 s in FOLLOW
   and whenever a target changes. Waypoints closer than 1.2 m are skipped.
-- Facing is smoothed (`turn_speed` 8, `_face_motion`) from the actual frame
-  displacement, not the intended velocity — this is what stops the "buddy
-  spins in place" artefact when direction intent flips while blocked.
-- Stuck recovery (`_move_along_route`): under 0.2 m/s for 0.8 s -> 0.65 s
-  sidestep along the blocking wall's tangent (via `_wall_normal()`); after 4
-  failed cycles `_recover_nudge()` hops to the closest navmesh point toward the
-  goal so a buddy wedged by the cart/crates/corners never jiggles forever.
+- Facing is smoothed (`turn_speed` 8, `_face_motion`) only from real frame
+  displacement; under 0.3 m/s it holds the current yaw. The old velocity
+  fallback made a blocked buddy spin in place, so do not bring it back.
+- Stuck recovery (`_update_progress`): under 0.25 m of real progress in 0.5 s
+  starts a 0.9 s sidestep along the blocking wall's tangent (deterministic
+  direction via `_wall_normal()`, no random flip); after 4 failed cycles
+  `_recover_nudge()` hops to the closest navmesh point toward the goal. This
+  uses displacement, not velocity: a wedged buddy can hold full velocity while
+  standing still.
+- Buddies join group `buddy` and `_separate_from_buddies()` pushes them apart
+  within 1.1 m (max 0.05 m per frame), so the two never stand inside each other.
 - Emits `comment(text)` for subtitles (idle barks + pickup/delivery lines).
 - Clay look: `style` export (`BOLT` / `RUSTY`). `_build_look()` runs in `_ready`
   and delegates to `ClayKit.build_buddy()`, which adds low-poly
@@ -668,7 +672,9 @@ Layer numbers in `project.godot` names:
 ### hud.gd
 - CanvasLayer with `StyleBoxFlat` panels. API used by game code:
   `set_energy(energy, max_energy)`, `set_supplies(medkits, batteries)`,
-  `show_item(text)` (pickup/toast popup), `set_mic_active(bool)` (reserved for a
+  `show_item(text)` (pickup/toast popup), `show_energy_note(text)`
+  (6 s readable energy result/refusal above the crosshair),
+  `set_mic_active(bool)` (reserved for a
   real recognizer; nothing turns it on today),
   `set_money(int)`, `set_quota(int)` (the run target), `set_difficulty(name, adapted)`,
   `on_pad_value_changed(value)`, `set_buddy_status(name, status, warm)`,
@@ -851,7 +857,8 @@ Layer numbers in `project.godot` names:
     bar. Energy is per-run (never saved); death refills it on respawn.
   - `buddy.gd`: each buddy has its own `energy` (100), `energy_gift` 25,
     `energy_gift_cost` 30, regen 5/s, `gift_cooldown` 14 s, `gift_range` 4.5 m,
-    `is_busy()` (fetching/carrying/staying put is fine, carrying is not),
+    `is_busy()` (walking to fetch, carrying light loot and staying put are fine;
+    team lifts, distracting and fleeing are not),
     `can_give_energy(target)` and `give_energy(target)` which spawns a travelling
     energy arc (tween runs while paused) and calls `add_energy` on arrival.
     HUD shows each buddy's charge inside the buddy panel.
