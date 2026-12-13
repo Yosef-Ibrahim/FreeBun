@@ -11,7 +11,7 @@ Ordered by importance. Status is honest: nothing here is a human playtest.
 | 5 | Prove the monster look up close | **Done.** `monster_eyes`, `monster_warden` and `monster_pharaoh` show the new eye, thorns, fangs, claws and Egyptian gear. Only three of the monsters were framed. |
 | 6 | Map balance review (time vs size, walk length) | **Not started.** Needs numbers per map, not guesses. |
 | 7 | Decor readability (props that look dark or floating) | **Partly done.** A headless check now proves no prop passes a wall, sinks under the floor or floats away from both the floor and a wall on all six maps. Light and colour still need a human eye. |
-| 8 | Git branch cleanup | **Waiting for the owner.** `feature/freebun-mobile` and `feature/freebun-standalone-lan` are merged into `main` but still exist. Deleting branches is the owner's call. |
+| 8 | Git branch cleanup | **Done.** Both old branches were merged into `main`, so `feature/freebun-standalone-lan` and `feature/freebun-mobile` were deleted locally, and the stale `origin/feature/freebun-mobile` was deleted on GitHub. Only `main` and `feature/open-source-community` remain. The branch is 6 commits ahead of `main` and needs a pull request. |
 | 9 | Sound for the new decor (steam, wood) | **Not started.** Needs new entries in `Sfx`, and a sound choice is an art call. |
 | 10 | One kept check for the dressing layer | **Done.** `tests/dressing_check.tscn` runs headless: `godot --headless --path . res://tests/dressing_check.tscn`. Exit code 0 means no prop passes a wall, sinks under the floor or floats. |
 

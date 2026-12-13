@@ -740,6 +740,13 @@ system, shop/upgrade flow and save file instead of adding parallel ones.
 
 ## 14. Status log
 
+- 2026-12-13 — Branch cleanup: `feature/open-source-community` pushed (two
+  commits were unpushed), `feature/freebun-standalone-lan` and
+  `feature/freebun-mobile` deleted locally and the stale
+  `origin/feature/freebun-mobile` deleted on GitHub. Both old branches were
+  already merged into `main`. `main` itself is untouched; the branch is 6
+  commits ahead and needs a pull request.
+
 - 2026-12-13 — Follow-up backlog written in `BACKLOG.md` and the doable items
   carried out: a kept headless dressing check (`tests/dressing_check.tscn`) that
   proves no map prop passes a wall, sinks under the floor or floats on all six
