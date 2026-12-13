@@ -322,7 +322,10 @@ Layer numbers in `project.godot` names:
 - Exports `base_value`, `display_name`, `break_speed`, `required_carriers`;
   vars `integrity`, `broken`, `carrier`, `carriers`, `claimed_by`, `delivered`.
   Join group `loot` in `_ready`.
-- Impact above `break_speed` degrades integrity; `get_value()` returns degraded
+- Impact above `break_speed` (4.5 m/s default; Safe/Sarcophagus 8, Scarab 7.5)
+  degrades integrity. `_last_speed` (recorded each physics frame) is used, not
+  the post-bounce velocity, so carried items really do lose value when you slam
+  them into a wall. `get_value()` returns degraded
   value. `carrier` is the current primary carrier; `carriers` is the full list
   (max `required_carriers`). `claimed_by` is a buddy reservation; `delivered` =
   inside pad.
@@ -780,7 +783,7 @@ Layer numbers in `project.godot` names:
 | Hold distance | 2.2 m |
 | Hold follow / damping / max force | 12 / 10 / 4000 |
 | Throw impulse | 8 x mass |
-| Break impact speed | 8 m/s |
+| Break impact speed | 4.5 m/s (Safe/Sarcophagus 8, Scarab 7.5) |
 | Loot value / mass | 20/2, 50/6, 120/12, scarab 200/8 |
 | Heavy Safe / Sarcophagus | $280/34 kg, $320/32 kg, 2 carriers |
 | Heavy speed mult (solo / team) | 0.62 / 0.82 |

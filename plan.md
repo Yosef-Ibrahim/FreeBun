@@ -609,7 +609,7 @@ system, shop/upgrade flow and save file instead of adding parallel ones.
 | Hold distance | 2.2 m |
 | Hold follow / damping / max force | 12 / 10 / 4000 |
 | Throw impulse | 8 × mass |
-| Break impact speed | 8 m/s |
+| Break impact speed | 4.5 m/s (Safe/Sarcophagus 8, Scarab 7.5) |
 | Loot base values | 20 / 50 / 120 / 200 |
 | Loot masses | 2 / 6 / 12 / 8 kg |
 | Heavy loot (Safe / Sarcophagus) | $280 / 34 kg, $320 / 32 kg, 2 carriers |
@@ -739,6 +739,13 @@ system, shop/upgrade flow and save file instead of adding parallel ones.
 - [ ] Player clay fists sit in the bottom corners without hiding the crosshair or held loot
 
 ## 14. Status log
+
+- 2026-12-13 — Loot is fragile now. The impact check read the velocity after
+  the contact had already bounced the item back, so carried loot almost never
+  broke. It now uses the speed from the previous physics frame. Default
+  `break_speed` 4.5 m/s (walking 5, sprinting 7), damage `clamp(over / 8, 0.08,
+  0.5)` per hit; Safe/Sarcophagus 8, Scarab 7.5. Probe: 3 m/s no damage,
+  5.5 m/s -12%, 9 m/s -38%.
 
 - 2026-12-13 — Community Phase C1 (branch `feature/open-source-community`):
   README rewritten as a landing page (player path first, honest platform table,
