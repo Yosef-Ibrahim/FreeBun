@@ -70,7 +70,7 @@ func _make_card(index: int) -> Button:
 	var selected := index == current_index
 
 	var card := Button.new()
-	card.custom_minimum_size = Vector2(416, 126)
+	card.custom_minimum_size = Vector2(416, 148)
 	card.text = ""
 	card.add_theme_stylebox_override("normal", _card_style(color, false, selected))
 	card.add_theme_stylebox_override("hover", _card_style(color, true, selected))
