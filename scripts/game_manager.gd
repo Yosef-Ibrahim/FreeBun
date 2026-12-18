@@ -429,6 +429,9 @@ func _on_loot_reached_pad(body: Node3D) -> void:
 func _release_one_monster() -> void:
 	if not _monster_queue.is_empty():
 		var m = _monster_queue.pop_front()
+		if not is_instance_valid(m):
+			_release_one_monster()
+			return
 		_activate_monster(m, _monster_spawn_point())
 		_monsters_active += 1
 		monsters_total = maxi(monsters_total, _monsters_active)
@@ -489,6 +492,7 @@ func _run_time() -> float:
 # The map starts calm: one monster (or none) is out, the rest crawl in from
 # far-away doors every minute or so, so the pressure builds during the run.
 func _prepare_monster_waves() -> void:
+	_assign_monster_roles()
 	monsters_total = monsters.size()
 	_monsters_active = 0
 	_monster_queue.clear()
@@ -506,6 +510,44 @@ func _prepare_monster_waves() -> void:
 	_wave_timer = _wave_first_delay
 	if hud != null and hud.has_method("set_threat"):
 		hud.set_threat(_monsters_active, monsters_total)
+
+## The roster stays the same monsters; one of them gets the job of hunting the
+## loot you carry and one gets a patrol. Tension is the night index, so night 1
+## is forgiving and the last nights are not.
+func _assign_monster_roles() -> void:
+	var tension := clampf(float(level_index) / float(maxi(LEVEL_SCENES.size() - 2, 1)), 0.0, 1.0)
+	tension = clampf(tension + 0.08 * float(maxi(difficulty_mode - 1, 0)), 0.0, 1.0)
+	var watchers: Array = []
+	for m in monsters:
+		if not is_instance_valid(m):
+			continue
+		if int(m.get("role")) == 0:
+			watchers.append(m)
+	if watchers.is_empty():
+		return
+	var jobs := [3, 4]  # Monster.Role.STALKER, then PATROLLER
+	for i in watchers.size():
+		if i >= jobs.size():
+			break
+		var m = watchers[i]
+		m.call("assign_role", int(jobs[i]), tension)
+		if int(jobs[i]) == 3:
+			if not m.interest_started.is_connected(_on_monster_interest_started):
+				m.interest_started.connect(_on_monster_interest_started)
+			if not m.interest_lost.is_connected(_on_monster_interest_lost):
+				m.interest_lost.connect(_on_monster_interest_lost)
+
+func _on_monster_interest_started(monster, what: String) -> void:
+	if hud != null:
+		hud.show_subtitle("%s smells the %s you are carrying." % [
+			str(monster.get("display_name")), what])
+	var line := "Boss! That thing just turned toward the loot. Drop it or move!"
+	if buddies.size() > 0 and is_instance_valid(buddies[0]):
+		buddies[0].call("shout", line)
+
+func _on_monster_interest_lost(monster) -> void:
+	if hud != null:
+		hud.show_subtitle("%s lost the scent." % str(monster.get("display_name")))
 
 func _deactivate_monster(m) -> void:
 	if m == null:
@@ -554,6 +596,8 @@ func _update_monster_waves(delta: float) -> void:
 	count = mini(count, _monster_queue.size())
 	for i in count:
 		var m = _monster_queue.pop_front()
+		if not is_instance_valid(m):
+			continue
 		_activate_monster(m, _monster_spawn_point())
 		_monsters_active += 1
 	if not _collector_spawned:

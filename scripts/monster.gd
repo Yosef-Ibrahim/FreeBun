@@ -1,7 +1,12 @@
 extends CharacterBody3D
 
-enum Role { WATCHER, LISTENER, COLLECTOR }
+enum Role { WATCHER, LISTENER, COLLECTOR, STALKER, PATROLLER }
 enum Look { DEFAULT, EGYPTIAN }
+## Stalker only: what it is doing about the smell of your loot.
+enum Hunt { IDLE, ALERT, HUNT, LOST }
+
+signal interest_started(monster, what: String)
+signal interest_lost(monster)
 
 @export var role: Role = Role.WATCHER
 @export var look: Look = Look.DEFAULT
@@ -26,6 +31,25 @@ enum Look { DEFAULT, EGYPTIAN }
 @export var taunt_interval := 5.0
 @export var turn_speed := 7.0
 @export var crouch_sight_mult := 0.55
+
+## How dangerous the night is, 0 (night 1, forgiving) to 1 (last night).
+@export var tension := 0.0
+
+# --- value hunter (Role.STALKER) ------------------------------------------
+## Loot value that wakes it up. High on early nights, low later.
+@export var scent_threshold := 160.0
+## How far it can smell carried loot, through walls included.
+@export var scent_range := 9.0
+## The reaction window: how long the telegraph runs before it moves at you.
+@export var reaction_window := 2.6
+@export var stalk_speed := 2.9
+## How long it keeps sniffing after the loot is banked or dropped.
+@export var interest_lost_after := 1.4
+@export var sniff_damage := 16.0
+
+# --- patroller (Role.PATROLLER) -------------------------------------------
+@export var patrol_speed := 2.0
+@export var patrol_pause := 1.6
 
 var player
 var daze_timer := 0.0
@@ -56,6 +80,18 @@ var collector_scan := 0.0
 var collector_cd := 0.0
 var collector_target = null
 var collector_nest := Vector3.ZERO
+
+var hunt_state := Hunt.IDLE
+var hunt_timer := 0.0
+var lost_timer := 0.0
+var scent_target = null
+var scent_value := 0
+var sniff_glow: OmniLight3D = null
+var sniff_eyes: Array[MeshInstance3D] = []
+var patrol_points: Array[Vector3] = []
+var patrol_index := 0
+var patrol_wait := 0.0
+var patrol_lamp: SpotLight3D = null
 
 @onready var ray: RayCast3D = $Eye/Ray
 @onready var hitbox: Area3D = $Hitbox
@@ -163,6 +199,87 @@ func _build_sack() -> void:
 		coin.position = Vector3(-0.18 + 0.18 * i, 1.02, 0.48 + 0.05 * i)
 		body_mesh.add_child(coin)
 
+# ------------------------------------------------------------ role kits
+
+## Turn this body into one of the night's specials. Called by game_manager
+## before the waves start, so the roster stays the same monsters with a
+## different job.
+func assign_role(new_role: int, tension_value: float) -> void:
+	role = new_role
+	tension = clampf(tension_value, 0.0, 1.0)
+	match role:
+		Role.STALKER:
+			scent_threshold = lerpf(160.0, 60.0, tension)
+			scent_range = lerpf(9.0, 19.0, tension)
+			reaction_window = lerpf(2.6, 1.0, tension)
+			stalk_speed = lerpf(2.9, 4.4, tension)
+			move_speed = stalk_speed
+			wander_speed = maxf(wander_speed, 1.5)
+			interest_lost_after = lerpf(2.2, 1.1, tension)
+			sniff_damage = lerpf(10.0, 18.0, tension)
+			_build_scent_kit()
+		Role.PATROLLER:
+			patrol_speed = lerpf(2.0, 2.9, tension)
+			move_speed = maxf(move_speed, patrol_speed)
+			_build_patrol_kit()
+
+# A gold sniff-glow and two lit eyes: the light is the telegraph, so a player
+# who is not looking at the monster still sees something turn its way.
+func _build_scent_kit() -> void:
+	if sniff_glow != null:
+		return
+	sniff_glow = OmniLight3D.new()
+	sniff_glow.name = "ScentGlow"
+	sniff_glow.light_color = Color(1.0, 0.78, 0.32)
+	sniff_glow.light_energy = 0.0
+	sniff_glow.omni_range = 5.5
+	sniff_glow.position = Vector3(0.0, 2.15, 0.0)
+	add_child(sniff_glow)
+	for side in [-1.0, 1.0]:
+		var eye := MeshInstance3D.new()
+		var sphere := SphereMesh.new()
+		sphere.radius = 0.075
+		sphere.height = 0.15
+		sphere.radial_segments = 8
+		sphere.rings = 4
+		eye.mesh = sphere
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(1.0, 0.86, 0.42)
+		mat.emission_enabled = true
+		mat.emission = Color(1.0, 0.74, 0.26)
+		mat.emission_energy_multiplier = 0.0
+		eye.material_override = mat
+		eye.position = Vector3(0.17 * side, 1.72, -0.52)
+		body_mesh.add_child(eye)
+		sniff_eyes.append(eye)
+
+func _build_patrol_kit() -> void:
+	if patrol_lamp != null:
+		return
+	patrol_lamp = SpotLight3D.new()
+	patrol_lamp.name = "PatrolLamp"
+	patrol_lamp.light_color = Color(1.0, 0.92, 0.78)
+	patrol_lamp.light_energy = 2.2
+	patrol_lamp.spot_range = 14.0
+	patrol_lamp.spot_angle = 26.0
+	patrol_lamp.spot_attenuation = 1.1
+	patrol_lamp.position = Vector3(0.0, 1.9, -0.4)
+	patrol_lamp.rotation.x = deg_to_rad(-12.0)
+	add_child(patrol_lamp)
+	_build_patrol_route()
+
+## A fixed circuit around the room's doorways. The same skeleton every map
+## shares, so the patrol is learnable: it sweeps the tight lane, not the wide one.
+func _build_patrol_route() -> void:
+	patrol_points = [
+		Vector3(13.0, 0.1, 8.6), Vector3(6.0, 0.1, 8.6), Vector3(0.0, 0.1, 8.6),
+		Vector3(-6.0, 0.1, 8.6), Vector3(-13.0, 0.1, 8.6),
+		Vector3(-13.0, 0.1, 2.0), Vector3(-6.0, 0.1, 2.0), Vector3(0.0, 0.1, 2.0),
+		Vector3(6.0, 0.1, 2.0), Vector3(13.0, 0.1, 2.0),
+	]
+	patrol_index = 0
+	patrol_wait = 0.0
+
 func _on_noise_made(position: Vector3, loudness: float, source: Node) -> void:
 	if role != Role.LISTENER or source == self:
 		return
@@ -220,6 +337,16 @@ func _physics_process(delta: float) -> void:
 
 	if role == Role.COLLECTOR:
 		_collector_process(delta)
+		_animate_rig(delta)
+		return
+
+	if role == Role.STALKER:
+		_stalker_process(delta)
+		_animate_rig(delta)
+		return
+
+	if role == Role.PATROLLER:
+		_patroller_process(delta)
 		_animate_rig(delta)
 		return
 
@@ -587,7 +714,200 @@ func _stun() -> void:
 	_daze(stun_duration, "BONK!", "boing")
 
 func is_chasing() -> bool:
+	if role == Role.STALKER:
+		return hunt_state == Hunt.HUNT or hunt_state == Hunt.ALERT
 	return was_chasing and daze_timer <= 0.0 and sulk_timer <= 0.0
+
+# ---------------------------------------------------------- value hunter
+
+## What the crew is carrying right now, the richest holder wins.
+func _scent_of(who) -> int:
+	if who == null or not is_instance_valid(who):
+		return 0
+	var held = null
+	var grabber = who.get("grabber")
+	if grabber != null:
+		held = grabber.get("held")
+	if held == null:
+		held = who.get("held")
+	if held == null or not is_instance_valid(held):
+		return 0
+	if not held.has_method("get_value"):
+		return 0
+	return int(held.call("get_value"))
+
+func _richest_carrier() -> Dictionary:
+	var best := {"node": null, "value": 0, "dist": 999.0}
+	var carriers: Array = []
+	if player != null and is_instance_valid(player):
+		carriers.append(player)
+	for buddy in get_tree().get_nodes_in_group("buddy"):
+		if is_instance_valid(buddy):
+			carriers.append(buddy)
+	for who in carriers:
+		var value := _scent_of(who)
+		if value <= 0:
+			continue
+		var d: float = global_position.distance_to(who.global_position)
+		if d > scent_range:
+			continue
+		if value > int(best["value"]):
+			best = {"node": who, "value": value, "dist": d}
+	return best
+
+## The rule that turns a carry into a decision: this body follows whoever
+## smells richest, telegraphs first, and forgets you the moment you bank it.
+func _stalker_process(delta: float) -> void:
+	var richest := _richest_carrier()
+	scent_target = richest["node"]
+	scent_value = int(richest["value"])
+	var rich := scent_value > 0 and scent_value >= int(scent_threshold)
+
+	if hunt_state == Hunt.ALERT:
+		hunt_timer -= delta
+		was_chasing = true
+		velocity = Vector3.ZERO
+		move_and_slide()
+		if scent_target != null and is_instance_valid(scent_target):
+			_face_point(scent_target.global_position)
+		_set_glow(0.9 + 0.5 * sin(anim_time * 9.0))
+		if not rich:
+			_start_lost()
+		elif hunt_timer <= 0.0:
+			hunt_state = Hunt.HUNT
+			_emote("MINE!", 1.2)
+			Sfx.play("honk", 0.8, -6.0)
+			NoiseBus.emit_noise(global_position, 10.0, self)
+		return
+
+	if hunt_state == Hunt.HUNT:
+		was_chasing = true
+		if not rich or scent_target == null or not is_instance_valid(scent_target):
+			lost_timer += delta
+			_set_glow(0.5)
+			if lost_timer >= interest_lost_after:
+				_start_lost()
+			else:
+				velocity = Vector3.ZERO
+				move_and_slide()
+			return
+		lost_timer = 0.0
+		_set_glow(1.15)
+		var to_target: Vector3 = scent_target.global_position - global_position
+		to_target.y = 0.0
+		if to_target.length() <= touch_range and touch_cooldown <= 0.0:
+			touch_cooldown = 2.6
+			_sniff_hit(scent_target)
+			return
+		_move_to(scent_target.global_position, stalk_speed, delta)
+		_face_velocity()
+		return
+
+	# IDLE / LOST: wander, but keep sniffing.
+	_set_glow(0.0)
+	if rich:
+		_begin_alert()
+		return
+	if hunt_state == Hunt.LOST:
+		lost_timer -= delta
+		if lost_timer > 0.0:
+			velocity = Vector3.ZERO
+			move_and_slide()
+			return
+		hunt_state = Hunt.IDLE
+	_wander(delta)
+
+func _begin_alert() -> void:
+	hunt_state = Hunt.ALERT
+	hunt_timer = reaction_window
+	lost_timer = 0.0
+	was_chasing = true
+	chomp_timer = 0.6
+	_emote("SNIFF...", 1.1)
+	if voice != null:
+		voice.alert()
+		voice.interest(1.0)
+	AudioDirector.duck(1.8)
+	Sfx.play("honk", randf_range(1.15, 1.3), -9.0)
+	interest_started.emit(self, "loot")
+
+func _start_lost() -> void:
+	hunt_state = Hunt.LOST
+	lost_timer = interest_lost_after
+	was_chasing = false
+	_set_glow(0.0)
+	if voice != null:
+		voice.interest(0.0)
+	_emote("hmph", 1.4)
+	Sfx.play("sulk", 1.1, -12.0)
+	interest_lost.emit(self)
+
+## It does not eat you: it knocks the loot out of your hands. That is the cost
+## of the carry, and dropping it on purpose is a real answer.
+func _sniff_hit(who) -> void:
+	chomp_timer = 0.7
+	_emote("MINE!", 1.4)
+	Sfx.play("honk", 0.75, -4.0)
+	if who.has_method("take_damage"):
+		who.call("take_damage", sniff_damage)
+	var grabber = who.get("grabber")
+	if grabber != null and grabber.has_method("drop"):
+		grabber.call("drop")
+	elif who.get("held") != null and who.has_method("release_all"):
+		who.call("release_all")
+	_start_lost()
+
+func _set_glow(energy: float) -> void:
+	if sniff_glow != null:
+		sniff_glow.light_energy = energy
+	for eye in sniff_eyes:
+		if is_instance_valid(eye) and eye.material_override is StandardMaterial3D:
+			(eye.material_override as StandardMaterial3D).emission_energy_multiplier = 1.6 if energy > 0.0 else 0.0
+
+func _face_point(point: Vector3) -> void:
+	var to_point: Vector3 = point - global_position
+	to_point.y = 0.0
+	if to_point.length() < 0.05:
+		return
+	var target_yaw := atan2(-to_point.x, -to_point.z)
+	rotation.y = lerp_angle(rotation.y, target_yaw, minf(turn_speed * float(get_physics_process_delta_time()), 1.0))
+
+# --------------------------------------------------------------- patroller
+
+## A predictable circuit with a lamp on it. Seeing you still starts a chase,
+## but the route itself is learnable, so timing it is a skill, not a dice roll.
+func _patroller_process(delta: float) -> void:
+	if patrol_points.is_empty():
+		_build_patrol_route()
+	if _can_see_player():
+		if not was_chasing:
+			was_chasing = true
+			_on_spot()
+		_move_to(player.global_position, move_speed, delta)
+		_face_velocity()
+		if global_position.distance_to(player.global_position) <= touch_range and touch_cooldown <= 0.0:
+			touch_cooldown = 1.0
+			player.take_damage(touch_damage)
+		return
+	if was_chasing:
+		was_chasing = false
+		_start_sulk()
+		return
+	if patrol_wait > 0.0:
+		patrol_wait -= delta
+		velocity = Vector3.ZERO
+		move_and_slide()
+		rotation.y += delta * 0.8
+		return
+	var goal: Vector3 = patrol_points[patrol_index]
+	var to_goal: Vector3 = goal - global_position
+	to_goal.y = 0.0
+	if to_goal.length() < 1.0:
+		patrol_index = (patrol_index + 1) % patrol_points.size()
+		patrol_wait = patrol_pause
+		return
+	_move_to(goal, patrol_speed, delta)
+	_face_velocity()
 
 func _animate_rig(delta: float) -> void:
 	if rig.is_empty():

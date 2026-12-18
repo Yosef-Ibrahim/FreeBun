@@ -821,6 +821,12 @@ func _separate_from_buddies() -> void:
 func _say(text: String) -> void:
 	comment.emit(text)
 
+## A warning the crew shouts without being asked, e.g. when a monster turns
+## toward the loot you are carrying.
+func shout(text: String) -> void:
+	_say("%s: %s" % [buddy_name, text])
+	Sfx.play("talk", randf_range(1.0, 1.15), -12.0)
+
 func _animate_rig(delta: float) -> void:
 	if rig.is_empty():
 		return

@@ -57,6 +57,19 @@ func _process(delta: float) -> void:
 		AudioDirector.note_monster_cue()
 
 
+## How interested this thing is, 0 (wandering) to 1 (locked on). The breath
+## gets faster and louder as it closes in, which is the telegraph you hear
+## before you see anything.
+func interest(level: float) -> void:
+	if _breath == null:
+		return
+	var t := clampf(level, 0.0, 1.0)
+	_breath.pitch_scale = lerpf(1.0, 1.35, t)
+	_breath.volume_db = lerpf(breath_volume_db, breath_volume_db + 7.0, t)
+	if t > 0.5 and _growl != null:
+		_growl.pitch_scale = lerpf(1.0, 0.8, t)
+
+
 ## A short, louder growl for the moment the monster actually notices you.
 func alert() -> void:
 	if _growl == null or not is_visible_in_tree():
