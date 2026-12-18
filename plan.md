@@ -1721,3 +1721,14 @@ Data lives in `Levels.DEFS` (`rule`, `contract`); behaviour lives in
 `scripts/night_director.gd`; `game_manager` only wires it, folds the rule into
 the run plan and pays the result. Verified by `tests/night_smoke.gd` against the
 real main scene, including a real grab, carry and deposit.
+
+### Night 7 - The Flooded Archive (2026-12-18)
+
+A seventh map appended to the ladder (old save indices untouched). Same wall
+skeleton, new identity: teal underwater palette and fog, extraction pad in the
+south-east corner so the carry crosses the whole map, loot re-arranged to the
+west and north, two new pillars splitting the middle walkway into a fast lane
+and a safe lane, three new monsters and moved hide spots. Rule "Deep Water":
+fragile loot and a long carry for +25% pay; contract: 2 statues, +$150.
+Verified in engine: rule loads, pad at (16, 0, 12), 17 loot, 3 monsters, the
+objective completes and clearing it restarts the ladder.

@@ -116,6 +116,24 @@ const DEFS := [
 		},
 		"contract": {"kind": "scarab", "count": 1, "bonus": 200,
 			"text": "a Golden Scarab on the pad"},
+	},	{
+		"name": "The Flooded Archive",
+		"tagline": "Knee-deep, teal and quiet. The pad is in the far corner.",
+		"loot": 17,
+		"monsters": 3,
+		"color": Color(0.34, 0.86, 0.72),
+		"difficulty": "Insane",
+		"time": 600,
+		"preview": "res://assets/previews/map_7.png",
+		"rule": {
+			"id": "deep_water",
+			"name": "Deep Water",
+			"text": "Long carry, fragile loot, and the water pays 25% over the odds.",
+			"break": 1.15,
+			"payout": 1.25,
+		},
+		"contract": {"kind": "statue", "count": 2, "bonus": 150,
+			"text": "2 statues on the pad"},
 	},
 ]
 

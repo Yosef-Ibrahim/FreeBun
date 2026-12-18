@@ -873,10 +873,19 @@ no nodes and `game_manager` calls it.
 
 ## 9.5 Night ladder (2026-12-18)
 
-- Six nights, one rule each, all data-driven in `Levels.DEFS`: Warm-Up (lighter
+- Seven nights, one rule each, all data-driven in `Levels.DEFS`: Warm-Up (lighter
   quota), Brittle Cold (fragile loot, +10% pay), Silent Alarm (deliveries ring
   the pad), Steam Vents (40 s noise pulses), Wind-Up Toys (faster monsters,
-  +15% pay), The Pharaoh's Patience (early waves, +10% pay).
+  +15% pay), The Pharaoh's Patience (early waves, +10% pay), Deep Water (long
+  carry to a far-corner pad, fragile loot, +25% pay).
+- Night 7 is a new scene, `scenes/level/level_07.tscn` ("The Flooded Archive"):
+  the shared skeleton, but a teal/underwater palette, its own fog, the pad in
+  the SE corner, loot re-arranged to the west/north, two new pillars splitting
+  the middle walkway into a fast and a safe lane, its own three-monster crew
+  (THE DROWNED, SILT, THE DRIP) and moved hide spots. It was generated once by
+  `tools/make_level_07.gd` from level_03 and is a normal level scene now.
+- Levels are appended, never reordered: `level_index` in old saves keeps
+  pointing at the same map.
 - Every night has an optional contract worth $60-$200, shown on the HUD chip.
 - Inside a run: the house notices at 50% of the quota, the final haul pays +20%
   per delivery from 85%, and deliveries chained within 18 s pay up to +20%.

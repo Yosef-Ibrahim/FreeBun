@@ -40,6 +40,7 @@ const LEVEL_SCENES: Array[PackedScene] = [
 	preload("res://scenes/level/level_04.tscn"),
 	preload("res://scenes/level/level_05.tscn"),
 	preload("res://scenes/level/level_06.tscn"),
+	preload("res://scenes/level/level_07.tscn"),
 ]
 
 var money := 0
