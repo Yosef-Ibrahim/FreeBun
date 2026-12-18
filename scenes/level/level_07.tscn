@@ -10,6 +10,7 @@
 [ext_resource type="PackedScene" path="res://scenes/monster/monster.tscn" id="8_4btbl"]
 [ext_resource type="Script" path="res://scripts/monster.gd" id="9_skptm"]
 [ext_resource type="Script" path="res://scripts/level_dressing.gd" id="10_ub8ff"]
+[ext_resource type="Script" path="res://scripts/lane_split.gd" id="11_lane"]
 
 [sub_resource type="Environment" id="Environment_7vpyv"]
 background_mode = 1
@@ -125,15 +126,15 @@ size = Vector3(10, 4, 0.5)
 material = SubResource("wall_mat")
 
 [node name="SouthRowC" type="CSGBox3D" parent="." unique_id=197966375]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 2, 7)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.75, 2, 7)
 use_collision = true
-size = Vector3(10, 4, 0.5)
+size = Vector3(9.5, 4, 0.5)
 material = SubResource("wall_mat")
 
 [node name="SouthRowD" type="CSGBox3D" parent="." unique_id=518623770]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 2, 7)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.125, 2, 7)
 use_collision = true
-size = Vector3(8, 4, 0.5)
+size = Vector3(7.75, 4, 0.5)
 material = SubResource("wall_mat")
 
 [node name="MidRowA" type="CSGBox3D" parent="." unique_id=44576356]
@@ -209,7 +210,7 @@ size = Vector3(1, 4, 1)
 material = SubResource("wall_mat")
 
 [node name="Crate1" type="CSGBox3D" parent="." unique_id=290089146]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11, 0.6, 10)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.2, 0.6, 12.6)
 use_collision = true
 size = Vector3(1.2, 1.2, 1.2)
 material = SubResource("crate_mat")
@@ -278,7 +279,7 @@ mesh = SubResource("pad_mesh")
 surface_material_override/0 = SubResource("pad_mat")
 
 [node name="Loot1" type="RigidBody3D" parent="." unique_id=1813988662 instance=ExtResource("2_rm3ij")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.1, 0.35, 8.6)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.6, 0.35, 11.2)
 collision_layer = 4
 collision_mask = 3
 mass = 2.0
@@ -463,7 +464,7 @@ collision_mask = 0
 script = ExtResource("7_hgb7b")
 
 [node name="HideMid" type="StaticBody3D" parent="." unique_id=868172866 groups=["hide_spots"] instance=ExtResource("6_hluwb")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0, 3.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.4, 0, 3.6)
 collision_mask = 0
 script = ExtResource("7_hgb7b")
 
@@ -519,11 +520,14 @@ accent_color = Color(0.32, 0.95, 0.74, 1)
 lamp_color = Color(0.7, 1, 0.92, 1)
 
 [node name="FloodPillarA" type="CSGBox3D" parent="." unique_id=487521133]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 2, 10.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 2, 11.25)
 use_collision = true
-size = Vector3(1.4, 4, 5)
+size = Vector3(1.4, 4, 3.7)
 
 [node name="FloodPillarB" type="CSGBox3D" parent="." unique_id=1580715127]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 2, -6.5)
 use_collision = true
 size = Vector3(1.4, 4, 4.5)
+
+[node name="LaneSplit" type="Node3D" parent="." unique_id=2045119943]
+script = ExtResource("11_lane")
