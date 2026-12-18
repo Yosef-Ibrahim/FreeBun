@@ -1,18 +1,19 @@
 extends CanvasLayer
 
 @onready var damage_flash: ColorRect = $DamageFlash
-@onready var money_label: Label = $TopLeft/VBox/Money
-@onready var quota_label: Label = $TopLeft/VBox/Quota
-@onready var run_bar: ProgressBar = $TopLeft/VBox/RunBar
-@onready var run_label: Label = $TopLeft/VBox/RunLabel
-@onready var timer_label: Label = $TimerPanel/Timer
-@onready var pad_compass: Label = $PadCompass
-@onready var objective_label: Label = $Objective
+@onready var run_value: Label = $Ledger/VBox/RunRow/RunValue
+@onready var quota_label: Label = $Ledger/VBox/RunRow/Quota
+@onready var run_bar: ProgressBar = $Ledger/VBox/RunBar
+@onready var run_label: Label = $Ledger/VBox/RunRow/RunLabel
+@onready var money_label: Label = $Ledger/VBox/WalletRow/Money
+@onready var timer_label: Label = $TimeStack/TimeChip/Timer
+@onready var pad_compass: Label = $TimeStack/PadChip/PadCompass
+@onready var objective_label: Label = $TimeStack/Objective
 @onready var fps_label: Label = $FPSLabel
 @onready var hp_bar: ProgressBar = $HPanel/VBox/HPBar
-@onready var hp_label: Label = $HPanel/VBox/HPLabel
+@onready var hp_label: Label = $HPanel/VBox/HPRow/HPLabel
 @onready var energy_bar: ProgressBar = $HPanel/VBox/EnergyBar
-@onready var energy_label: Label = $HPanel/VBox/EnergyLabel
+@onready var energy_label: Label = $HPanel/VBox/EnergyRow/EnergyLabel
 @onready var supplies_label: Label = $HPanel/VBox/Supplies
 @onready var item_popup: Label = $ItemPopup
 @onready var energy_note: Label = $EnergyNote
@@ -25,7 +26,7 @@ extends CanvasLayer
 @onready var subtitle_label: Label = $SubtitlePanel/Subtitle
 @onready var hidden_panel: PanelContainer = $HiddenPanel
 @onready var crouch_panel: PanelContainer = $CrouchPanel
-@onready var threat_label: Label = $ThreatPanel/Label
+@onready var threat_label: Label = $ThreatPanel/VBox/Threat
 @onready var respawn_panel: PanelContainer = $RespawnPanel
 @onready var respawn_label: Label = $RespawnPanel/Label
 @onready var difficulty_chip: Label = $DifficultyChip
@@ -56,11 +57,23 @@ func _apply_settings() -> void:
 		objective_label.text = ""
 	subtitle_label.add_theme_font_size_override("font_size", Settings.subtitle_size)
 
+## 1240 -> "$1,240". Every money figure on the HUD goes through this.
+static func _money(value: int) -> String:
+	var digits := str(absi(value))
+	var out := ""
+	var count := 0
+	for i in range(digits.length() - 1, -1, -1):
+		out = digits[i] + out
+		count += 1
+		if count % 3 == 0 and i > 0:
+			out = "," + out
+	return ("-$" if value < 0 else "$") + out
+
 func set_money(value: int) -> void:
-	money_label.text = "MONEY  $%d" % value
+	money_label.text = _money(value)
 
 func set_quota(value: int) -> void:
-	quota_label.text = "QUOTA  $%d" % value
+	quota_label.text = "/ " + _money(value)
 
 func set_difficulty(difficulty_name: String, adapted: bool) -> void:
 	difficulty_chip.text = difficulty_name.to_upper()
@@ -70,14 +83,14 @@ func set_difficulty(difficulty_name: String, adapted: bool) -> void:
 ## Shows a small "+$X delivered" pulse when the pad value goes up.
 func on_pad_value_changed(value: int) -> void:
 	if value > _last_pad_value:
-		delivery_popup.text = "+$%d reached the pad" % (value - _last_pad_value)
+		delivery_popup.text = "+%s reached the pad" % _money(value - _last_pad_value)
 		delivery_popup.modulate.a = 1.0
 		delivery_timer = 1.8
 	_last_pad_value = value
 
 func set_buddy_status(name_text: String, status_text: String, warm: bool,
 		energy_percent := -1) -> void:
-	var line := "%s · %s" % [name_text, status_text]
+	var line := "%s  ·  %s" % [name_text, status_text]
 	if energy_percent >= 0:
 		line += "   %d%%" % energy_percent
 	if warm:
@@ -88,8 +101,8 @@ func set_buddy_status(name_text: String, status_text: String, warm: bool,
 func set_energy(energy: float, max_energy: float) -> void:
 	energy_bar.max_value = maxf(max_energy, 1.0)
 	energy_bar.value = clampf(energy, 0.0, max_energy)
-	energy_label.text = "ENERGY  %d / %d" % [int(round(energy)), int(round(max_energy))]
-	energy_label.modulate = Color(1.0, 0.55, 0.5) if energy <= max_energy * 0.2 else Color(0.55, 0.92, 0.98)
+	energy_label.text = "%d / %d" % [int(round(energy)), int(round(max_energy))]
+	energy_label.modulate = Color(1.0, 0.55, 0.5) if energy <= max_energy * 0.2 else Color(1, 1, 1)
 
 ## Energy feedback that stays long enough to read. Used for the hand-off
 ## result and for the reason a buddy refused.
@@ -105,7 +118,10 @@ func show_item(text: String) -> void:
 	item_timer = 1.8
 
 func set_supplies(medkits: int, batteries: int) -> void:
-	supplies_label.text = "[R] Med Kit x%d  ·  Battery x%d" % [medkits, batteries]
+	if medkits <= 0 and batteries <= 0:
+		supplies_label.text = "NO SUPPLIES"
+		return
+	supplies_label.text = "[R]  MED KIT x%d   ·   BATTERY x%d" % [medkits, batteries]
 
 func set_mic_active(active: bool) -> void:
 	mic_chip.visible = active
@@ -113,19 +129,25 @@ func set_mic_active(active: bool) -> void:
 func set_run_progress(value: int, quota: int) -> void:
 	run_bar.max_value = maxf(float(quota), 1.0)
 	run_bar.value = clampf(float(value), 0.0, run_bar.max_value)
+	run_value.text = _money(value)
 	if value >= quota:
-		run_label.text = "READY TO EXTRACT!  $%d / $%d" % [value, quota]
-		run_label.modulate = Color(0.45, 0.98, 0.55)
+		run_label.text = "READY TO EXTRACT"
+		run_label.modulate = Color(0.396, 0.647, 0.549)
 	else:
-		run_label.text = "This run: $%d / $%d" % [value, quota]
-		run_label.modulate = Color(0.85, 0.88, 0.94)
+		run_label.text = "TO GO  %s" % _money(quota - value)
+		run_label.modulate = Color(1, 1, 1)
 
 func set_time(time: float) -> void:
 	var total := int(ceil(time))
 	var mins := total / 60
 	var secs := total % 60
 	timer_label.text = "%02d:%02d" % [mins, secs]
-	timer_label.modulate = Color(1.0, 0.35, 0.35) if total <= 30 else Color(1.0, 1.0, 1.0)
+	if total <= 30:
+		timer_label.modulate = Color(0.725, 0.361, 0.275)
+	elif total <= 60:
+		timer_label.modulate = Color(0.878, 0.737, 0.486)
+	else:
+		timer_label.modulate = Color(1, 1, 1)
 
 func set_pad_compass(player_node: Node3D, pad_pos: Vector3) -> void:
 	if player_node == null:
@@ -134,7 +156,7 @@ func set_pad_compass(player_node: Node3D, pad_pos: Vector3) -> void:
 	to_pad.y = 0.0
 	var dist := to_pad.length()
 	if dist < 3.0:
-		pad_compass.text = "ON EXTRACTION PAD"
+		pad_compass.text = "ON THE PAD"
 		return
 	var fwd := -player_node.global_transform.basis.z
 	fwd.y = 0.0
@@ -154,12 +176,13 @@ func set_pad_compass(player_node: Node3D, pad_pos: Vector3) -> void:
 		arrow = "↗"
 	elif r_dot < -0.35:
 		arrow = "↖"
-	pad_compass.text = "PAD: %dm %s" % [int(round(dist)), arrow]
+	pad_compass.text = "PAD  %dm %s" % [int(round(dist)), arrow]
 
 func set_hp(hp: float, max_hp: float) -> void:
 	hp_bar.max_value = maxf(max_hp, 1.0)
 	hp_bar.value = clampf(hp, 0.0, max_hp)
-	hp_label.text = "HP  %d / %d" % [maxi(int(ceil(hp)), 0), int(max_hp)]
+	hp_label.text = "%d / %d" % [maxi(int(ceil(hp)), 0), int(max_hp)]
+	hp_label.modulate = Color(0.725, 0.361, 0.275) if hp <= max_hp * 0.3 else Color(1, 1, 1)
 
 func trigger_damage_flash() -> void:
 	flash_alpha = 0.42
@@ -167,12 +190,12 @@ func trigger_damage_flash() -> void:
 func set_respawn_countdown(seconds_left: float) -> void:
 	if seconds_left > 0.05:
 		respawn_panel.visible = true
-		respawn_label.text = "REBOOTING... %.1fs" % seconds_left
+		respawn_label.text = "REBOOTING  %.1fs" % seconds_left
 	else:
 		respawn_panel.visible = false
 
 func set_flashlight(on: bool) -> void:
-	flashlight_label.text = "[F] Light: %s  ·  [Esc] Pause" % ("ON" if on else "OFF")
+	flashlight_label.text = "[F] LIGHT %s   ·   [ESC] PAUSE" % ("ON" if on else "OFF")
 
 func set_carry(text: String) -> void:
 	carry_label.text = text
@@ -190,13 +213,13 @@ func set_crouched(is_crouching: bool) -> void:
 	crouch_panel.visible = is_crouching and not hidden_panel.visible
 
 func set_threat(active: int, total: int) -> void:
-	threat_label.text = "MONSTERS  %d / %d" % [active, total]
+	threat_label.text = "%d / %d" % [active, total]
 	if active >= 3:
-		threat_label.modulate = Color(1.0, 0.42, 0.38)
+		threat_label.modulate = Color(0.725, 0.361, 0.275)
 	elif active >= 2:
-		threat_label.modulate = Color(1.0, 0.72, 0.32)
+		threat_label.modulate = Color(0.878, 0.737, 0.486)
 	else:
-		threat_label.modulate = Color(0.62, 0.9, 0.68)
+		threat_label.modulate = Color(0.396, 0.647, 0.549)
 
 func set_objective(text: String, seconds := 8.0) -> void:
 	if not Settings.show_hints:
@@ -215,7 +238,7 @@ func show_subtitle(text: String) -> void:
 
 func _process(delta: float) -> void:
 	if Settings.show_fps:
-		fps_label.text = "FPS: %d" % Engine.get_frames_per_second()
+		fps_label.text = "FPS %d" % Engine.get_frames_per_second()
 
 	if flash_alpha > 0.0:
 		flash_alpha = maxf(flash_alpha - delta * 1.4, 0.0)

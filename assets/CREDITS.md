@@ -1,6 +1,16 @@
 # Credits
 
-All assets in FreeBun are original and copyright-clean.
+All assets in FreeBun are original, or third-party under a license that allows this use.
+
+## Fonts (`assets/fonts/`)
+- `SpaceGrotesk.ttf` - Space Grotesk. Copyright 2020 The Space Grotesk Project Authors
+  (https://github.com/floriankarsten/space-grotesk). SIL Open Font License 1.1, full
+  text in `assets/fonts/OFL-SpaceGrotesk.txt`.
+- `JetBrainsMono.ttf` - JetBrains Mono. Copyright 2020 The JetBrains Mono Project
+  Authors (https://github.com/JetBrains/JetBrainsMono). SIL Open Font License 1.1,
+  full text in `assets/fonts/OFL-JetBrainsMono.txt`.
+- Both are used as variable fonts; the UI sets weight (500 / 700) per role in
+  `scripts/ui_theme.gd`.
 
 ## Audio (`assets/audio/`)
 - Original procedural multi-track WAV loops (`menu.wav`, `storage.wav`, `cold.wav`, `vault.wav`, `boiler.wav`, `attic.wav`, `pyramid.wav`) and foley/comedy WAV sound effects (`assets/audio/sfx/*.wav`), synthesized specifically for FreeBun (CC0 / Original).

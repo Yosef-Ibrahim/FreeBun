@@ -1,28 +1,91 @@
 extends Node
 
-## Builds one shared UI theme for every menu and the HUD: dark glass panels,
-## rounded corners, amber primary actions and a teal secondary accent.
+## One shared UI theme for every menu and the HUD.
+##
+## Look: matte graphite surfaces, 1px hairlines, small radii, no glow. One
+## brass accent carries money and the primary action; sage marks anything safe
+## (extraction pad, energy), rust marks danger. Space Grotesk sets the words,
+## JetBrains Mono sets every number the player reads at a glance.
 
-const ACCENT := Color(1.0, 0.78, 0.30)
-const ACCENT_SOFT := Color(1.0, 0.86, 0.52)
-const TEAL := Color(0.30, 0.86, 0.60)
-const TEXT := Color(0.90, 0.93, 0.97)
-const MUTED := Color(0.60, 0.66, 0.76)
-const BG := Color(0.050, 0.062, 0.090)
-const PANEL_BG := Color(0.055, 0.070, 0.100, 0.96)
-const BORDER := Color(1.0, 1.0, 1.0, 0.09)
-const INK := Color(0.07, 0.06, 0.03)
+const FONT_WORDS := "res://assets/fonts/SpaceGrotesk.ttf"
+const FONT_NUMBERS := "res://assets/fonts/JetBrainsMono.ttf"
+
+const INK := Color(0.043, 0.055, 0.063)
+const SURFACE := Color(0.071, 0.090, 0.102)
+const SURFACE_2 := Color(0.106, 0.133, 0.149)
+const BONE := Color(0.906, 0.890, 0.855)
+const MUTED := Color(0.565, 0.600, 0.627)
+const DIM := Color(0.420, 0.455, 0.478)
+const BRASS := Color(0.784, 0.627, 0.353)
+const BRASS_HI := Color(0.878, 0.737, 0.486)
+const SAGE := Color(0.396, 0.647, 0.549)
+const RUST := Color(0.725, 0.361, 0.275)
+const HAIRLINE := Color(1, 1, 1, 0.09)
+const ON_ACCENT := Color(0.078, 0.071, 0.055)
+
+## Names older scenes and scripts already read.
+const ACCENT := BRASS
+const ACCENT_SOFT := BRASS_HI
+const TEAL := SAGE
+const TEXT := BONE
+const BG := INK
+const PANEL_BG := Color(0.071, 0.090, 0.102, 0.94)
+const BORDER := HAIRLINE
+
+var _theme: Theme
+var _words_medium: FontVariation
+var _words_bold: FontVariation
+var _numbers_medium: FontVariation
+var _numbers_bold: FontVariation
 
 func _ready() -> void:
-	var theme := _build()
-	get_tree().root.theme = theme
+	_theme = build()
+	get_tree().root.theme = _theme
+	get_tree().node_added.connect(_adopt)
+	for node in get_tree().root.find_children("*", "Control", true, false):
+		_adopt(node)
+
+## A CanvasLayer cuts Godot's theme-owner chain, and every screen in this game
+## is a CanvasLayer, so the theme goes on each screen's top-level Controls too.
+## Without this the whole UI silently falls back to the engine default theme.
+func _adopt(node: Node) -> void:
+	if not node is Control:
+		return
+	var control := node as Control
+	if control.theme != null:
+		return
+	if control.get_parent() is CanvasLayer:
+		control.theme = _theme
+
+func _face(path: String, weight: int) -> FontVariation:
+	var face := FontVariation.new()
+	face.base_font = load(path)
+	face.variation_opentype = {"wght": weight}
+	return face
+
+func build() -> Theme:
+	_words_medium = _face(FONT_WORDS, 500)
+	_words_bold = _face(FONT_WORDS, 700)
+	_numbers_medium = _face(FONT_NUMBERS, 500)
+	_numbers_bold = _face(FONT_NUMBERS, 700)
+
+	var t := Theme.new()
+	t.default_font = _words_medium
+	t.default_font_size = 15
+	_style_type(t)
+	_style_buttons(t)
+	_style_panels(t)
+	_style_labels(t)
+	_style_inputs(t)
+	_style_bars(t)
+	return t
 
 ## Shared 3-way difficulty selector. Returns a row of toggle buttons so every
 ## screen that can change the mode looks and behaves the same.
 func difficulty_selector(current: int, on_pick: Callable) -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 6)
+	row.alignment = BoxContainer.ALIGNMENT_END
 	var group := ButtonGroup.new()
 	for i in Difficulty.count():
 		var b := Button.new()
@@ -31,24 +94,15 @@ func difficulty_selector(current: int, on_pick: Callable) -> HBoxContainer:
 		b.toggle_mode = true
 		b.button_group = group
 		b.button_pressed = i == current
-		b.custom_minimum_size = Vector2(0, 36)
+		b.custom_minimum_size = Vector2(0, 34)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 14)
 		b.pressed.connect(func() -> void: on_pick.call(i))
 		row.add_child(b)
 	return row
 
-func _build() -> Theme:
-	var t := Theme.new()
-	t.default_font_size = 16
-	_style_buttons(t)
-	_style_panels(t)
-	_style_labels(t)
-	_style_inputs(t)
-	_style_bars(t)
-	return t
-
-func _flat(bg: Color, border := BORDER, radius := 10, border_w := 1,
-		shadow := 0, margins := Vector4(16, 9, 16, 9)) -> StyleBoxFlat:
+func _flat(bg: Color, border := HAIRLINE, radius := 6, border_w := 1,
+		margins := Vector4(16, 9, 16, 9)) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
 	s.border_color = border
@@ -64,86 +118,131 @@ func _flat(bg: Color, border := BORDER, radius := 10, border_w := 1,
 	s.content_margin_top = margins.y
 	s.content_margin_right = margins.z
 	s.content_margin_bottom = margins.w
-	if shadow > 0:
-		s.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
-		s.shadow_size = shadow
-		s.shadow_offset = Vector2(0.0, 3.0)
 	return s
 
+func _style_type(t: Theme) -> void:
+	for type_name in ["Label", "Button", "LineEdit", "RichTextLabel", "CheckBox",
+			"CheckButton", "OptionButton", "ProgressBar"]:
+		t.set_font("font", type_name, _words_medium)
+
 func _style_buttons(t: Theme) -> void:
-	t.set_stylebox("normal", "Button", _flat(Color(0.075, 0.092, 0.128, 0.98)))
-	t.set_stylebox("hover", "Button", _flat(Color(0.115, 0.140, 0.190, 1.0),
-		Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.75)))
-	t.set_stylebox("pressed", "Button", _flat(Color(0.045, 0.055, 0.076, 1.0),
-		Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.9)))
-	t.set_stylebox("disabled", "Button", _flat(Color(0.055, 0.066, 0.086, 0.65),
-		Color(1, 1, 1, 0.04)))
-	var focus := _flat(Color(0, 0, 0, 0), Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.9), 10, 2)
+	t.set_stylebox("normal", "Button", _flat(Color(1, 1, 1, 0.035)))
+	t.set_stylebox("hover", "Button", _flat(Color(1, 1, 1, 0.075), Color(BRASS.r, BRASS.g, BRASS.b, 0.55)))
+	t.set_stylebox("pressed", "Button", _flat(Color(BRASS.r, BRASS.g, BRASS.b, 0.16), Color(BRASS.r, BRASS.g, BRASS.b, 0.8)))
+	t.set_stylebox("disabled", "Button", _flat(Color(1, 1, 1, 0.015), Color(1, 1, 1, 0.04)))
+	var focus := _flat(Color(0, 0, 0, 0), Color(BRASS.r, BRASS.g, BRASS.b, 0.9), 6, 1)
 	focus.draw_center = false
 	t.set_stylebox("focus", "Button", focus)
-	t.set_color("font_color", "Button", TEXT)
-	t.set_color("font_hover_color", "Button", Color(1, 0.95, 0.84))
-	t.set_color("font_pressed_color", "Button", ACCENT_SOFT)
+	t.set_color("font_color", "Button", BONE)
+	t.set_color("font_focus_color", "Button", BONE)
+	t.set_color("font_hover_color", "Button", Color(1, 1, 1, 1))
+	t.set_color("font_pressed_color", "Button", BRASS_HI)
 	t.set_color("font_disabled_color", "Button", Color(MUTED.r, MUTED.g, MUTED.b, 0.45))
-	t.set_font_size("font_size", "Button", 17)
+	t.set_font_size("font_size", "Button", 15)
 
+	# Primary action: the only filled brass surface on a screen.
 	t.set_type_variation("AccentButton", "Button")
-	t.set_stylebox("normal", "AccentButton", _flat(Color(0.96, 0.71, 0.24),
-		Color(1.0, 0.88, 0.55, 0.9), 10, 1, 8))
-	t.set_stylebox("hover", "AccentButton", _flat(Color(1.0, 0.80, 0.36),
-		Color(1.0, 0.94, 0.72, 1.0), 10, 1, 10))
-	t.set_stylebox("pressed", "AccentButton", _flat(Color(0.82, 0.59, 0.18),
-		Color(0.95, 0.76, 0.40, 1.0), 10, 1, 4))
-	t.set_stylebox("disabled", "AccentButton", _flat(Color(0.22, 0.22, 0.24, 0.7)))
-	t.set_color("font_color", "AccentButton", INK)
-	t.set_color("font_hover_color", "AccentButton", INK)
-	t.set_color("font_pressed_color", "AccentButton", INK)
-	t.set_color("font_disabled_color", "AccentButton", Color(0.45, 0.45, 0.47))
-	t.set_font_size("font_size", "AccentButton", 19)
+	t.set_stylebox("normal", "AccentButton", _flat(BRASS, Color(BRASS_HI.r, BRASS_HI.g, BRASS_HI.b, 0.9), 6, 1, Vector4(22, 12, 22, 12)))
+	t.set_stylebox("hover", "AccentButton", _flat(BRASS_HI, Color(1, 0.94, 0.80, 1.0), 6, 1, Vector4(22, 12, 22, 12)))
+	t.set_stylebox("pressed", "AccentButton", _flat(Color(0.66, 0.52, 0.28), Color(0.72, 0.57, 0.31, 1.0), 6, 1, Vector4(22, 12, 22, 12)))
+	t.set_stylebox("disabled", "AccentButton", _flat(Color(0.24, 0.25, 0.25, 0.85)))
+	var accent_focus := _flat(Color(0, 0, 0, 0), Color(1, 0.94, 0.80, 0.9), 6, 2)
+	accent_focus.draw_center = false
+	accent_focus.expand_margin_left = 3
+	accent_focus.expand_margin_top = 3
+	accent_focus.expand_margin_right = 3
+	accent_focus.expand_margin_bottom = 3
+	t.set_stylebox("focus", "AccentButton", accent_focus)
+	t.set_color("font_color", "AccentButton", ON_ACCENT)
+	t.set_color("font_focus_color", "AccentButton", ON_ACCENT)
+	t.set_color("font_hover_color", "AccentButton", ON_ACCENT)
+	t.set_color("font_pressed_color", "AccentButton", ON_ACCENT)
+	t.set_color("font_disabled_color", "AccentButton", Color(0.45, 0.45, 0.45))
+	t.set_font("font", "AccentButton", _words_bold)
+	t.set_font_size("font_size", "AccentButton", 17)
+
+	# Secondary, low-weight action (quit, back, skip).
+	t.set_type_variation("GhostButton", "Button")
+	t.set_stylebox("normal", "GhostButton", _flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 6, 0, Vector4(14, 8, 14, 8)))
+	t.set_stylebox("hover", "GhostButton", _flat(Color(1, 1, 1, 0.05), Color(1, 1, 1, 0.08), 6, 1, Vector4(14, 8, 14, 8)))
+	t.set_stylebox("pressed", "GhostButton", _flat(Color(1, 1, 1, 0.08), Color(1, 1, 1, 0.1), 6, 1, Vector4(14, 8, 14, 8)))
+	t.set_color("font_color", "GhostButton", MUTED)
+	t.set_color("font_focus_color", "GhostButton", BONE)
+	t.set_color("font_hover_color", "GhostButton", BONE)
+	t.set_color("font_pressed_color", "GhostButton", BONE)
+	t.set_font_size("font_size", "GhostButton", 14)
 
 func _style_panels(t: Theme) -> void:
-	var panel := _flat(PANEL_BG, BORDER, 16, 1, 12, Vector4(24, 20, 24, 20))
-	t.set_stylebox("panel", "PanelContainer", panel)
-	t.set_stylebox("panel", "Panel", panel)
-	var tip := _flat(Color(0.07, 0.085, 0.12, 0.98), BORDER, 8, 1, 0, Vector4(10, 6, 10, 6))
-	t.set_stylebox("panel", "TooltipPanel", tip)
+	t.set_stylebox("panel", "PanelContainer", _flat(PANEL_BG, HAIRLINE, 8, 1, Vector4(24, 20, 24, 20)))
+	t.set_stylebox("panel", "Panel", _flat(PANEL_BG, HAIRLINE, 8, 1, Vector4(24, 20, 24, 20)))
+
+	t.set_type_variation("Card", "PanelContainer")
+	t.set_stylebox("panel", "Card", _flat(Color(SURFACE_2.r, SURFACE_2.g, SURFACE_2.b, 0.92), HAIRLINE, 6, 1, Vector4(18, 14, 18, 14)))
+
+	t.set_type_variation("Chip", "PanelContainer")
+	t.set_stylebox("panel", "Chip", _flat(Color(SURFACE.r, SURFACE.g, SURFACE.b, 0.88), HAIRLINE, 4, 1, Vector4(12, 5, 12, 5)))
+
+	t.set_stylebox("panel", "TooltipPanel", _flat(Color(SURFACE.r, SURFACE.g, SURFACE.b, 0.98), HAIRLINE, 4, 1, Vector4(10, 6, 10, 6)))
+
+func _label_variation(t: Theme, type_name: String, font: Font, size: int, color: Color) -> void:
+	t.set_type_variation(type_name, "Label")
+	t.set_font("font", type_name, font)
+	t.set_font_size("font_size", type_name, size)
+	t.set_color("font_color", type_name, color)
 
 func _style_labels(t: Theme) -> void:
-	t.set_color("font_color", "Label", TEXT)
+	t.set_color("font_color", "Label", BONE)
 	t.set_color("font_shadow_color", "Label", Color(0, 0, 0, 0))
-	t.set_color("font_color", "RichTextLabel", TEXT)
+	t.set_color("font_color", "RichTextLabel", BONE)
+
+	_label_variation(t, "Display", _words_bold, 44, BONE)
+	_label_variation(t, "H1", _words_bold, 26, BONE)
+	_label_variation(t, "H2", _words_bold, 17, BONE)
+	_label_variation(t, "Micro", _words_medium, 12, Color(0.66, 0.69, 0.72))
+	_label_variation(t, "Muted", _words_medium, 13, MUTED)
+	_label_variation(t, "Value", _numbers_bold, 30, BONE)
+	_label_variation(t, "ValueSmall", _numbers_bold, 18, BONE)
+	_label_variation(t, "Mono", _numbers_medium, 14, MUTED)
+	_label_variation(t, "MonoSmall", _numbers_medium, 12, Color(0.62, 0.65, 0.68))
 
 func _style_inputs(t: Theme) -> void:
-	t.set_stylebox("normal", "LineEdit", _flat(Color(0.07, 0.085, 0.115, 1), BORDER, 8))
-	var focus := _flat(Color(0.07, 0.085, 0.115, 1), Color(TEAL.r, TEAL.g, TEAL.b, 0.8), 8)
+	t.set_stylebox("normal", "LineEdit", _flat(Color(1, 1, 1, 0.04), HAIRLINE, 4, 1, Vector4(12, 8, 12, 8)))
+	var focus := _flat(Color(1, 1, 1, 0.05), Color(BRASS.r, BRASS.g, BRASS.b, 0.7), 4, 1, Vector4(12, 8, 12, 8))
 	t.set_stylebox("focus", "LineEdit", focus)
-	t.set_color("font_color", "LineEdit", TEXT)
-	t.set_color("font_placeholder_color", "LineEdit", Color(MUTED.r, MUTED.g, MUTED.b, 0.6))
-	t.set_color("caret_color", "LineEdit", ACCENT)
+	t.set_color("font_color", "LineEdit", BONE)
+	t.set_color("font_placeholder_color", "LineEdit", Color(MUTED.r, MUTED.g, MUTED.b, 0.55))
+	t.set_color("caret_color", "LineEdit", BRASS)
 
-	t.set_color("font_color", "CheckBox", TEXT)
-	t.set_color("font_hover_color", "CheckBox", ACCENT_SOFT)
-	t.set_color("font_pressed_color", "CheckBox", ACCENT)
-	t.set_color("font_color", "CheckButton", TEXT)
-	t.set_color("font_hover_color", "CheckButton", ACCENT_SOFT)
-	t.set_font_size("font_size", "CheckBox", 16)
-	t.set_font_size("font_size", "CheckButton", 16)
+	t.set_color("font_color", "CheckBox", BONE)
+	t.set_color("font_hover_color", "CheckBox", BRASS_HI)
+	t.set_color("font_pressed_color", "CheckBox", BRASS)
+	t.set_color("font_color", "CheckButton", BONE)
+	t.set_color("font_hover_color", "CheckButton", BRASS_HI)
+	t.set_font_size("font_size", "CheckBox", 15)
+	t.set_font_size("font_size", "CheckButton", 15)
+
+func _bar(t: Theme, type_name: String, fill: Color) -> void:
+	t.set_type_variation(type_name, "ProgressBar")
+	t.set_stylebox("background", type_name, _flat(Color(1, 1, 1, 0.07), Color(0, 0, 0, 0), 3, 0, Vector4(0, 0, 0, 0)))
+	t.set_stylebox("fill", type_name, _flat(fill, Color(0, 0, 0, 0), 3, 0, Vector4(0, 0, 0, 0)))
 
 func _style_bars(t: Theme) -> void:
-	t.set_stylebox("background", "ProgressBar", _flat(Color(0.08, 0.10, 0.14, 1),
-		Color(1, 1, 1, 0.06), 5, 1, 0, Vector4(0, 0, 0, 0)))
-	var fill := _flat(ACCENT, Color(0, 0, 0, 0), 5, 0, 0, Vector4(0, 0, 0, 0))
-	t.set_stylebox("fill", "ProgressBar", fill)
-	t.set_color("font_color", "ProgressBar", TEXT)
+	t.set_stylebox("background", "ProgressBar", _flat(Color(1, 1, 1, 0.07), Color(0, 0, 0, 0), 3, 0, Vector4(0, 0, 0, 0)))
+	t.set_stylebox("fill", "ProgressBar", _flat(BRASS, Color(0, 0, 0, 0), 3, 0, Vector4(0, 0, 0, 0)))
+	t.set_color("font_color", "ProgressBar", BONE)
 	t.set_font_size("font_size", "ProgressBar", 12)
+	_bar(t, "BrassBar", BRASS)
+	_bar(t, "SageBar", SAGE)
+	_bar(t, "RustBar", RUST)
+	_bar(t, "BoneBar", BONE)
 
-	var track := _flat(Color(0.08, 0.10, 0.14, 1), Color(1, 1, 1, 0.06), 4, 1, 0, Vector4(0, 3, 0, 3))
+	var track := _flat(Color(1, 1, 1, 0.07), Color(0, 0, 0, 0), 3, 0, Vector4(0, 3, 0, 3))
 	t.set_stylebox("slider", "HSlider", track)
-	t.set_stylebox("grabber_area", "HSlider", _flat(TEAL, Color(0, 0, 0, 0), 4, 0, 0, Vector4(0, 3, 0, 3)))
+	t.set_stylebox("grabber_area", "HSlider", _flat(BRASS, Color(0, 0, 0, 0), 3, 0, Vector4(0, 3, 0, 3)))
 	t.set_stylebox("grabber_area_highlight", "HSlider",
-		_flat(TEAL.lightened(0.2), Color(0, 0, 0, 0), 4, 0, 0, Vector4(0, 3, 0, 3)))
+		_flat(BRASS_HI, Color(0, 0, 0, 0), 3, 0, Vector4(0, 3, 0, 3)))
 
-	t.set_stylebox("scroll", "VScrollBar", _flat(Color(0.08, 0.10, 0.14, 0.9), BORDER, 6, 0, 0, Vector4(3, 3, 3, 3)))
-	t.set_stylebox("grabber", "VScrollBar", _flat(Color(0.25, 0.29, 0.37), BORDER, 6, 0, 0, Vector4(3, 3, 3, 3)))
-	t.set_stylebox("grabber_highlight", "VScrollBar", _flat(Color(0.33, 0.38, 0.47), BORDER, 6, 0, 0, Vector4(3, 3, 3, 3)))
-	t.set_stylebox("grabber_pressed", "VScrollBar", _flat(ACCENT, BORDER, 6, 0, 0, Vector4(3, 3, 3, 3)))
+	t.set_stylebox("scroll", "VScrollBar", _flat(Color(1, 1, 1, 0.04), Color(0, 0, 0, 0), 4, 0, Vector4(3, 3, 3, 3)))
+	t.set_stylebox("grabber", "VScrollBar", _flat(Color(1, 1, 1, 0.16), Color(0, 0, 0, 0), 4, 0, Vector4(3, 3, 3, 3)))
+	t.set_stylebox("grabber_highlight", "VScrollBar", _flat(Color(1, 1, 1, 0.26), Color(0, 0, 0, 0), 4, 0, Vector4(3, 3, 3, 3)))
+	t.set_stylebox("grabber_pressed", "VScrollBar", _flat(BRASS, Color(0, 0, 0, 0), 4, 0, Vector4(3, 3, 3, 3)))

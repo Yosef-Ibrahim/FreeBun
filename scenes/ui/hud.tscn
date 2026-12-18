@@ -1,59 +1,7 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1_hud"]
 [ext_resource type="Script" path="res://scripts/crosshair.gd" id="2_crosshair"]
-
-[sub_resource type="StyleBoxFlat" id="panel_style"]
-content_margin_left = 14.0
-content_margin_top = 10.0
-content_margin_right = 14.0
-content_margin_bottom = 10.0
-bg_color = Color(0.05, 0.065, 0.095, 0.88)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(1, 1, 1, 0.1)
-corner_radius_top_left = 12
-corner_radius_top_right = 12
-corner_radius_bottom_right = 12
-corner_radius_bottom_left = 12
-shadow_color = Color(0, 0, 0, 0.35)
-shadow_size = 6
-shadow_offset = Vector2(0, 2)
-
-[sub_resource type="StyleBoxFlat" id="bar_bg"]
-bg_color = Color(0.085, 0.1, 0.14, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(1, 1, 1, 0.06)
-corner_radius_top_left = 5
-corner_radius_top_right = 5
-corner_radius_bottom_right = 5
-corner_radius_bottom_left = 5
-
-[sub_resource type="StyleBoxFlat" id="money_fill"]
-bg_color = Color(0.98, 0.76, 0.22, 1)
-corner_radius_top_left = 5
-corner_radius_top_right = 5
-corner_radius_bottom_right = 5
-corner_radius_bottom_left = 5
-
-[sub_resource type="StyleBoxFlat" id="hp_fill"]
-bg_color = Color(0.3, 0.85, 0.48, 1)
-corner_radius_top_left = 5
-corner_radius_top_right = 5
-corner_radius_bottom_right = 5
-corner_radius_bottom_left = 5
-
-[sub_resource type="StyleBoxFlat" id="energy_fill"]
-bg_color = Color(0.32, 0.82, 0.98, 1)
-corner_radius_top_left = 5
-corner_radius_top_right = 5
-corner_radius_bottom_right = 5
-corner_radius_bottom_left = 5
 
 [node name="HUD" type="CanvasLayer"]
 script = ExtResource("1_hud")
@@ -70,230 +18,236 @@ anchor_bottom = 1.0
 mouse_filter = 2
 script = ExtResource("2_crosshair")
 
-[node name="TopLeft" type="PanelContainer" parent="."]
-offset_left = 20.0
-offset_top = 16.0
-offset_right = 330.0
-offset_bottom = 132.0
-theme_override_styles/panel = SubResource("panel_style")
+[node name="Ledger" type="PanelContainer" parent="."]
+offset_left = 24.0
+offset_top = 20.0
+offset_right = 384.0
+offset_bottom = 156.0
+theme_type_variation = "Card"
 
-[node name="VBox" type="VBoxContainer" parent="TopLeft"]
+[node name="VBox" type="VBoxContainer" parent="Ledger"]
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 7
 
-[node name="Money" type="Label" parent="TopLeft/VBox"]
+[node name="RunCap" type="Label" parent="Ledger/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.84, 0.4, 1)
-theme_override_font_sizes/font_size = 22
-text = "MONEY  $0"
+theme_type_variation = "Micro"
+text = "RUN VALUE"
 
-[node name="Quota" type="Label" parent="TopLeft/VBox"]
+[node name="RunRow" type="HBoxContainer" parent="Ledger/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.9, 0.92, 0.96, 1)
-theme_override_font_sizes/font_size = 15
-text = "QUOTA  $100"
+theme_override_constants/separation = 6
 
-[node name="RunBar" type="ProgressBar" parent="TopLeft/VBox"]
-custom_minimum_size = Vector2(0, 8)
+[node name="RunValue" type="Label" parent="Ledger/VBox/RunRow"]
 layout_mode = 2
+theme_type_variation = "Value"
+text = "$0"
+
+[node name="Quota" type="Label" parent="Ledger/VBox/RunRow"]
+layout_mode = 2
+size_flags_vertical = 8
+theme_type_variation = "Mono"
+text = "/ $100"
+
+[node name="Spacer" type="Control" parent="Ledger/VBox/RunRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RunLabel" type="Label" parent="Ledger/VBox/RunRow"]
+layout_mode = 2
+size_flags_vertical = 8
+theme_type_variation = "MonoSmall"
+text = "TO GO  $100"
+horizontal_alignment = 2
+
+[node name="RunBar" type="ProgressBar" parent="Ledger/VBox"]
+custom_minimum_size = Vector2(0, 6)
+layout_mode = 2
+theme_type_variation = "BrassBar"
 max_value = 100.0
 show_percentage = false
-theme_override_styles/background = SubResource("bar_bg")
-theme_override_styles/fill = SubResource("money_fill")
 
-[node name="RunLabel" type="Label" parent="TopLeft/VBox"]
+[node name="Rule" type="ColorRect" parent="Ledger/VBox"]
+custom_minimum_size = Vector2(0, 1)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.65, 0.72, 1)
-theme_override_font_sizes/font_size = 12
-text = "This run: $0 / $100"
+color = Color(1, 1, 1, 0.09)
 
-[node name="TimerPanel" type="PanelContainer" parent="."]
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -80.0
-offset_top = 16.0
-offset_right = 80.0
-offset_bottom = 74.0
-grow_horizontal = 2
-theme_override_styles/panel = SubResource("panel_style")
-
-[node name="Timer" type="Label" parent="TimerPanel"]
+[node name="WalletRow" type="HBoxContainer" parent="Ledger/VBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 30
-horizontal_alignment = 1
-vertical_alignment = 1
-text = "06:00"
+theme_override_constants/separation = 8
 
-[node name="PadCompass" type="Label" parent="."]
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -140.0
-offset_top = 78.0
-offset_right = 140.0
-offset_bottom = 102.0
-grow_horizontal = 2
-theme_override_colors/font_color = Color(0.45, 0.95, 0.58, 1)
-theme_override_font_sizes/font_size = 14
-horizontal_alignment = 1
-text = "PAD: 0m ↑"
+[node name="WalletCap" type="Label" parent="Ledger/VBox/WalletRow"]
+layout_mode = 2
+theme_type_variation = "Micro"
+text = "WALLET"
 
-[node name="Objective" type="Label" parent="."]
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -360.0
-offset_top = 104.0
-offset_right = 360.0
-offset_bottom = 130.0
-grow_horizontal = 2
-theme_override_colors/font_color = Color(0.8, 0.85, 0.9, 1)
-theme_override_font_sizes/font_size = 16
-horizontal_alignment = 1
+[node name="Spacer" type="Control" parent="Ledger/VBox/WalletRow"]
+layout_mode = 2
+size_flags_horizontal = 3
 
-[node name="FPSLabel" type="Label" parent="."]
-visible = false
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -120.0
-offset_top = 16.0
-offset_right = -20.0
-offset_bottom = 42.0
-grow_horizontal = 0
-theme_override_colors/font_color = Color(0.65, 0.95, 0.7, 0.9)
-theme_override_font_sizes/font_size = 15
+[node name="Money" type="Label" parent="Ledger/VBox/WalletRow"]
+layout_mode = 2
+theme_type_variation = "Mono"
+theme_override_colors/font_color = Color(0.906, 0.89, 0.855, 1)
+text = "$0"
 horizontal_alignment = 2
-text = "FPS: 60"
+
+[node name="TimeStack" type="VBoxContainer" parent="."]
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -210.0
+offset_top = 16.0
+offset_right = 210.0
+offset_bottom = 196.0
+grow_horizontal = 2
+theme_override_constants/separation = 8
+alignment = 0
+
+[node name="TimeChip" type="PanelContainer" parent="TimeStack"]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_type_variation = "Chip"
+
+[node name="Timer" type="Label" parent="TimeStack/TimeChip"]
+layout_mode = 2
+theme_type_variation = "Value"
+text = "06:00"
+horizontal_alignment = 1
+
+[node name="PadChip" type="PanelContainer" parent="TimeStack"]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_type_variation = "Chip"
+
+[node name="PadCompass" type="Label" parent="TimeStack/PadChip"]
+layout_mode = 2
+theme_type_variation = "MonoSmall"
+theme_override_colors/font_color = Color(0.478, 0.757, 0.635, 1)
+theme_override_font_sizes/font_size = 13
+text = "PAD  0m ↑"
+horizontal_alignment = 1
+
+[node name="Objective" type="Label" parent="TimeStack"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.906, 0.89, 0.855, 1)
+theme_override_colors/font_outline_color = Color(0.035, 0.043, 0.05, 0.95)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 15
+horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="ThreatPanel" type="PanelContainer" parent="."]
 anchor_left = 1.0
 anchor_right = 1.0
 offset_left = -224.0
-offset_top = 52.0
-offset_right = -20.0
-offset_bottom = 92.0
+offset_top = 20.0
+offset_right = -24.0
+offset_bottom = 76.0
 grow_horizontal = 0
-theme_override_styles/panel = SubResource("panel_style")
+theme_type_variation = "Chip"
 
-[node name="Label" type="Label" parent="ThreatPanel"]
+[node name="VBox" type="VBoxContainer" parent="ThreatPanel"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.62, 0.9, 0.68, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_constants/separation = 2
+
+[node name="ThreatCap" type="Label" parent="ThreatPanel/VBox"]
+layout_mode = 2
+theme_type_variation = "Micro"
+text = "MONSTERS LOOSE"
 horizontal_alignment = 2
-text = "MONSTERS  1 / 2"
+
+[node name="Threat" type="Label" parent="ThreatPanel/VBox"]
+layout_mode = 2
+theme_type_variation = "Mono"
+theme_override_font_sizes/font_size = 15
+text = "1 / 2"
+horizontal_alignment = 2
 
 [node name="DifficultyChip" type="Label" parent="."]
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -260.0
-offset_top = 96.0
-offset_right = -20.0
-offset_bottom = 120.0
+offset_left = -224.0
+offset_top = 84.0
+offset_right = -24.0
+offset_bottom = 102.0
 grow_horizontal = 0
-theme_override_colors/font_color = Color(0.62, 0.72, 0.85, 1)
-theme_override_font_sizes/font_size = 13
-horizontal_alignment = 2
+theme_type_variation = "Micro"
+theme_override_colors/font_color = Color(0.565, 0.6, 0.627, 1)
 text = "STANDARD"
+horizontal_alignment = 2
+
+[node name="FPSLabel" type="Label" parent="."]
+visible = false
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -224.0
+offset_top = 106.0
+offset_right = -24.0
+offset_bottom = 124.0
+grow_horizontal = 0
+theme_type_variation = "MonoSmall"
+text = "FPS 60"
+horizontal_alignment = 2
 
 [node name="DeliveryPopup" type="Label" parent="."]
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -220.0
-offset_top = 136.0
-offset_right = 220.0
-offset_bottom = 166.0
+offset_left = -260.0
+offset_top = 150.0
+offset_right = 260.0
+offset_bottom = 180.0
 grow_horizontal = 2
-theme_override_colors/font_color = Color(0.55, 1, 0.65, 1)
-theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.396, 0.647, 0.549, 1)
+theme_override_colors/font_outline_color = Color(0.043, 0.055, 0.063, 0.85)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 17
 horizontal_alignment = 1
-
-[node name="BuddyPanel" type="PanelContainer" parent="."]
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 20.0
-offset_top = -214.0
-offset_right = 300.0
-offset_bottom = -138.0
-grow_vertical = 0
-theme_override_styles/panel = SubResource("panel_style")
-
-[node name="VBox" type="VBoxContainer" parent="BuddyPanel"]
-layout_mode = 2
-theme_override_constants/separation = 3
-
-[node name="Title" type="Label" parent="BuddyPanel/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.55, 0.62, 0.72, 1)
-theme_override_font_sizes/font_size = 11
-text = "BUDDIES"
-
-[node name="Bolt" type="Label" parent="BuddyPanel/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.62, 0.82, 1, 1)
-theme_override_font_sizes/font_size = 15
-text = "Bolt · Following"
-
-[node name="Rusty" type="Label" parent="BuddyPanel/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.72, 0.48, 1)
-theme_override_font_sizes/font_size = 15
-text = "Rusty · Following"
 
 [node name="ItemPopup" type="Label" parent="."]
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -240.0
-offset_top = 170.0
-offset_right = 240.0
-offset_bottom = 200.0
+offset_left = -280.0
+offset_top = 184.0
+offset_right = 280.0
+offset_bottom = 210.0
 grow_horizontal = 2
-theme_override_colors/font_color = Color(0.62, 0.95, 1, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.878, 0.737, 0.486, 1)
+theme_override_colors/font_outline_color = Color(0.043, 0.055, 0.063, 0.85)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 15
 horizontal_alignment = 1
 
 [node name="EnergyNote" type="Label" parent="."]
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -320.0
-offset_top = 204.0
+offset_top = 216.0
 offset_right = 320.0
-offset_bottom = 236.0
+offset_bottom = 268.0
 grow_horizontal = 2
-theme_override_colors/font_color = Color(1, 0.85, 0.5, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(0.906, 0.89, 0.855, 0.9)
+theme_override_colors/font_outline_color = Color(0.043, 0.055, 0.063, 0.85)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 15
 horizontal_alignment = 1
-autowrap_mode = 2
-
-[node name="MicChip" type="Label" parent="."]
-visible = false
-anchor_left = 1.0
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -260.0
-offset_top = -76.0
-offset_right = -20.0
-offset_bottom = -52.0
-grow_horizontal = 0
-grow_vertical = 0
-theme_override_colors/font_color = Color(1, 0.55, 0.5, 1)
-theme_override_font_sizes/font_size = 14
-horizontal_alignment = 2
-text = "MIC LIVE"
+autowrap_mode = 3
 
 [node name="HiddenPanel" type="PanelContainer" parent="."]
 visible = false
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -200.0
-offset_top = 136.0
-offset_right = 200.0
-offset_bottom = 182.0
+offset_left = -180.0
+offset_top = 280.0
+offset_right = 180.0
+offset_bottom = 322.0
 grow_horizontal = 2
-theme_override_styles/panel = SubResource("panel_style")
+theme_type_variation = "Chip"
 
 [node name="HiddenLabel" type="Label" parent="HiddenPanel"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.55, 1, 0.65, 1)
-theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.396, 0.647, 0.549, 1)
+theme_override_font_sizes/font_size = 14
 horizontal_alignment = 1
 text = "HIDDEN — stay quiet.  [T] talk (risky!)"
 
@@ -309,65 +263,116 @@ offset_right = 170.0
 offset_bottom = 36.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_styles/panel = SubResource("panel_style")
+theme_type_variation = "Chip"
 
 [node name="Label" type="Label" parent="RespawnPanel"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.48, 0.42, 1)
-theme_override_font_sizes/font_size = 24
+theme_type_variation = "ValueSmall"
+theme_override_colors/font_color = Color(0.725, 0.361, 0.275, 1)
+text = "REBOOTING  3.0s"
 horizontal_alignment = 1
 vertical_alignment = 1
-text = "REBOOTING... 3.0s"
+
+[node name="BuddyPanel" type="PanelContainer" parent="."]
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -262.0
+offset_right = 352.0
+offset_bottom = -178.0
+grow_vertical = 0
+theme_type_variation = "Card"
+
+[node name="VBox" type="VBoxContainer" parent="BuddyPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="CrewCap" type="Label" parent="BuddyPanel/VBox"]
+layout_mode = 2
+theme_type_variation = "Micro"
+text = "CREW"
+
+[node name="Bolt" type="Label" parent="BuddyPanel/VBox"]
+layout_mode = 2
+theme_type_variation = "Mono"
+theme_override_font_sizes/font_size = 15
+text = "Bolt  ·  Following"
+text_overrun_behavior = 3
+
+[node name="Rusty" type="Label" parent="BuddyPanel/VBox"]
+layout_mode = 2
+theme_type_variation = "Mono"
+theme_override_font_sizes/font_size = 15
+text = "Rusty  ·  Following"
+text_overrun_behavior = 3
 
 [node name="HPanel" type="PanelContainer" parent="."]
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = 20.0
-offset_top = -126.0
-offset_right = 300.0
-offset_bottom = -20.0
+offset_left = 24.0
+offset_top = -168.0
+offset_right = 352.0
+offset_bottom = -24.0
 grow_vertical = 0
-theme_override_styles/panel = SubResource("panel_style")
+theme_type_variation = "Card"
 
 [node name="VBox" type="VBoxContainer" parent="HPanel"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 5
 
-[node name="HPLabel" type="Label" parent="HPanel/VBox"]
+[node name="HPRow" type="HBoxContainer" parent="HPanel/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.85, 0.88, 0.92, 1)
-theme_override_font_sizes/font_size = 14
-text = "HP  100 / 100"
+
+[node name="HPCap" type="Label" parent="HPanel/VBox/HPRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = "Micro"
+text = "HIT POINTS"
+
+[node name="HPLabel" type="Label" parent="HPanel/VBox/HPRow"]
+layout_mode = 2
+theme_type_variation = "Mono"
+theme_override_font_sizes/font_size = 15
+text = "100 / 100"
+horizontal_alignment = 2
 
 [node name="HPBar" type="ProgressBar" parent="HPanel/VBox"]
-custom_minimum_size = Vector2(0, 14)
+custom_minimum_size = Vector2(0, 6)
 layout_mode = 2
+theme_type_variation = "SageBar"
 max_value = 100.0
 value = 100.0
 show_percentage = false
-theme_override_styles/background = SubResource("bar_bg")
-theme_override_styles/fill = SubResource("hp_fill")
 
-[node name="EnergyLabel" type="Label" parent="HPanel/VBox"]
+[node name="EnergyRow" type="HBoxContainer" parent="HPanel/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.55, 0.92, 0.98, 1)
-theme_override_font_sizes/font_size = 14
-text = "ENERGY  100 / 100"
+
+[node name="EnergyCap" type="Label" parent="HPanel/VBox/EnergyRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = "Micro"
+text = "ENERGY"
+
+[node name="EnergyLabel" type="Label" parent="HPanel/VBox/EnergyRow"]
+layout_mode = 2
+theme_type_variation = "Mono"
+theme_override_font_sizes/font_size = 15
+text = "100 / 100"
+horizontal_alignment = 2
 
 [node name="EnergyBar" type="ProgressBar" parent="HPanel/VBox"]
-custom_minimum_size = Vector2(0, 12)
+custom_minimum_size = Vector2(0, 6)
 layout_mode = 2
+theme_type_variation = "BoneBar"
 max_value = 100.0
 value = 100.0
 show_percentage = false
-theme_override_styles/background = SubResource("bar_bg")
-theme_override_styles/fill = SubResource("energy_fill")
 
 [node name="Supplies" type="Label" parent="HPanel/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.72, 0.78, 0.86, 1)
-theme_override_font_sizes/font_size = 12
-text = "Supplies: none"
+theme_type_variation = "MonoSmall"
+theme_override_colors/font_color = Color(0.66, 0.69, 0.72, 1)
+text = "NO SUPPLIES"
 
 [node name="CarryPanel" type="PanelContainer" parent="."]
 visible = false
@@ -376,35 +381,52 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = -320.0
-offset_top = -132.0
-offset_right = -20.0
-offset_bottom = -84.0
+offset_top = -100.0
+offset_right = -24.0
+offset_bottom = -64.0
 grow_horizontal = 0
 grow_vertical = 0
-theme_override_styles/panel = SubResource("panel_style")
+theme_type_variation = "Chip"
 
 [node name="CarryLabel" type="Label" parent="CarryPanel"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.9, 0.6, 1)
-theme_override_font_sizes/font_size = 15
-horizontal_alignment = 2
+theme_type_variation = "Mono"
+theme_override_colors/font_color = Color(0.878, 0.737, 0.486, 1)
 text = "Carrying: Vase  $50"
+horizontal_alignment = 2
+
+[node name="MicChip" type="Label" parent="."]
+visible = false
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -220.0
+offset_top = -58.0
+offset_right = -24.0
+offset_bottom = -40.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_type_variation = "MonoSmall"
+theme_override_colors/font_color = Color(0.725, 0.361, 0.275, 1)
+text = "MIC LIVE"
+horizontal_alignment = 2
 
 [node name="FlashlightLabel" type="Label" parent="."]
 anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -220.0
-offset_top = -46.0
-offset_right = -20.0
-offset_bottom = -20.0
+offset_left = -320.0
+offset_top = -36.0
+offset_right = -24.0
+offset_bottom = -16.0
 grow_horizontal = 0
 grow_vertical = 0
-theme_override_colors/font_color = Color(0.75, 0.8, 0.86, 0.85)
-theme_override_font_sizes/font_size = 13
+theme_type_variation = "MonoSmall"
+theme_override_colors/font_color = Color(0.565, 0.6, 0.627, 1)
+text = "[F] LIGHT ON   ·   [ESC] PAUSE"
 horizontal_alignment = 2
-text = "[F] Light: ON  ·  [Esc] Pause"
 
 [node name="CrouchPanel" type="PanelContainer" parent="."]
 visible = false
@@ -413,32 +435,36 @@ anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
 offset_left = -230.0
-offset_top = -196.0
+offset_top = -212.0
 offset_right = 230.0
-offset_bottom = -160.0
+offset_bottom = -178.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_override_styles/panel = SubResource("panel_style")
+theme_type_variation = "Chip"
 
 [node name="Label" type="Label" parent="CrouchPanel"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.55, 0.92, 0.98, 1)
-theme_override_font_sizes/font_size = 15
+theme_type_variation = "MonoSmall"
+theme_override_colors/font_color = Color(0.396, 0.647, 0.549, 1)
+theme_override_font_sizes/font_size = 12
+text = "CROUCHED — STAY BEHIND COVER"
 horizontal_alignment = 1
-text = "CROUCHED — stay behind cover"
 
 [node name="Prompt" type="Label" parent="."]
 anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -360.0
-offset_top = -152.0
-offset_right = 360.0
-offset_bottom = -120.0
+offset_left = -250.0
+offset_top = -76.0
+offset_right = 250.0
+offset_bottom = -46.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_override_font_sizes/font_size = 19
+theme_override_colors/font_color = Color(0.906, 0.89, 0.855, 0.95)
+theme_override_colors/font_outline_color = Color(0.043, 0.055, 0.063, 0.85)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 16
 horizontal_alignment = 1
 
 [node name="SubtitlePanel" type="PanelContainer" parent="."]
@@ -447,17 +473,17 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -420.0
-offset_top = -108.0
-offset_right = 420.0
-offset_bottom = -56.0
+offset_left = -250.0
+offset_top = -152.0
+offset_right = 250.0
+offset_bottom = -96.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_override_styles/panel = SubResource("panel_style")
+theme_type_variation = "Chip"
 
 [node name="Subtitle" type="Label" parent="SubtitlePanel"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.9, 0.6, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.906, 0.89, 0.855, 0.95)
+theme_override_font_sizes/font_size = 15
 horizontal_alignment = 1
-autowrap_mode = 2
+autowrap_mode = 3

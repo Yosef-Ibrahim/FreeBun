@@ -1,38 +1,34 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/main_menu.gd" id="1_main_menu"]
 
-[sub_resource type="StyleBoxFlat" id="panel_style"]
-content_margin_left = 30.0
-content_margin_top = 26.0
-content_margin_right = 30.0
-content_margin_bottom = 26.0
-bg_color = Color(0.05, 0.06, 0.09, 0.94)
+[sub_resource type="Gradient" id="vignette_gradient"]
+offsets = PackedFloat32Array(0, 0.5, 1)
+colors = PackedColorArray(0, 0, 0, 0, 0, 0, 0, 0.22, 0, 0, 0, 0.74)
+
+[sub_resource type="GradientTexture2D" id="vignette_texture"]
+gradient = SubResource("vignette_gradient")
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="StyleBoxFlat" id="sheet_style"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.043, 0.055, 0.063, 0.97)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(1, 1, 1, 0.14)
-corner_radius_top_left = 16
-corner_radius_top_right = 16
-corner_radius_bottom_right = 16
-corner_radius_bottom_left = 16
-shadow_color = Color(0, 0, 0, 0.45)
-shadow_size = 14
-shadow_offset = Vector2(0, 5)
-
-[sub_resource type="StyleBoxFlat" id="info_style"]
-content_margin_left = 16.0
-content_margin_top = 12.0
-content_margin_right = 16.0
-content_margin_bottom = 12.0
-bg_color = Color(0.075, 0.095, 0.13, 0.95)
-border_width_left = 3
-border_color = Color(0.3, 0.86, 0.6, 0.85)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
+border_color = Color(1, 1, 1, 0.1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
 
 [node name="MainMenu" type="CanvasLayer"]
 process_mode = 3
@@ -43,137 +39,316 @@ script = ExtResource("1_main_menu")
 [node name="Overlay" type="ColorRect" parent="."]
 anchor_right = 1.0
 anchor_bottom = 1.0
-color = Color(0.02, 0.03, 0.05, 0.55)
+mouse_filter = 2
+color = Color(0.024, 0.031, 0.035, 0.62)
+
+[node name="Vignette" type="TextureRect" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = SubResource("vignette_texture")
+expand_mode = 1
+stretch_mode = 1
 
 [node name="Panel" type="PanelContainer" parent="."]
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -280.0
-offset_top = -300.0
-offset_right = 280.0
-offset_bottom = 300.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_styles/panel = SubResource("panel_style")
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 56.0
+offset_top = 88.0
+offset_right = -56.0
+offset_bottom = -88.0
+theme_override_styles/panel = SubResource("sheet_style")
 
-[node name="VBox" type="VBoxContainer" parent="Panel"]
+[node name="Margin" type="MarginContainer" parent="Panel"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/margin_left = 40
+theme_override_constants/margin_top = 32
+theme_override_constants/margin_right = 40
+theme_override_constants/margin_bottom = 28
 
-[node name="Title" type="Label" parent="Panel/VBox"]
+[node name="Root" type="VBoxContainer" parent="Panel/Margin"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.88, 0.45, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.55)
-theme_override_constants/shadow_offset_x = 0
-theme_override_constants/shadow_offset_y = 4
-theme_override_font_sizes/font_size = 40
-horizontal_alignment = 1
+theme_override_constants/separation = 0
+
+[node name="Header" type="HBoxContainer" parent="Panel/Margin/Root"]
+layout_mode = 2
+theme_override_constants/separation = 32
+
+[node name="Brand" type="VBoxContainer" parent="Panel/Margin/Root/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="Wordmark" type="Label" parent="Panel/Margin/Root/Header/Brand"]
+layout_mode = 2
+theme_type_variation = "Display"
 text = "FREEBUN"
 
-[node name="Tagline" type="Label" parent="Panel/VBox"]
+[node name="Tagline" type="Label" parent="Panel/Margin/Root/Header/Brand"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.74, 0.8, 0.88, 1)
-theme_override_font_sizes/font_size = 15
-horizontal_alignment = 1
+theme_type_variation = "Muted"
 text = "Grab fragile junk. Dodge weird monsters. Feed the green pad."
 
-[node name="StatusCard" type="PanelContainer" parent="Panel/VBox"]
+[node name="DiffBox" type="VBoxContainer" parent="Panel/Margin/Root/Header"]
+custom_minimum_size = Vector2(340, 0)
 layout_mode = 2
-theme_override_styles/panel = SubResource("info_style")
+size_flags_vertical = 4
+theme_override_constants/separation = 8
 
-[node name="Info" type="Label" parent="Panel/VBox/StatusCard"]
+[node name="DiffLabel" type="Label" parent="Panel/Margin/Root/Header/DiffBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.92, 0.95, 0.99, 1)
-theme_override_font_sizes/font_size = 15
-horizontal_alignment = 1
-text = "Map: The Storage (Easy)\nQuota: $100   ·   Wallet: $0"
+theme_type_variation = "Micro"
+text = "DIFFICULTY"
+horizontal_alignment = 2
 
-[node name="Buttons" type="VBoxContainer" parent="Panel/VBox"]
+[node name="DifficultyRow" type="HBoxContainer" parent="Panel/Margin/Root/Header/DiffBox"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="Play" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 48)
+[node name="TopSpacer" type="Control" parent="Panel/Margin/Root"]
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
-theme_type_variation = "AccentButton"
-theme_override_font_sizes/font_size = 22
-text = "▶  Start Run"
 
-[node name="Maps" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 40)
+[node name="Rule" type="ColorRect" parent="Panel/Margin/Root"]
+custom_minimum_size = Vector2(0, 1)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
-text = "Choose Map"
+color = Color(1, 1, 1, 0.09)
 
-[node name="Shop" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 40)
+[node name="MidSpacer" type="Control" parent="Panel/Margin/Root"]
+custom_minimum_size = Vector2(0, 28)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
-text = "Upgrade Shop"
 
-[node name="Museum" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 36)
+[node name="Body" type="HBoxContainer" parent="Panel/Margin/Root"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "The Museum"
+size_flags_vertical = 3
+theme_override_constants/separation = 40
 
-[node name="Hub" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 38)
+[node name="Left" type="VBoxContainer" parent="Panel/Margin/Root/Body"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "Preparation Hub"
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
 
-[node name="Settings" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 38)
+[node name="TonightLabel" type="Label" parent="Panel/Margin/Root/Body/Left"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
-text = "Settings"
+theme_type_variation = "Micro"
+text = "TONIGHT'S RUN"
 
-[node name="Help" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 34)
+[node name="StatusCard" type="PanelContainer" parent="Panel/Margin/Root/Body/Left"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 17
-text = "How to Play & Controls"
+theme_type_variation = "Card"
 
-[node name="Quit" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 32)
-layout_mode = 2
-theme_override_font_sizes/font_size = 17
-text = "Quit"
-
-[node name="HelpPanel" type="PanelContainer" parent="."]
-visible = false
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -360.0
-offset_top = -300.0
-offset_right = 360.0
-offset_bottom = 300.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_styles/panel = SubResource("panel_style")
-
-[node name="VBox" type="VBoxContainer" parent="HelpPanel"]
+[node name="VBox" type="VBoxContainer" parent="Panel/Margin/Root/Body/Left/StatusCard"]
 layout_mode = 2
 theme_override_constants/separation = 14
 
-[node name="Title" type="Label" parent="HelpPanel/VBox"]
+[node name="MapRow" type="HBoxContainer" parent="Panel/Margin/Root/Body/Left/StatusCard/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.9, 0.55, 1)
-theme_override_font_sizes/font_size = 28
-horizontal_alignment = 1
-text = "HOW TO PLAY"
+theme_override_constants/separation = 12
 
-[node name="Body" type="Label" parent="HelpPanel/VBox"]
+[node name="MapName" type="Label" parent="Panel/Margin/Root/Body/Left/StatusCard/VBox/MapRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = "H1"
+text = "The Storage"
+
+[node name="DiffChip" type="Label" parent="Panel/Margin/Root/Body/Left/StatusCard/VBox/MapRow"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = "Micro"
+theme_override_colors/font_color = Color(0.784, 0.627, 0.353, 1)
+text = "STANDARD"
+horizontal_alignment = 2
+
+[node name="MapMeta" type="Label" parent="Panel/Margin/Root/Body/Left/StatusCard/VBox"]
+layout_mode = 2
+theme_type_variation = "Muted"
+text = "Easy · 13 loot · 2 monsters"
+
+[node name="StatsRow" type="HBoxContainer" parent="Panel/Margin/Root/Body/Left/StatusCard/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 36
+
+[node name="QuotaBox" type="VBoxContainer" parent="Panel/Margin/Root/Body/Left/StatusCard/VBox/StatsRow"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="QuotaCap" type="Label" parent="Panel/Margin/Root/Body/Left/StatusCard/VBox/StatsRow/QuotaBox"]
+layout_mode = 2
+theme_type_variation = "Micro"
+text = "QUOTA"
+
+[node name="Quota" type="Label" parent="Panel/Margin/Root/Body/Left/StatusCard/VBox/StatsRow/QuotaBox"]
+layout_mode = 2
+theme_type_variation = "Value"
+theme_override_colors/font_color = Color(0.878, 0.737, 0.486, 1)
+text = "$100"
+
+[node name="WalletBox" type="VBoxContainer" parent="Panel/Margin/Root/Body/Left/StatusCard/VBox/StatsRow"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="WalletCap" type="Label" parent="Panel/Margin/Root/Body/Left/StatusCard/VBox/StatsRow/WalletBox"]
+layout_mode = 2
+theme_type_variation = "Micro"
+text = "WALLET"
+
+[node name="Wallet" type="Label" parent="Panel/Margin/Root/Body/Left/StatusCard/VBox/StatsRow/WalletBox"]
+layout_mode = 2
+theme_type_variation = "Value"
+text = "$0"
+
+[node name="RecordBox" type="VBoxContainer" parent="Panel/Margin/Root/Body/Left/StatusCard/VBox/StatsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="RecordCap" type="Label" parent="Panel/Margin/Root/Body/Left/StatusCard/VBox/StatsRow/RecordBox"]
+layout_mode = 2
+theme_type_variation = "Micro"
+text = "RECORD"
+
+[node name="Record" type="Label" parent="Panel/Margin/Root/Body/Left/StatusCard/VBox/StatsRow/RecordBox"]
+layout_mode = 2
+theme_type_variation = "Mono"
+text = "0 runs · 0 clears · 0 finds"
+
+[node name="PlayGap" type="Control" parent="Panel/Margin/Root/Body/Left"]
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+
+[node name="Play" type="Button" parent="Panel/Margin/Root/Body/Left"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+theme_type_variation = "AccentButton"
+text = "Start Run"
+
+[node name="Right" type="VBoxContainer" parent="Panel/Margin/Root/Body"]
+custom_minimum_size = Vector2(420, 0)
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="OptionsLabel" type="Label" parent="Panel/Margin/Root/Body/Right"]
+layout_mode = 2
+theme_type_variation = "Micro"
+text = "OPTIONS"
+
+[node name="Actions" type="GridContainer" parent="Panel/Margin/Root/Body/Right"]
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 10
+columns = 2
+
+[node name="Maps" type="Button" parent="Panel/Margin/Root/Body/Right/Actions"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Choose Map"
+
+[node name="Shop" type="Button" parent="Panel/Margin/Root/Body/Right/Actions"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Upgrade Shop"
+
+[node name="Museum" type="Button" parent="Panel/Margin/Root/Body/Right/Actions"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "The Museum"
+
+[node name="Hub" type="Button" parent="Panel/Margin/Root/Body/Right/Actions"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Preparation Hub"
+
+[node name="Settings" type="Button" parent="Panel/Margin/Root/Body/Right/Actions"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Settings"
+
+[node name="Help" type="Button" parent="Panel/Margin/Root/Body/Right/Actions"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "How to Play"
+
+[node name="RightSpacer" type="Control" parent="Panel/Margin/Root/Body/Right"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_colors/font_color = Color(0.88, 0.91, 0.96, 1)
-theme_override_font_sizes/font_size = 16
-autowrap_mode = 2
+
+[node name="Quit" type="Button" parent="Panel/Margin/Root/Body/Right"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+theme_type_variation = "GhostButton"
+text = "Quit Game"
+
+[node name="FooterSpacer" type="Control" parent="Panel/Margin/Root"]
+custom_minimum_size = Vector2(0, 18)
+layout_mode = 2
+
+[node name="Footer" type="HBoxContainer" parent="Panel/Margin/Root"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Hint" type="Label" parent="Panel/Margin/Root/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = "MonoSmall"
+text = "WASD MOVE   ·   SHIFT SPRINT   ·   E GRAB   ·   T TALK   ·   ESC PAUSE"
+
+[node name="Build" type="Label" parent="Panel/Margin/Root/Footer"]
+layout_mode = 2
+theme_type_variation = "MonoSmall"
+text = "OFFLINE BUILD"
+horizontal_alignment = 2
+
+[node name="HelpPanel" type="PanelContainer" parent="."]
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 56.0
+offset_top = 88.0
+offset_right = -56.0
+offset_bottom = -88.0
+theme_override_styles/panel = SubResource("sheet_style")
+
+[node name="Margin" type="MarginContainer" parent="HelpPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 40
+theme_override_constants/margin_top = 32
+theme_override_constants/margin_right = 40
+theme_override_constants/margin_bottom = 28
+
+[node name="VBox" type="VBoxContainer" parent="HelpPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="HelpPanel/Margin/VBox"]
+layout_mode = 2
+theme_type_variation = "H1"
+text = "HOW TO PLAY"
+
+[node name="Scroll" type="ScrollContainer" parent="HelpPanel/Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Pad" type="MarginContainer" parent="HelpPanel/Margin/VBox/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 24
+
+[node name="Body" type="Label" parent="HelpPanel/Margin/VBox/Scroll/Pad"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = "Muted"
+theme_override_colors/font_color = Color(0.906, 0.89, 0.855, 0.88)
+theme_override_constants/line_spacing = 4
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3
 text = "• WASD: Move    |    Shift: Sprint    |    Ctrl (hold): Crouch low
 • E / Right-Click: Grab or release loot    |    Q: Drop gently
 • Left-Click (while holding): Throw loot (fast throws STUN monsters!)
@@ -194,9 +369,9 @@ that bites when carried. Fill the MUSEUM from the main menu with extracted
 treasure. Bring loot onto the glowing green Extraction Pad — once its value hits
 the quota, step onto the pad to extract!"
 
-[node name="CloseHelp" type="Button" parent="HelpPanel/VBox"]
-custom_minimum_size = Vector2(180, 44)
+[node name="CloseHelp" type="Button" parent="HelpPanel/Margin/VBox"]
+custom_minimum_size = Vector2(200, 46)
 layout_mode = 2
-size_flags_horizontal = 4
-theme_override_font_sizes/font_size = 18
+size_flags_horizontal = 8
+theme_type_variation = "AccentButton"
 text = "Got It"

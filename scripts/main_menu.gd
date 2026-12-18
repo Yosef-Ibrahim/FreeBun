@@ -16,16 +16,21 @@ var _last: Dictionary = {}
 
 @onready var main_panel: PanelContainer = $Panel
 @onready var help_panel: PanelContainer = $HelpPanel
-@onready var info_label: Label = $Panel/VBox/StatusCard/Info
-@onready var play_button: Button = $Panel/VBox/Buttons/Play
-@onready var maps_button: Button = $Panel/VBox/Buttons/Maps
-@onready var shop_button: Button = $Panel/VBox/Buttons/Shop
-@onready var museum_button: Button = $Panel/VBox/Buttons/Museum
-@onready var hub_button: Button = $Panel/VBox/Buttons/Hub
-@onready var settings_button: Button = $Panel/VBox/Buttons/Settings
-@onready var help_button: Button = $Panel/VBox/Buttons/Help
-@onready var quit_button: Button = $Panel/VBox/Buttons/Quit
-@onready var close_help_button: Button = $HelpPanel/VBox/CloseHelp
+@onready var map_name: Label = $Panel/Margin/Root/Body/Left/StatusCard/VBox/MapRow/MapName
+@onready var map_meta: Label = $Panel/Margin/Root/Body/Left/StatusCard/VBox/MapMeta
+@onready var diff_chip: Label = $Panel/Margin/Root/Body/Left/StatusCard/VBox/MapRow/DiffChip
+@onready var quota_value: Label = $Panel/Margin/Root/Body/Left/StatusCard/VBox/StatsRow/QuotaBox/Quota
+@onready var wallet_value: Label = $Panel/Margin/Root/Body/Left/StatusCard/VBox/StatsRow/WalletBox/Wallet
+@onready var record_value: Label = $Panel/Margin/Root/Body/Left/StatusCard/VBox/StatsRow/RecordBox/Record
+@onready var play_button: Button = $Panel/Margin/Root/Body/Left/Play
+@onready var maps_button: Button = $Panel/Margin/Root/Body/Right/Actions/Maps
+@onready var shop_button: Button = $Panel/Margin/Root/Body/Right/Actions/Shop
+@onready var museum_button: Button = $Panel/Margin/Root/Body/Right/Actions/Museum
+@onready var hub_button: Button = $Panel/Margin/Root/Body/Right/Actions/Hub
+@onready var settings_button: Button = $Panel/Margin/Root/Body/Right/Actions/Settings
+@onready var help_button: Button = $Panel/Margin/Root/Body/Right/Actions/Help
+@onready var quit_button: Button = $Panel/Margin/Root/Body/Right/Quit
+@onready var close_help_button: Button = $HelpPanel/Margin/VBox/CloseHelp
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -63,18 +68,8 @@ func _ready() -> void:
 	)
 
 func _build_difficulty_row() -> void:
-	var box := VBoxContainer.new()
-	box.name = "DifficultyBox"
-	box.add_theme_constant_override("separation", 4)
-	var title := Label.new()
-	title.text = "DIFFICULTY"
-	title.add_theme_font_size_override("font_size", 12)
-	title.add_theme_color_override("font_color", Color(0.55, 0.62, 0.72))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
-	box.add_child(UITheme.difficulty_selector(Settings.difficulty, _on_difficulty_picked))
-	$Panel/VBox.add_child(box)
-	$Panel/VBox.move_child(box, 3)
+	var row := $Panel/Margin/Root/Header/DiffBox/DifficultyRow
+	row.add_child(UITheme.difficulty_selector(Settings.difficulty, _on_difficulty_picked))
 
 func _on_difficulty_picked(index: int) -> void:
 	Sfx.play("menu", 1.05, -12.0)
@@ -86,15 +81,23 @@ func _on_difficulty_picked(index: int) -> void:
 func open(level_index: int, quota: int, wallet: int, info: Dictionary = {}) -> void:
 	_last = {"level": level_index, "quota": quota, "wallet": wallet, "info": info}
 	var def: Dictionary = Levels.def_at(level_index)
-	var progress := ""
+	var runs := 0
+	var wins := 0
+	var types := 0
+	var finds := 0
 	if not info.is_empty():
-		progress = "   ·   Runs: %d   ·   Clears: %d   ·   Item types: %d   ·   Total finds: %d" % [
-			int(info.get("runs", 0)), int(info.get("wins", 0)),
-			int(info.get("types", 0)), int(info.get("finds", 0))]
-	info_label.text = "Selected Map: %s (%s)   ·   Difficulty: %s\nQuota: $%d   ·   Wallet: $%d%s" % [
-		str(def["name"]), str(def["difficulty"]), Difficulty.name_of(Settings.difficulty),
-		quota, wallet, progress
-	]
+		runs = int(info.get("runs", 0))
+		wins = int(info.get("wins", 0))
+		types = int(info.get("types", 0))
+		finds = int(info.get("finds", 0))
+	map_name.text = str(def["name"])
+	map_meta.text = "%s  ·  %s difficulty" % [
+		str(def["difficulty"]), Difficulty.name_of(Settings.difficulty).to_lower()]
+	diff_chip.text = Difficulty.name_of(Settings.difficulty).to_upper()
+	quota_value.text = _money(quota)
+	wallet_value.text = _money(wallet)
+	record_value.text = "%d runs · %d clears · %d finds" % [runs, wins, finds]
+	record_value.tooltip_text = "%d loot types collected" % types
 	main_panel.visible = true
 	help_panel.visible = false
 	visible = true
@@ -104,6 +107,18 @@ func open(level_index: int, quota: int, wallet: int, info: Dictionary = {}) -> v
 func close() -> void:
 	visible = false
 
+## 1240 -> "$1,240". Every money figure in the UI goes through this.
+static func _money(value: int) -> String:
+	var digits := str(absi(value))
+	var out := ""
+	var count := 0
+	for i in range(digits.length() - 1, -1, -1):
+		out = digits[i] + out
+		count += 1
+		if count % 3 == 0 and i > 0:
+			out = "," + out
+	return ("-$" if value < 0 else "$") + out
+
 func _unhandled_input(event: InputEvent) -> void:
 	if visible and help_panel.visible and event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
@@ -112,15 +127,16 @@ func _unhandled_input(event: InputEvent) -> void:
 func _add_replay_tutorial_button() -> void:
 	var replay := Button.new()
 	replay.text = "Replay Tutorial on the Next Run"
-	replay.custom_minimum_size = Vector2(0, 38)
-	replay.add_theme_font_size_override("font_size", 16)
+	replay.theme_type_variation = "GhostButton"
+	replay.custom_minimum_size = Vector2(0, 40)
+	replay.add_theme_font_size_override("font_size", 14)
 	replay.pressed.connect(func() -> void:
 		Settings.tutorial_seen = false
 		Settings.save()
 		replay.text = "Tutorial will show on the next run"
 		Sfx.play("menu", 1.05, -10.0)
 	)
-	var box := $HelpPanel/VBox
+	var box := $HelpPanel/Margin/VBox
 	box.add_child(replay)
 	box.move_child(replay, close_help_button.get_index())
 
