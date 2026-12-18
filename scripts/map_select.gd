@@ -34,7 +34,7 @@ func _build_difficulty_row() -> void:
 	$Panel/VBox.move_child(box, 1)
 
 func _on_difficulty_picked(index: int) -> void:
-	Sfx.play("menu", 1.05, -12.0)
+	Sfx.play("ui_click", 1.05, -12.0)
 	Settings.difficulty = clampi(index, 0, Difficulty.count() - 1)
 	Settings.save()
 	_update_difficulty_text()
@@ -56,6 +56,7 @@ func open(level_index: int) -> void:
 	_rebuild()
 	hint.text = "Pick a difficulty above, then click a map card to start there. Esc goes back."
 	visible = true
+	Sfx.play("ui_open", 1.0, -10.0)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _rebuild() -> void:
@@ -168,11 +169,11 @@ func _card_style(color: Color, hover: bool, selected: bool) -> StyleBoxFlat:
 	return style
 
 func _on_card_pressed(index: int) -> void:
-	Sfx.play("menu", 1.1, -8.0)
+	Sfx.play("ui_select", 1.0, -8.0)
 	current_index = index
 	_rebuild()
 	map_chosen.emit(index)
 
 func _on_back_pressed() -> void:
-	Sfx.play("menu", 0.95, -10.0)
+	Sfx.play("ui_click", 0.95, -10.0)
 	back_requested.emit()

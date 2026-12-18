@@ -134,7 +134,7 @@ func _make_row(id: String) -> Control:
 	buy.custom_minimum_size = Vector2(150, 46)
 	buy.add_theme_font_size_override("font_size", 17)
 	buy.pressed.connect(func() -> void:
-		Sfx.play("menu", 1.05, -10.0)
+		Sfx.play("ui_click", 1.05, -10.0)
 		buy_requested.emit(id)
 	)
 	row.add_child(buy)
@@ -143,30 +143,30 @@ func _make_row(id: String) -> Control:
 	return panel
 
 func _on_back() -> void:
-	Sfx.play("menu", 0.95, -10.0)
+	Sfx.play("ui_click", 0.95, -10.0)
 	visible = false
 	back_requested.emit()
 
 func _on_settings() -> void:
-	Sfx.play("menu", 1.0, -10.0)
+	Sfx.play("ui_click", 1.0, -10.0)
 	visible = false
 	settings_requested.emit()
 
 func _on_upgrades() -> void:
-	Sfx.play("menu", 1.0, -10.0)
+	Sfx.play("ui_click", 1.0, -10.0)
 	visible = false
 	upgrades_requested.emit()
 
 func _on_maps() -> void:
-	Sfx.play("menu", 1.0, -10.0)
+	Sfx.play("ui_click", 1.0, -10.0)
 	visible = false
 	maps_requested.emit()
 
 func _on_start() -> void:
-	Sfx.play("menu", 1.1, -8.0)
+	Sfx.play("ui_click", 1.1, -8.0)
 	start_requested.emit()
 
 func _on_chat(index: int) -> void:
-	Sfx.play("menu", 1.0, -10.0)
+	Sfx.play("ui_click", 1.0, -10.0)
 	visible = false
 	chat_requested.emit(index)

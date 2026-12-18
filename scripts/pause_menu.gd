@@ -49,7 +49,7 @@ func open() -> void:
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_refresh_sliders()
-	Sfx.play("menu", 1.0, -10.0)
+	Sfx.play("ui_click", 1.0, -10.0)
 
 func close() -> void:
 	is_open = false
@@ -62,27 +62,27 @@ func _refresh_sliders() -> void:
 	sfx_slider.set_value_no_signal(Settings.sfx_volume)
 
 func _on_resume_pressed() -> void:
-	Sfx.play("menu", 0.95, -10.0)
+	Sfx.play("ui_click", 0.95, -10.0)
 	close()
 	resume_requested.emit()
 
 func _on_restart_pressed() -> void:
-	Sfx.play("menu", 1.05, -10.0)
+	Sfx.play("ui_click", 1.05, -10.0)
 	close()
 	restart_requested.emit()
 
 func _on_maps_pressed() -> void:
-	Sfx.play("menu", 1.0, -10.0)
+	Sfx.play("ui_click", 1.0, -10.0)
 	visible = false
 	maps_requested.emit()
 
 func _on_settings_pressed() -> void:
-	Sfx.play("menu", 1.0, -10.0)
+	Sfx.play("ui_click", 1.0, -10.0)
 	visible = false
 	settings_requested.emit()
 
 func _on_main_menu_pressed() -> void:
-	Sfx.play("menu", 0.95, -10.0)
+	Sfx.play("ui_click", 0.95, -10.0)
 	is_open = false
 	visible = false
 	main_menu_requested.emit()

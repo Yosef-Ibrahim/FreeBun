@@ -27,7 +27,7 @@ func _ready() -> void:
 func open(data: Dictionary) -> void:
 	_build(data)
 	visible = true
-	Sfx.play("menu", 0.9, -10.0)
+	Sfx.play("ui_click", 0.9, -10.0)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -110,5 +110,5 @@ func _card(item_name: String, count: int, value: int) -> Control:
 	return card
 
 func _on_back_pressed() -> void:
-	Sfx.play("menu", 0.95, -10.0)
+	Sfx.play("ui_click", 0.95, -10.0)
 	back_requested.emit()

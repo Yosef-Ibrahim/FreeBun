@@ -33,6 +33,8 @@ const PANEL_BG := Color(0.071, 0.090, 0.102, 0.94)
 const BORDER := HAIRLINE
 
 var _theme: Theme
+var _hover_cooldown := 0.0
+var _hover_mute := false
 var _words_medium: FontVariation
 var _words_bold: FontVariation
 var _numbers_medium: FontVariation
@@ -49,6 +51,8 @@ func _ready() -> void:
 ## is a CanvasLayer, so the theme goes on each screen's top-level Controls too.
 ## Without this the whole UI silently falls back to the engine default theme.
 func _adopt(node: Node) -> void:
+	if node is BaseButton:
+		_wire_button(node as BaseButton)
 	if not node is Control:
 		return
 	var control := node as Control
@@ -56,6 +60,25 @@ func _adopt(node: Node) -> void:
 		return
 	if control.get_parent() is CanvasLayer:
 		control.theme = _theme
+
+## Every button in the game gets the same hover tick, including the ones built
+## at runtime (settings rows, map cards, shop rows). Clicks keep their explicit
+## calls so a menu can still pick a different sound for a different action.
+func _wire_button(button: BaseButton) -> void:
+	if button.has_meta("fb_hover_sfx"):
+		return
+	button.set_meta("fb_hover_sfx", true)
+	button.mouse_entered.connect(_on_button_hover)
+	button.focus_entered.connect(_on_button_hover)
+
+func _on_button_hover() -> void:
+	if _hover_cooldown > 0.0 or _hover_mute:
+		return
+	_hover_cooldown = 0.04
+	Sfx.play("ui_hover", randf_range(0.97, 1.03), -15.0)
+
+func _process(delta: float) -> void:
+	_hover_cooldown = maxf(_hover_cooldown - delta, 0.0)
 
 func _face(path: String, weight: int) -> FontVariation:
 	var face := FontVariation.new()

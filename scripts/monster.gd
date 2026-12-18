@@ -66,11 +66,16 @@ var nav_ok := false
 var nav_timer := 0.0
 var nav_goal := Vector3.ZERO
 var rig: Dictionary = {}
+var voice: MonsterVoice
 var anim_time := 0.0
 var walk_phase := 0.0
 var chomp_timer := 0.0
 
 func _ready() -> void:
+	voice = MonsterVoice.new()
+	voice.name = "Voice"
+	add_child(voice)
+	voice.setup(int(display_name.hash() & 0x7fffffff))
 	home = global_position
 	collector_nest = home
 	wander_target = home
@@ -527,6 +532,8 @@ func _has_line_of_sight() -> bool:
 	return not ray.is_colliding()
 
 func _on_spot() -> void:
+	if voice != null:
+		voice.alert()
 	if spot_cooldown > 0.0:
 		return
 	spot_cooldown = 8.0

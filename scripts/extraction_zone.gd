@@ -16,7 +16,7 @@ func _on_body_entered(body: Node3D) -> void:
 		player_arrived.emit()
 	elif body.has_method("get_value"):
 		if not body.get("delivered"):
-			Sfx.play("extract_tick", randf_range(0.95, 1.12), -14.0)
+			AudioDirector.deposit(int(body.get_value()))
 		loot_entered.emit(body)
 
 func _on_body_exited(body: Node3D) -> void:

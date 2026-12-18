@@ -60,6 +60,7 @@ func _build_ui() -> void:
 	_add_slider("master_volume", "Master Volume", 0.0, 1.0, 0.05, func(v: float) -> String: return "%d%%" % int(round(v * 100.0)))
 	_add_slider("music_volume", "Music Volume", 0.0, 1.0, 0.05, func(v: float) -> String: return "%d%%" % int(round(v * 100.0)))
 	_add_slider("sfx_volume", "SFX Volume", 0.0, 1.0, 0.05, func(v: float) -> String: return "%d%%" % int(round(v * 100.0)))
+	_add_slider("ambient_volume", "Ambience Volume", 0.0, 1.0, 0.05, func(v: float) -> String: return "%d%%" % int(round(v * 100.0)))
 
 	_add_section("VOICE & BUDDY CHAT")
 	_add_toggle("voice_replies", "Spoken buddy replies (offline system voice)")
@@ -103,7 +104,7 @@ func _add_difficulty() -> void:
 		Settings.difficulty = clampi(index, 0, Difficulty.count() - 1)
 		Settings.save()
 		blurb.text = Difficulty.blurb_of(Settings.difficulty)
-		Sfx.play("menu", 1.05, -12.0)
+		Sfx.play("ui_click", 1.05, -12.0)
 	))
 	rows_box.add_child(row)
 	_controls["difficulty"] = {"type": "custom"}
@@ -122,7 +123,7 @@ func _add_voice_note() -> void:
 	test.text = "Test Buddy Voice"
 	test.custom_minimum_size = Vector2(180, 34)
 	test.pressed.connect(func() -> void:
-		Sfx.play("menu", 1.0, -10.0)
+		Sfx.play("ui_click", 1.0, -10.0)
 		Voice.preview()
 		note.text = "Voice replies use the operating system's built-in speech. Nothing is recorded or uploaded. " \
 			+ Voice.input_status()
@@ -189,7 +190,7 @@ func _add_toggle(key: String, label_text: String) -> void:
 		Settings.set(key, on)
 		Settings.save()
 		Settings.apply_all()
-		Sfx.play("menu", 1.05 if on else 0.9, -12.0)
+		Sfx.play("ui_click", 1.05 if on else 0.9, -12.0)
 	)
 	row.add_child(btn)
 	rows_box.add_child(row)
@@ -210,7 +211,7 @@ func _sync_from_settings() -> void:
 			btn.set_pressed_no_signal(bool(val))
 
 func _on_defaults_pressed() -> void:
-	Sfx.play("menu", 1.0, -10.0)
+	Sfx.play("ui_click", 1.0, -10.0)
 	Settings.reset_defaults()
 	_sync_from_settings()
 	_rebuild_if_needed()
@@ -242,6 +243,6 @@ func _on_reset_save_pressed() -> void:
 	progress_reset.emit()
 
 func _on_back_pressed() -> void:
-	Sfx.play("menu", 0.95, -10.0)
+	Sfx.play("ui_click", 0.95, -10.0)
 	close()
 	back_requested.emit()

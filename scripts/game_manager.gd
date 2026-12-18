@@ -127,6 +127,7 @@ func _ready() -> void:
 
 	_spawn_level()
 	_collect_world()
+	AudioDirector.attach_world(player, monsters, zone)
 	_setup_night()
 	_apply_upgrades()
 	_apply_supplies()
@@ -216,6 +217,7 @@ func _enter_main_menu() -> void:
 	player.camera.current = false
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	AudioDirector.stop_run()
 	Music.play_menu()
 	main_menu.open(level_index, run_quota, money, _menu_info())
 
@@ -232,6 +234,7 @@ func _start_run() -> void:
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	Music.play_theme(level_index)
+	AudioDirector.start_run(time_left)
 	var night_note := ""
 	if not modifier.is_empty():
 		night_note = "   Tonight: %s." % str(modifier["name"])
@@ -616,6 +619,7 @@ func _process(delta: float) -> void:
 		return
 
 	time_left = maxf(time_left - delta, 0.0)
+	AudioDirector.set_time_left(time_left)
 	hud.set_time(time_left)
 	hud.set_supplies(int(inventory.get("medkit", 0)), int(inventory.get("battery", 0)))
 	var pad_value: int = zone.get_total_value()
@@ -1110,6 +1114,7 @@ func _end_run() -> void:
 	var earned: int = zone.get_total_value() if zone != null else 0
 	var current_quota := run_quota
 	var success := earned >= current_quota
+	AudioDirector.end_run(success)
 	var ladder_cleared := success and level_index == LEVEL_SCENES.size() - 1
 	var paid: Dictionary = night.payout(earned, int(run_stats.get("win_streak", 0))) \
 		if night != null else {"base": earned, "total": earned, "rule": 0, "chain": 0,

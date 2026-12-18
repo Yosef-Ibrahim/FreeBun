@@ -41,6 +41,7 @@ var aimed_hide_spot = null
 var hide_entry_point := Vector3.ZERO
 var talk_timer := 0.0
 var step_accum := 0.0
+var steps: Footsteps
 var sprint_active := false
 var flashlight_on := true
 var bob_time := 0.0
@@ -64,6 +65,13 @@ var damage_taken_multiplier := 1.0
 
 func _ready() -> void:
 	grabber = $Grabber
+	steps = Footsteps.new()
+	steps.step_distance = step_distance
+	steps.crouch_mult = crouch_step_mult
+	steps.walk_volume_db = -18.0
+	steps.crouch_volume_db = -28.0
+	steps.sprint_volume_db = -14.0
+	add_child(steps)
 	# The hands are authored at real scale, then pulled in a little so they sit
 	# in the bottom corners instead of eating the middle of the screen.
 	viewmodel.scale = Vector3(0.74, 0.74, 0.74)
@@ -223,14 +231,16 @@ func _update_camera_fx(_delta: float) -> void:
 	camera.position = cam_offset
 
 func _play_footsteps(delta: float) -> void:
-	if not is_on_floor() or velocity.length() < 1.0:
+	if steps == null:
 		return
-	step_accum += velocity.length() * delta
-	var step_len := step_distance * (crouch_step_mult if crouching else 1.0)
-	if step_accum < step_len:
-		return
-	step_accum = 0.0
-	Sfx.play("step", randf_range(0.9, 1.15), -28.0 if crouching else -18.0)
+	var speed := Vector2(velocity.x, velocity.z).length()
+	steps.update(delta, speed, is_on_floor(), crouching, carried_mass())
+
+## Mass of what the hands are holding, so the stride can get heavier.
+func carried_mass() -> float:
+	if grabber == null or grabber.held == null or not is_instance_valid(grabber.held):
+		return 0.0
+	return float(grabber.held.mass)
 
 func _toggle_flashlight() -> void:
 	flashlight_on = not flashlight_on

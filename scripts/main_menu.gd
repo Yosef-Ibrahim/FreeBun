@@ -37,27 +37,27 @@ func _ready() -> void:
 	visible = false
 	_build_difficulty_row()
 	play_button.pressed.connect(func() -> void:
-		Sfx.play("menu", 1.1, -8.0)
+		Sfx.play("ui_click", 1.1, -8.0)
 		play_requested.emit()
 	)
 	maps_button.pressed.connect(func() -> void:
-		Sfx.play("menu", 1.0, -10.0)
+		Sfx.play("ui_click", 1.0, -10.0)
 		maps_requested.emit()
 	)
 	shop_button.pressed.connect(func() -> void:
-		Sfx.play("menu", 1.0, -10.0)
+		Sfx.play("ui_click", 1.0, -10.0)
 		shop_requested.emit()
 	)
 	museum_button.pressed.connect(func() -> void:
-		Sfx.play("menu", 1.0, -10.0)
+		Sfx.play("ui_click", 1.0, -10.0)
 		museum_requested.emit()
 	)
 	hub_button.pressed.connect(func() -> void:
-		Sfx.play("menu", 1.0, -10.0)
+		Sfx.play("ui_click", 1.0, -10.0)
 		hub_requested.emit()
 	)
 	settings_button.pressed.connect(func() -> void:
-		Sfx.play("menu", 1.0, -10.0)
+		Sfx.play("ui_click", 1.0, -10.0)
 		settings_requested.emit()
 	)
 	help_button.pressed.connect(_on_help_pressed)
@@ -72,7 +72,7 @@ func _build_difficulty_row() -> void:
 	row.add_child(UITheme.difficulty_selector(Settings.difficulty, _on_difficulty_picked))
 
 func _on_difficulty_picked(index: int) -> void:
-	Sfx.play("menu", 1.05, -12.0)
+	Sfx.play("ui_click", 1.05, -12.0)
 	Settings.difficulty = clampi(index, 0, Difficulty.count() - 1)
 	Settings.save()
 	if not _last.is_empty():
@@ -134,18 +134,18 @@ func _add_replay_tutorial_button() -> void:
 		Settings.tutorial_seen = false
 		Settings.save()
 		replay.text = "Tutorial will show on the next run"
-		Sfx.play("menu", 1.05, -10.0)
+		Sfx.play("ui_click", 1.05, -10.0)
 	)
 	var box := $HelpPanel/Margin/VBox
 	box.add_child(replay)
 	box.move_child(replay, close_help_button.get_index())
 
 func _on_help_pressed() -> void:
-	Sfx.play("menu", 1.0, -10.0)
+	Sfx.play("ui_click", 1.0, -10.0)
 	main_panel.visible = false
 	help_panel.visible = true
 
 func _on_close_help_pressed() -> void:
-	Sfx.play("menu", 0.95, -10.0)
+	Sfx.play("ui_click", 0.95, -10.0)
 	help_panel.visible = false
 	main_panel.visible = true

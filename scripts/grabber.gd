@@ -87,7 +87,7 @@ func _try_grab() -> void:
 		return
 	held = body
 	aimed = null
-	Sfx.play("pickup", 0.85, -10.0)
+	AudioDirector.grab_sound(body.mass)
 
 func throw_item() -> void:
 	if towing_cart != null:
@@ -107,7 +107,7 @@ func drop() -> void:
 		_stop_tow()
 		return
 	if held != null:
-		Sfx.play("drop", 1.0, -8.0)
+		AudioDirector.drop_sound(held.mass)
 	_release()
 
 func _stop_tow() -> void:

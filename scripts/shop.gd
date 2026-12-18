@@ -107,9 +107,9 @@ func _on_buy_pressed(id: String) -> void:
 	purchase_requested.emit(id)
 
 func _on_back_pressed() -> void:
-	Sfx.play("menu", 0.95, -10.0)
+	Sfx.play("ui_click", 0.95, -10.0)
 	back_requested.emit()
 
 func _on_start_pressed() -> void:
-	Sfx.play("menu", 1.1, -8.0)
+	Sfx.play("ui_click", 1.1, -8.0)
 	start_requested.emit()

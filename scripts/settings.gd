@@ -10,6 +10,7 @@ const SAVE_PATH := "user://save.cfg"
 var master_volume := 1.0
 var music_volume := 0.7
 var sfx_volume := 0.85
+var ambient_volume := 0.8
 var mouse_sensitivity := 0.002
 var invert_y := false
 var sprint_toggle := false
@@ -49,6 +50,7 @@ func load_settings() -> void:
 	master_volume = clampf(float(cfg.get_value("audio", "master", 1.0)), 0.0, 1.0)
 	music_volume = clampf(float(cfg.get_value("audio", "music", 0.7)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("audio", "sfx", 0.85)), 0.0, 1.0)
+	ambient_volume = clampf(float(cfg.get_value("audio", "ambient", 0.8)), 0.0, 1.0)
 	mouse_sensitivity = clampf(float(cfg.get_value("settings", "mouse_sensitivity", 0.002)), 0.0005, 0.006)
 	invert_y = bool(cfg.get_value("settings", "invert_y", false))
 	sprint_toggle = bool(cfg.get_value("settings", "sprint_toggle", false))
@@ -77,6 +79,7 @@ func save() -> void:
 	cfg.set_value("audio", "master", master_volume)
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
+	cfg.set_value("audio", "ambient", ambient_volume)
 	cfg.set_value("settings", "mouse_sensitivity", mouse_sensitivity)
 	cfg.set_value("settings", "invert_y", invert_y)
 	cfg.set_value("settings", "sprint_toggle", sprint_toggle)
@@ -118,6 +121,7 @@ func reset_defaults() -> void:
 	master_volume = 1.0
 	music_volume = 0.7
 	sfx_volume = 0.85
+	ambient_volume = 0.8
 	mouse_sensitivity = 0.002
 	invert_y = false
 	sprint_toggle = false

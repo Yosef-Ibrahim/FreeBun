@@ -49,6 +49,7 @@ var active_destination := Vector3.ZERO
 var has_destination := false
 var sidestep_timer := 0.0
 var progress_timer := 0.0
+var steps: Footsteps
 var progress_anchor := Vector3.ZERO
 var sidestep_dir := Vector3.ZERO
 var stuck_cycles := 0
@@ -81,6 +82,12 @@ func _ready() -> void:
 	add_to_group("buddy")
 	progress_anchor = global_position
 	energy = max_energy
+	steps = Footsteps.new()
+	steps.buddy = true
+	steps.spatial = true
+	steps.step_distance = 2.0
+	steps.walk_volume_db = -17.0
+	add_child(steps)
 	base_mesh_y = mesh.position.y
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = body_color
@@ -242,6 +249,7 @@ func _physics_process(delta: float) -> void:
 	_update_progress(delta)
 	_separate_from_buddies()
 	_animate_rig(delta)
+	_update_steps(delta)
 
 func _state_follow(delta: float) -> void:
 	route_timer -= delta
@@ -692,6 +700,16 @@ func _apply_carry_force() -> void:
 	if force.length() > max_carry_force:
 		force = force.normalized() * max_carry_force
 	held.apply_central_force(force)
+
+## Buddy footfalls: positional, lighter than the player's, heavier when loaded.
+func _update_steps(delta: float) -> void:
+	if steps == null:
+		return
+	var mass := 0.0
+	if held != null and is_instance_valid(held):
+		mass = float(held.mass)
+	steps.update(delta, Vector2(velocity.x, velocity.z).length(), is_on_floor(), false, mass)
+
 
 func _move_toward(target: Vector3, stop_distance: float, speed: float) -> void:
 	var to_target: Vector3 = target - global_position

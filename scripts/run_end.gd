@@ -131,31 +131,31 @@ func _lock() -> bool:
 func _on_shop_pressed() -> void:
 	if not _lock():
 		return
-	Sfx.play("menu", 1.0, -10.0)
+	Sfx.play("ui_click", 1.0, -10.0)
 	shop_requested.emit()
 
 func _on_map_pressed() -> void:
 	if not _lock():
 		return
-	Sfx.play("menu", 1.0, -10.0)
+	Sfx.play("ui_click", 1.0, -10.0)
 	map_requested.emit()
 
 func _on_museum_pressed() -> void:
 	if not _lock():
 		return
-	Sfx.play("menu", 1.0, -10.0)
+	Sfx.play("ui_click", 1.0, -10.0)
 	museum_requested.emit()
 
 func _on_hub_pressed() -> void:
 	if not _lock():
 		return
-	Sfx.play("menu", 1.05, -10.0)
+	Sfx.play("ui_click", 1.05, -10.0)
 	hub_requested.emit()
 
 func _on_retry_pressed() -> void:
 	if not _lock():
 		return
-	Sfx.play("menu", 1.1, -8.0)
+	Sfx.play("ui_click", 1.1, -8.0)
 	Settings.start_in_menu = false
 	get_tree().paused = false
 	get_tree().reload_current_scene()
@@ -163,7 +163,7 @@ func _on_retry_pressed() -> void:
 func _on_menu_pressed() -> void:
 	if not _lock():
 		return
-	Sfx.play("menu", 0.95, -10.0)
+	Sfx.play("ui_click", 0.95, -10.0)
 	visible = false
 	main_menu_requested.emit()
 
