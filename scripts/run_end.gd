@@ -97,7 +97,7 @@ func show_result(result: Dictionary) -> void:
 	var next_title := str(result.get("next_title", ""))
 	var next_night := str(result.get("next_night", ""))
 	if bool(result.get("ladder_cleared", false)):
-		notes.append("LADDER CLEARED - all six nights done. +$%d, and the ladder restarts at The Storage with a bigger quota." % int(paid.get("ladder", 0)))
+		notes.append("LADDER CLEARED - all %d nights done. +$%d, and the ladder restarts at The Storage with a bigger quota." % [Levels.count(), int(paid.get("ladder", 0))])
 	elif next_title != "" and next_night != "":
 		notes.append("Next up: %s - %s. Quota $%d." % [
 			next_title, next_night, int(result.get("next_quota", 0))

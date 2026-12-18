@@ -135,6 +135,25 @@ const DEFS := [
 		"contract": {"kind": "statue", "count": 2, "bonus": 150,
 			"text": "2 statues on the pad"},
 	},
+	{
+		"name": "The Greenhouse",
+		"tagline": "Glass and vines. The crop will not keep.",
+		"loot": 17,
+		"monsters": 3,
+		"color": Color(0.58, 0.92, 0.46),
+		"difficulty": "Insane",
+		"time": 600,
+		"preview": "res://assets/previews/map_8.png",
+		"rule": {
+			"id": "wilt",
+			"name": "Wilting Harvest",
+			"text": "Every delivery is worth less the later it lands: full price at the start, down to 60% by the last minute. The deep crop pays 35% over the odds.",
+			"wilt": 0.4,
+			"payout": 1.15,
+		},
+		"contract": {"kind": "items", "count": 4, "bonus": 160,
+			"text": "4 items on the pad"},
+	},
 ]
 
 static func count() -> int:

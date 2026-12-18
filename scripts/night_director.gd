@@ -50,6 +50,10 @@ var _chain_timer := 0.0
 var _chain_percent := 0
 var _steam_timer := STEAM_INTERVAL
 var _last_value := 0
+## Seconds since the night began, and its scheduled length. The "wilt" rule
+## needs both: it is the only rule whose price depends on when you deliver.
+var elapsed := 0.0
+var run_length := 480.0
 
 func start(index: int, run_quota: int, pad: Vector3 = Vector3.ZERO) -> void:
 	level_index = index
@@ -67,6 +71,8 @@ func start(index: int, run_quota: int, pad: Vector3 = Vector3.ZERO) -> void:
 	_chain_percent = 0
 	_steam_timer = STEAM_INTERVAL
 	_last_value = 0
+	elapsed = 0.0
+	run_length = maxf(Levels.run_time(index), 1.0)
 
 func rule_name() -> String:
 	return str(rule.get("name", "Clear Night"))
@@ -99,9 +105,36 @@ func apply_to_level(level: Node) -> void:
 			node.set("move_speed", float(node.get("move_speed")) * speed_mult)
 			node.set("wander_speed", float(node.get("wander_speed")) * speed_mult)
 
+## Night rule "wilt": the price of a delivery falls as the night runs out.
+## 1.0 at the start, 1.0 - wilt at the final second. Every other rule returns 1.
+func wilt_multiplier() -> float:
+	var wilt := float(rule.get("wilt", 0.0))
+	if wilt <= 0.0:
+		return 1.0
+	var t := clampf(elapsed / run_length, 0.0, 1.0)
+	return clampf(1.0 - wilt * t, 0.05, 1.0)
+
+## Applies the night's wilt to a body the moment it lands on the pad, so a late
+## delivery is really worth less on the pad and in the run total.
+func apply_wilt(body: Node) -> void:
+	if body == null or not is_instance_valid(body):
+		return
+	var mult := wilt_multiplier()
+	if mult >= 0.999:
+		return
+	var integrity = body.get("integrity")
+	if integrity == null:
+		return
+	var before := int(body.get_value())
+	body.set("integrity", maxf(float(integrity) * mult, 0.05))
+	print("WILT  %s t=%.1fs/%0.0fs mult=%.2f $%d -> $%d" % [
+		str(body.get("display_name")), elapsed, run_length, mult, before,
+		int(body.get_value())])
+
 ## Called once per frame from game_manager. Returns the value that arrived on
 ## the pad since the last call (0 when nothing was delivered).
 func tick(delta: float, pad_value: int, player_position: Vector3) -> int:
+	elapsed += delta
 	var gained := 0
 	if pad_value > _last_value:
 		gained = pad_value - _last_value

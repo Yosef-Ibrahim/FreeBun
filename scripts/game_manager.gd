@@ -41,6 +41,7 @@ const LEVEL_SCENES: Array[PackedScene] = [
 	preload("res://scenes/level/level_05.tscn"),
 	preload("res://scenes/level/level_06.tscn"),
 	preload("res://scenes/level/level_07.tscn"),
+	preload("res://scenes/level/level_08.tscn"),
 ]
 
 var money := 0
@@ -417,6 +418,7 @@ func _on_loot_reached_pad(body: Node3D) -> void:
 		return
 	body.set("delivered", true)
 	if night != null:
+		night.apply_wilt(body)
 		night.note_loot(body)
 
 ## Pulls the next queued monster in right now (or the Collector if the queue is
