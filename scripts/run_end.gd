@@ -72,10 +72,36 @@ func show_result(result: Dictionary) -> void:
 	museum_value.modulate = Color(0.62, 0.9, 0.68) if new_exhibits > 0 else Color(0.68, 0.72, 0.8)
 
 	var notes: Array[String] = []
+	var paid: Dictionary = result.get("paid", {})
+	var extra := int(paid.get("rule", 0)) + int(paid.get("chain", 0)) + int(paid.get("streak", 0)) \
+		+ int(paid.get("contract", 0)) + int(paid.get("ladder", 0))
+	if success and extra > 0:
+		var parts: Array[String] = []
+		if int(paid.get("rule", 0)) > 0:
+			parts.append("night rule +$%d" % int(paid["rule"]))
+		if int(paid.get("chain", 0)) > 0:
+			parts.append("haul chain +$%d" % int(paid["chain"]))
+		if int(paid.get("streak", 0)) > 0:
+			parts.append("win streak +$%d" % int(paid["streak"]))
+		if int(paid.get("contract", 0)) > 0:
+			parts.append("contract +$%d" % int(paid["contract"]))
+		notes.append("Bonus on top: $%d total (%s)." % [extra, ", ".join(parts)])
+	elif not success and extra > 0:
+		notes.append("You were $%d short, and $%d in bonus went with it." % [
+			maxi(int(result.get("quota", 0)) - int(result.get("earned", 0)), 0), extra
+		])
 	if success:
 		notes.append("Saved: money, museum, quota growth and the next map.")
 	else:
 		notes.append("Kept: museum exhibits. Not kept: money, quota progress, map advance.")
+	var next_title := str(result.get("next_title", ""))
+	var next_night := str(result.get("next_night", ""))
+	if bool(result.get("ladder_cleared", false)):
+		notes.append("LADDER CLEARED - all six nights done. +$%d, and the ladder restarts at The Storage with a bigger quota." % int(paid.get("ladder", 0)))
+	elif next_title != "" and next_night != "":
+		notes.append("Next up: %s - %s. Quota $%d." % [
+			next_title, next_night, int(result.get("next_quota", 0))
+		])
 	var next_note := str(result.get("next_note", ""))
 	if next_note != "":
 		notes.append(next_note)

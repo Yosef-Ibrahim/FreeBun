@@ -678,6 +678,35 @@ Layer numbers in `project.godot` names:
 - `run_end.gd` has a `Shop` button (visible only on success) that emits
   `shop_requested`; on success Retry is labeled "Next Run".
 
+### night_director.gd (global class `NightDirector`)
+
+The ladder: every map is a "night" with its own rule, its own optional contract
+and a pressure curve inside the run. All of it lives in this one class; it owns
+no nodes and `game_manager` calls it.
+
+- **Map rule** (`Levels.DEFS[i]["rule"]`, keys `id`, `name`, `text`, plus
+  optional `quota`, `payout`, `break`, `wave`, `first_delay`, `noise`,
+  `monster_speed`). `apply_to_level()` is the only place a rule touches the
+  world: loot `break_speed` (Brittle Cold) and monster `move_speed` /
+  `wander_speed` (Wind-Up Toys). `game_manager` folds `quota`, `wave` and
+  `first_delay` into the run plan, so difficulty, daily modifier and the rule
+  compose instead of overriding each other.
+- **Contract** (`Levels.DEFS[i]["contract"]`, keys `kind`, `count`, `bonus`,
+  `text`): an optional cash job. `game_manager._on_loot_reached_pad()` marks a
+  body `delivered` once and calls `note_loot()`; kinds are `boxes`, `items`,
+  `statue`, `scarab`, `heavy`. Paying it is a payout line, not a win condition.
+- **Pressure curve**: `STAGE_NOTICE_AT` (0.5 of the quota) releases one queued
+  monster early and tightens the wave gap; `STAGE_FINAL_AT` (0.85) pays
+  `FINAL_HAUL_STEP` extra per delivery. Both emit `stage_reached` for HUD text.
+- **Haul chain**: a delivery inside `CHAIN_WINDOW` (18 s) grows `chain` (max 5)
+  and pays `CHAIN_STEP` per step as cash. Chain and final-haul cash accumulate
+  in `bonus_cash` and are added to the payout.
+- **Payout** (`payout(pad_value, win_streak)`): base pad value + rule percent +
+  chain cash + win-streak percent (5%/win, max 25%) + contract. `game_manager`
+  adds the ladder-clear bonus on the last night and pays only on success.
+- `chip_text()` is the persistent HUD line: night number, rule, pressure,
+  chain and contract progress. `hud.set_night()` renders it.
+
 ### hud.gd
 - CanvasLayer with `StyleBoxFlat` panels. API used by game code:
   `set_energy(energy, max_energy)`, `set_supplies(medkits, batteries)`,
@@ -841,6 +870,22 @@ Layer numbers in `project.godot` names:
 | Save schema version / backup | 2 / `user://save.cfg.bak` |
 | Tutorial steps / timeout | 3 / 75 s |
 | UI scale range | 0.8-1.15 |
+
+## 9.5 Night ladder (2026-12-18)
+
+- Six nights, one rule each, all data-driven in `Levels.DEFS`: Warm-Up (lighter
+  quota), Brittle Cold (fragile loot, +10% pay), Silent Alarm (deliveries ring
+  the pad), Steam Vents (40 s noise pulses), Wind-Up Toys (faster monsters,
+  +15% pay), The Pharaoh's Patience (early waves, +10% pay).
+- Every night has an optional contract worth $60-$200, shown on the HUD chip.
+- Inside a run: the house notices at 50% of the quota, the final haul pays +20%
+  per delivery from 85%, and deliveries chained within 18 s pay up to +20%.
+- Run end shows the bonus breakdown and the next night; clearing night 6 pays a
+  $250 ladder bonus and restarts the ladder with the grown quota.
+- Verified with `tests/night_smoke.gd` (real main.tscn, real input actions):
+  grab -> carry -> deposit, both pressure stages, contract payout, run end and
+  the night-2 / night-3 rules. Feel and difficulty balance are NOT playtested by
+  a human yet.
 
 ## 10. Current status (2026-12-11, milestone 1: difficulty, partial progression, UI pass)
 

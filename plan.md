@@ -1705,3 +1705,19 @@ Touch input layer (`mobile_input.gd`, touch camera, contextual actions), a mobil
 HUD pass, then performance presets. M2 also wants a real device; none is
 connected here, so its acceptance must be "builds and starts", not "plays on
 Android".
+
+
+## Night ladder (2026-12-18)
+
+The six maps are now the six nights of a ladder instead of six interchangeable
+maps: each one carries a rule that changes how the run plays (lighter quota,
+fragile loot, a delivery alarm, steam noise, faster monsters, early waves), an
+optional contract worth cash, and a pressure curve that releases another monster
+at half the quota and pays a final-haul bonus from 85%. Fast back-to-back
+deliveries chain for extra cash, win streaks pay a percentage, and clearing the
+last night pays a ladder bonus before the ladder restarts with the grown quota.
+
+Data lives in `Levels.DEFS` (`rule`, `contract`); behaviour lives in
+`scripts/night_director.gd`; `game_manager` only wires it, folds the rule into
+the run plan and pays the result. Verified by `tests/night_smoke.gd` against the
+real main scene, including a real grab, carry and deposit.

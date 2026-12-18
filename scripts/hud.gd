@@ -34,6 +34,10 @@ extends CanvasLayer
 @onready var bolt_label: Label = $BuddyPanel/VBox/Bolt
 @onready var rusty_label: Label = $BuddyPanel/VBox/Rusty
 
+## Night ladder line: night number, map rule, pressure and haul chain. Built in
+## code so the HUD scene keeps its current node list.
+var night_chip: Label
+
 var subtitle_timer := 0.0
 var objective_timer := 0.0
 var flash_alpha := 0.0
@@ -46,6 +50,30 @@ var _last_pad_value := 0
 func _ready() -> void:
 	_apply_settings()
 	Settings.settings_changed.connect(_apply_settings)
+	_build_night_chip()
+
+func _build_night_chip() -> void:
+	night_chip = Label.new()
+	night_chip.name = "NightChip"
+	night_chip.theme_type_variation = "Micro"
+	night_chip.anchor_left = 1.0
+	night_chip.anchor_right = 1.0
+	night_chip.offset_left = -520.0
+	night_chip.offset_top = 106.0
+	night_chip.offset_right = -24.0
+	night_chip.offset_bottom = 124.0
+	night_chip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	night_chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	night_chip.add_theme_color_override("font_color", UITheme.BRASS_HI)
+	night_chip.text = ""
+	add_child(night_chip)
+
+## Night number + map rule + live pressure. Empty string hides the line.
+func set_night(text: String) -> void:
+	if night_chip == null:
+		return
+	night_chip.text = text
+	night_chip.visible = text != ""
 
 func _apply_settings() -> void:
 	fps_label.visible = Settings.show_fps
@@ -81,9 +109,11 @@ func set_difficulty(difficulty_name: String, adapted: bool) -> void:
 		difficulty_chip.text += "  ·  HELP ON"
 
 ## Shows a small "+$X delivered" pulse when the pad value goes up.
-func on_pad_value_changed(value: int) -> void:
+func on_pad_value_changed(value: int, note := "") -> void:
 	if value > _last_pad_value:
 		delivery_popup.text = "+%s reached the pad" % _money(value - _last_pad_value)
+		if note != "":
+			delivery_popup.text += "   ·   " + note
 		delivery_popup.modulate.a = 1.0
 		delivery_timer = 1.8
 	_last_pad_value = value

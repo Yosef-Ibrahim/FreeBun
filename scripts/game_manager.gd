@@ -12,6 +12,8 @@ const WAVE_FIRST_DELAY := 45.0
 const WAVE_MIN_INTERVAL := 65.0
 const WAVE_MAX_INTERVAL := 95.0
 const WAVE_INITIAL_ACTIVE := 1
+## Paid once when the last night of the ladder is cleared.
+const LADDER_CLEAR_BONUS := 250
 const MONSTER_SPAWNS: Array[Vector3] = [
 	Vector3(-13, 0.1, 7), Vector3(0, 0.1, 7), Vector3(13, 0.1, 7),
 	Vector3(-13, 0.1, -3), Vector3(0, 0.1, -3), Vector3(13, 0.1, -3),
@@ -95,6 +97,9 @@ var _monster_queue: Array = []
 var _monsters_active := 0
 var monsters_total := 0
 var _collector_spawned := false
+## Per-night rule, pressure curve and haul chain (see night_director.gd).
+var night: NightDirector
+var _night_chip := ""
 
 func _ready() -> void:
 	for id in Upgrades.DEFS:
@@ -120,6 +125,7 @@ func _ready() -> void:
 
 	_spawn_level()
 	_collect_world()
+	_setup_night()
 	_apply_upgrades()
 	_apply_supplies()
 	player.damage_taken_multiplier = float(_run_plan.get("damage", 1.0))
@@ -224,16 +230,24 @@ func _start_run() -> void:
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	Music.play_theme(level_index)
-	var night := ""
+	var night_note := ""
 	if not modifier.is_empty():
-		night = "   Tonight: %s." % str(modifier["name"])
+		night_note = "   Tonight: %s." % str(modifier["name"])
 	var adapt_note := ""
 	if bool(_run_plan.get("adapted", false)):
 		adapt_note = "  (help mode: a little extra time)"
-	hud.set_objective("MAP %d/%d - %s  ·  %s. Bring $%d to the green pad.%s%s" % [
+	hud.set_objective("NIGHT %d/%d - %s  ·  %s  ·  %s. Bring $%d to the green pad.%s%s" % [
 		level_index + 1, LEVEL_SCENES.size(), Levels.title(level_index),
-		Difficulty.name_of(difficulty_mode), run_quota, night, adapt_note
+		Levels.rule_name(level_index), Difficulty.name_of(difficulty_mode),
+		run_quota, night_note, adapt_note
 	])
+	if night != null:
+		hud.show_subtitle("%s: %s" % [night.rule_name(), night.rule_text()])
+		_night_chip = night.chip_text(LEVEL_SCENES.size())
+		hud.set_night(_night_chip)
+		var job := Levels.contract(level_index)
+		if not job.is_empty():
+			hud.show_item("CONTRACT: %s  (+$%d)" % [str(job.get("text", "")), int(job.get("bonus", 0))])
 	hud.show_subtitle("Buddies: [Z] Fetch aim  ·  [X] Stay  ·  [C] Distract  ·  [V] Regroup")
 	_begin_tutorial()
 
@@ -301,10 +315,14 @@ func _spawn_level() -> void:
 
 func _apply_modifier_to_level(level: Node) -> void:
 	# Daily modifier and difficulty compose multiplicatively; both are bounded.
+	var night_rule := Levels.rule(level_index)
 	_wave_first_delay = maxf(8.0, WAVE_FIRST_DELAY
 		+ float(modifier.get("first_delay", 0.0))
-		+ float(_run_plan.get("first_delay", 0.0)))
-	_wave_gap = maxf(0.4, float(modifier.get("gap", 1.0)) * float(_run_plan.get("wave_gap", 1.0)))
+		+ float(_run_plan.get("first_delay", 0.0))
+		+ float(night_rule.get("first_delay", 0.0)))
+	_wave_gap = maxf(0.4, float(modifier.get("gap", 1.0))
+		* float(_run_plan.get("wave_gap", 1.0))
+		* float(night_rule.get("wave", 1.0)))
 	_monster_sight_mult = float(modifier.get("sight", 1.0)) * float(_run_plan.get("sight", 1.0))
 	var fog_add := float(modifier.get("fog", 0.0))
 	var ambient_add := float(modifier.get("ambient", 0.0))
@@ -351,6 +369,67 @@ func _collect_world() -> void:
 	var zones := get_tree().get_nodes_in_group("extraction")
 	zone = zones[0] if zones.size() > 0 else null
 	monsters = get_tree().get_nodes_in_group("monster")
+
+# ---------------------------------------------------------------- night rules
+
+## Builds the night director for the loaded map: its rule, the pressure curve
+## and the haul chain. It also listens for deliveries so the alarm rule can ring.
+func _setup_night() -> void:
+	night = NightDirector.new()
+	var pad: Vector3 = zone.global_position if zone != null else Vector3.ZERO
+	night.start(level_index, run_quota, pad)
+	var level := $LevelRoot.get_child(0) if $LevelRoot.get_child_count() > 0 else null
+	night.apply_to_level(level)
+	night.stage_reached.connect(_on_night_stage)
+	night.contract_changed.connect(func(progress: int, target: int) -> void:
+		_night_chip = night.chip_text(LEVEL_SCENES.size())
+		hud.set_night(_night_chip)
+		hud.show_item("Contract %d/%d" % [progress, target])
+	)
+	night.contract_complete.connect(func(text: String, bonus: int) -> void:
+		hud.show_subtitle("CONTRACT DONE - %s.  +$%d." % [text, bonus])
+		Sfx.play("deliver", 1.15, -5.0)
+	)
+	night.noise_pulse.connect(func(pos: Vector3, loudness: float) -> void:
+		NoiseBus.emit_noise(pos, loudness)
+	)
+	if zone != null:
+		zone.loot_entered.connect(_on_loot_reached_pad)
+
+## Half the quota: the house notices and lets one more monster in early.
+## 85%: the final haul pays extra (handled inside the director).
+func _on_night_stage(stage_number: int, title: String, line: String) -> void:
+	hud.set_objective("%s — %s" % [title, line], 7.0)
+	hud.show_subtitle(line)
+	Sfx.play("alert", 1.0, -6.0)
+	if stage_number == 1:
+		_wave_gap = maxf(0.4, _wave_gap * 0.85)
+		_release_one_monster()
+	elif stage_number == 2:
+		Sfx.play("deliver", 1.05, -8.0)
+
+## One body reached the pad: count it once for the night contract.
+func _on_loot_reached_pad(body: Node3D) -> void:
+	if body == null or not is_instance_valid(body):
+		return
+	if bool(body.get("delivered")):
+		return
+	body.set("delivered", true)
+	if night != null:
+		night.note_loot(body)
+
+## Pulls the next queued monster in right now (or the Collector if the queue is
+## already empty), so the midpoint of a run always raises the temperature.
+func _release_one_monster() -> void:
+	if not _monster_queue.is_empty():
+		var m = _monster_queue.pop_front()
+		_activate_monster(m, _monster_spawn_point())
+		_monsters_active += 1
+		monsters_total = maxi(monsters_total, _monsters_active)
+		hud.set_threat(_monsters_active, monsters_total)
+	elif not _collector_spawned:
+		_collector_spawned = true
+		_spawn_collector()
 
 func _apply_upgrades() -> void:
 	var speed_level: int = int(upgrades["speed"])
@@ -436,7 +515,8 @@ func _deactivate_monster(m) -> void:
 func _prepare_run_plan() -> void:
 	_run_plan = Difficulty.run_plan(difficulty_mode, Settings.adaptive_assist,
 		int(run_stats.get("fail_streak", 0)), int(run_stats.get("win_streak", 0)))
-	run_quota = maxi(10, int(round(float(quota) * float(_run_plan.get("quota", 1.0)))))
+	run_quota = maxi(10, int(round(float(quota)
+		* float(_run_plan.get("quota", 1.0)) * Levels.rule_quota(level_index))))
 	time_left = _run_time()
 	_run_finalized = false
 	if player != null:
@@ -537,7 +617,13 @@ func _process(delta: float) -> void:
 	hud.set_supplies(int(inventory.get("medkit", 0)), int(inventory.get("battery", 0)))
 	var pad_value: int = zone.get_total_value()
 	hud.set_run_progress(pad_value, run_quota)
-	hud.on_pad_value_changed(pad_value)
+	if night != null:
+		night.tick(delta, pad_value, player.global_position)
+		var chip: String = night.chip_text(LEVEL_SCENES.size())
+		if chip != _night_chip:
+			_night_chip = chip
+			hud.set_night(_night_chip)
+	hud.on_pad_value_changed(pad_value, night.last_note if night != null else "")
 	hud.set_pad_compass(player, zone.global_position)
 
 	_chase_check_timer -= delta
@@ -1021,12 +1107,19 @@ func _end_run() -> void:
 	var earned: int = zone.get_total_value() if zone != null else 0
 	var current_quota := run_quota
 	var success := earned >= current_quota
+	var ladder_cleared := success and level_index == LEVEL_SCENES.size() - 1
+	var paid: Dictionary = night.payout(earned, int(run_stats.get("win_streak", 0))) \
+		if night != null else {"base": earned, "total": earned, "rule": 0, "chain": 0,
+			"streak": 0, "rule_percent": 0, "streak_percent": 0}
+	if ladder_cleared:
+		paid["ladder"] = LADDER_CLEAR_BONUS
+		paid["total"] = int(paid.get("total", earned)) + LADDER_CLEAR_BONUS
 	var known_kinds := museum.size()
 	var delivered := _record_museum()
 	var new_kinds := museum.size() - known_kinds
 
 	if success:
-		money += earned
+		money += int(paid.get("total", earned))
 		quota = maxi(BASE_QUOTA, int(round(float(quota) * 1.3)))
 		level_index = (level_index + 1) % LEVEL_SCENES.size()
 		run_stats["wins"] = int(run_stats.get("wins", 0)) + 1
@@ -1053,6 +1146,12 @@ func _end_run() -> void:
 		"difficulty": Difficulty.name_of(difficulty_mode),
 		"museum_new": new_kinds,
 		"next_note": _next_run_note(),
+		"paid": paid,
+		"ladder_cleared": ladder_cleared,
+		"night_name": Levels.rule_name(level_index),
+		"next_night": Levels.rule_name(level_index if not success else (level_index + 1) % LEVEL_SCENES.size()),
+		"next_title": Levels.title(level_index if not success else (level_index + 1) % LEVEL_SCENES.size()),
+		"next_quota": quota,
 	})
 	pause_menu.can_open = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

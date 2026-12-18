@@ -137,9 +137,10 @@ func _make_card(index: int) -> Button:
 	info.add_child(tag_lbl)
 
 	var meta_lbl := Label.new()
-	meta_lbl.text = "%d loot  ·  %d monsters\nTime %s  ·  %s" % [
+	meta_lbl.text = "%d loot  ·  %d monsters\nTime %s  ·  %s\nRule: %s" % [
 		int(def["loot"]), int(def["monsters"]),
 		_fmt_time(float(def.get("time", 480))), str(def["difficulty"]),
+		Levels.rule_name(index),
 	]
 	meta_lbl.add_theme_font_size_override("font_size", 13)
 	meta_lbl.add_theme_color_override("font_color", color.lightened(0.25))
