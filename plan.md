@@ -1732,3 +1732,25 @@ and a safe lane, three new monsters and moved hide spots. Rule "Deep Water":
 fragile loot and a long carry for +25% pay; contract: 2 statues, +$150.
 Verified in engine: rule loads, pad at (16, 0, 12), 17 loot, 3 monsters, the
 objective completes and clearing it restarts the ladder.
+
+
+## 19. Audio layer (2026-12-19)
+
+The game had music and a handful of one-shot SFX but no sound design: nothing
+told you where the pad was, nothing told you a monster was behind you, and the
+room was silent between cues.
+
+- `tools/make_audio.py` (Python 3, stdlib only) generates every new sound, so the
+  audio layer is original and reproducible. 39 WAVs, ~2 MB.
+- Buses: Master / Music / Ambient / SFX / UI / Monster (`default_bus_layout.tres`),
+  with an Ambience slider next to Music and SFX in Settings and the pause menu.
+- `AudioDirector` runs the bed (drone + sub pulse, thinned in the last minute),
+  the pad hum (3D, louder as you close in), the heartbeat
+  (proximity x carried value) and the start/success/failure/final-minute stings.
+- `MonsterVoice` gives every monster positional breathing and growls; a cue
+  ducks the ambient bed so the threat is never buried.
+- Footsteps are distance-driven for the player and both buddies, with a heavier
+  set while carrying; grabs, drops and pad payouts scale with the loot.
+- Verified with `tests/audio_probe.gd` under a real audio driver: per-bus
+  AudioServer peak/RMS readings are non-zero at every moment they should be
+  (walk, grab, deposit, monster close, last minute, stings, menu).
