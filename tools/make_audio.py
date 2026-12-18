@@ -1,0 +1,482 @@
+#!/usr/bin/env python3
+"""FreeBun procedural audio generator.
+
+Every new sound in the audio pass is synthesized here from sine/noise primitives,
+so the repository stays self-contained and license-clean (no third-party samples).
+
+    python3 tools/make_audio.py     # rewrite every WAV (deterministic)
+
+Output is 16-bit PCM mono WAV, written under assets/audio/.
+"""
+import math
+import os
+import random
+import struct
+import wave
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+AUDIO = os.path.join(ROOT, "assets", "audio")
+RATE = 22050
+LOW_RATE = 11025
+
+
+def buf(seconds, rate=RATE):
+    return [0.0] * int(round(seconds * rate))
+
+
+def sine(b, rate, freq, amp=1.0, phase=0.0):
+    w = 2.0 * math.pi * freq / rate
+    for i in range(len(b)):
+        b[i] += amp * math.sin(w * i + phase)
+
+
+def noise(b, rate, amp=1.0, rng=None, lowpass=1.0):
+    rng = rng or random
+    prev = 0.0
+    for i in range(len(b)):
+        prev = prev * (1.0 - lowpass) + rng.uniform(-1.0, 1.0) * lowpass
+        b[i] += amp * prev
+
+
+def env_ad(b, rate, attack, decay, curve=2.0):
+    a = max(int(attack * rate), 1)
+    d = max(len(b) - a, 1)
+    for i in range(len(b)):
+        g = (i / a) if i < a else max(0.0, 1.0 - (i - a) / d) ** curve
+        b[i] *= g
+
+
+def env_ar(b, rate, attack, release):
+    a = max(int(attack * rate), 1)
+    r = max(int(release * rate), 1)
+    for i in range(len(b)):
+        if i < a:
+            g = i / a
+        elif i > len(b) - r:
+            g = (len(b) - i) / r
+        else:
+            g = 1.0
+        b[i] *= g
+
+
+def lowpass(b, rate, cutoff):
+    dt = 1.0 / rate
+    rc = 1.0 / (2.0 * math.pi * cutoff)
+    a = dt / (rc + dt)
+    y = 0.0
+    for i in range(len(b)):
+        y += a * (b[i] - y)
+        b[i] = y
+
+
+def highpass(b, rate, cutoff):
+    dt = 1.0 / rate
+    rc = 1.0 / (2.0 * math.pi * cutoff)
+    a = rc / (rc + dt)
+    pi = po = 0.0
+    for i in range(len(b)):
+        x = b[i]
+        po = a * (po + x - pi)
+        b[i] = po
+        pi = x
+
+
+def loopify(b, rate, fade=0.25):
+    """Blend the tail into the head so sample 0 continues from the last sample."""
+    n = int(fade * rate)
+    if n * 2 >= len(b):
+        return b
+    head = b[:n]
+    tail = b[len(b) - n:]
+    for i in range(n):
+        a = i / n
+        head[i] = head[i] * a + tail[i] * (1.0 - a)
+    return head + b[n:len(b) - n]
+
+
+def mix(dst, src, gain=1.0):
+    for i in range(min(len(dst), len(src))):
+        dst[i] += src[i] * gain
+
+
+def write_wav(path, samples, rate=RATE, peak=0.85):
+    m = max((abs(v) for v in samples), default=0.0)
+    if m > 1e-9:
+        k = peak / m
+        for i in range(len(samples)):
+            samples[i] *= k
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    data = bytearray()
+    for v in samples:
+        data += struct.pack("<h", int(max(-1.0, min(1.0, v)) * 32767))
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(bytes(data))
+    rms = math.sqrt(sum(v * v for v in samples) / max(len(samples), 1))
+    return {"path": path, "rate": rate, "seconds": len(samples) / rate,
+            "bytes": len(data), "rms_db": 20 * math.log10(max(rms, 1e-6))}
+
+
+# -------------------------------------------------------------------- sounds
+def drone():
+    dur, rate = 20.0, LOW_RATE
+    b = buf(dur, rate)
+    for f, a in ((36.7, 0.55), (55.0, 0.30), (73.4, 0.16), (110.0, 0.06)):
+        sine(b, rate, round(f * dur) / dur, a)
+    air = buf(dur, rate)
+    noise(air, rate, 0.5, random.Random(11), lowpass=0.08)
+    lowpass(air, rate, 420.0)
+    for i in range(len(air)):
+        air[i] *= 0.55 + 0.45 * math.sin(2 * math.pi * (i / rate) / dur * 2.0)
+    mix(b, air, 0.55)
+    for i in range(len(b)):
+        b[i] *= 0.75 + 0.25 * math.sin(2 * math.pi * (i / rate) / dur * 3.0 + 0.7)
+    return loopify(b, rate, 0.6), rate
+
+
+def pulse():
+    dur, rate = 8.0, LOW_RATE
+    b = buf(dur, rate)
+    for k in range(4):
+        thump = buf(1.2, rate)
+        sine(thump, rate, 46.0, 0.9)
+        sine(thump, rate, 69.0, 0.25)
+        env_ad(thump, rate, 0.02, 1.1, 2.5)
+        off = int(k * 2.0 * rate)
+        for i in range(len(thump)):
+            if off + i < len(b):
+                b[off + i] += thump[i]
+    return loopify(b, rate, 0.3), rate
+
+
+def pad_hum():
+    dur, rate = 4.0, LOW_RATE
+    b = buf(dur, rate)
+    for f, a in ((98.0, 0.6), (196.0, 0.28), (294.0, 0.12), (392.0, 0.06)):
+        sine(b, rate, round(f * dur) / dur, a)
+    for i in range(len(b)):
+        b[i] *= 0.7 + 0.3 * math.sin(2 * math.pi * (i / rate) * 0.75)
+    return loopify(b, rate, 0.2), rate
+
+
+def step(seed, heavy=False, buddy=False):
+    rate = RATE
+    dur = 0.30 if heavy else (0.13 if buddy else 0.19)
+    b = buf(dur, rate)
+    rng = random.Random(seed)
+    grit = buf(dur, rate)
+    noise(grit, rate, 1.0, rng, lowpass=0.6)
+    if buddy:
+        highpass(grit, rate, 1200.0)
+        lowpass(grit, rate, 5200.0)
+    elif heavy:
+        lowpass(grit, rate, 1400.0)
+    else:
+        lowpass(grit, rate, 2600.0)
+    env_ad(grit, rate, 0.004, dur * 0.9, 3.0)
+    mix(b, grit, 0.5)
+    thud = buf(dur, rate)
+    f0 = 58.0 if heavy else (150.0 if buddy else 95.0)
+    sine(thud, rate, f0, 0.9)
+    if heavy:
+        sine(thud, rate, f0 * 1.7, 0.3)
+    env_ad(thud, rate, 0.003, dur * 0.7, 2.2)
+    mix(b, thud, 0.9 if heavy else 0.6)
+    if heavy:
+        for t0 in (0.03, 0.11):
+            clack = buf(0.06, rate)
+            noise(clack, rate, 0.8, rng, lowpass=0.9)
+            highpass(clack, rate, 900.0)
+            env_ad(clack, rate, 0.001, 0.05, 3.0)
+            off = int(t0 * rate)
+            for i in range(len(clack)):
+                if off + i < len(b):
+                    b[off + i] += clack[i] * 0.45
+    if buddy:
+        ping = buf(0.05, rate)
+        sine(ping, rate, 1400.0, 0.5)
+        env_ad(ping, rate, 0.001, 0.045, 4.0)
+        mix(b, ping, 0.25)
+    return b, rate
+
+
+def grab(heavy=False):
+    rate = RATE
+    b = buf(0.34 if heavy else 0.22, rate)
+    rng = random.Random(7 if heavy else 3)
+    scrape = buf(len(b) / rate, rate)
+    noise(scrape, rate, 0.6, rng, lowpass=0.5)
+    lowpass(scrape, rate, 1200.0 if heavy else 3000.0)
+    env_ar(scrape, rate, 0.01, 0.08)
+    mix(b, scrape, 0.6)
+    thud = buf(0.18, rate)
+    sine(thud, rate, 70.0 if heavy else 130.0, 0.7)
+    env_ad(thud, rate, 0.002, 0.16, 2.5)
+    mix(b, thud, 0.8)
+    return b, rate
+
+
+def drop(heavy=False):
+    rate = RATE
+    b = buf(0.45 if heavy else 0.3, rate)
+    rng = random.Random(19 if heavy else 17)
+    thud = buf(len(b) / rate, rate)
+    sine(thud, rate, 62.0 if heavy else 110.0, 0.9)
+    sine(thud, rate, 41.0, 0.4)
+    env_ad(thud, rate, 0.002, len(b) / rate * 0.9, 2.0)
+    mix(b, thud, 0.9)
+    debris = buf(len(b) / rate, rate)
+    noise(debris, rate, 0.5, rng, lowpass=0.4)
+    lowpass(debris, rate, 2200.0)
+    env_ad(debris, rate, 0.003, len(b) / rate, 3.0)
+    mix(b, debris, 0.45)
+    return b, rate
+
+
+def deposit(tier):
+    rate = RATE
+    dur = (0.7, 0.95, 1.25, 1.7)[tier]
+    b = buf(dur, rate)
+    rng = random.Random(31 + tier)
+    thunk = buf(0.35, rate)
+    sine(thunk, rate, (120.0, 100.0, 84.0, 66.0)[tier], 0.8)
+    env_ad(thunk, rate, 0.002, 0.33, 2.2)
+    mix(b, thunk, 0.9)
+    partials = (1, 2, 3, 4)[tier]
+    base = (660.0, 587.0, 523.0, 440.0)[tier]
+    for k in range(partials):
+        bell = buf(dur, rate)
+        sine(bell, rate, base * (k + 1) * (1.0 + 0.001 * k), 0.5 / (k + 1))
+        env_ad(bell, rate, 0.004, dur * (0.75 - 0.1 * k), 2.6)
+        mix(b, bell, 0.5)
+    sparkle = buf(dur, rate)
+    noise(sparkle, rate, 0.25, rng, lowpass=0.9)
+    highpass(sparkle, rate, 2600.0)
+    env_ad(sparkle, rate, 0.01, dur * 0.6, 3.0)
+    mix(b, sparkle, 0.18)
+    return b, rate
+
+
+def heart(first=True):
+    rate = RATE
+    b = buf(0.28 if first else 0.22, rate)
+    f = 58.0 if first else 74.0
+    sine(b, rate, f, 0.9)
+    sine(b, rate, f * 2.0, 0.25)
+    env_ad(b, rate, 0.006, len(b) / rate * 0.8, 2.0)
+    lowpass(b, rate, 420.0)
+    return b, rate
+
+
+def breath(seed, dur=5.0):
+    rate = LOW_RATE
+    b = buf(dur, rate)
+    rng = random.Random(seed)
+    air = buf(dur, rate)
+    noise(air, rate, 1.0, rng, lowpass=0.5)
+    lowpass(air, rate, 700.0 + 120.0 * seed)
+    highpass(air, rate, 90.0)
+    for i in range(len(air)):
+        phase = ((i / rate) / dur) % 1.0
+        if phase < 0.42:
+            g = math.sin(math.pi * phase / 0.42) ** 1.6
+        else:
+            g = 0.65 * math.sin(math.pi * (phase - 0.42) / 0.58) ** 2.2
+        air[i] *= g
+    mix(b, air, 1.0)
+    growl_l = buf(dur, rate)
+    sine(growl_l, rate, 42.0 + seed * 5.0, 0.25)
+    sine(growl_l, rate, 63.0 + seed * 7.0, 0.12)
+    for i in range(len(growl_l)):
+        growl_l[i] *= 0.5 + 0.5 * math.sin(2 * math.pi * (i / rate) / dur * 4.0)
+    mix(b, growl_l, 0.5)
+    return loopify(b, rate, 0.35), rate
+
+
+def growl(seed):
+    rate = RATE
+    dur = 2.2
+    b = buf(dur, rate)
+    rng = random.Random(seed)
+    base = 55.0 + seed * 9.0
+    for k in range(1, 7):
+        sine(b, rate, base * k, 0.5 / k)
+    for i in range(len(b)):
+        b[i] *= 0.55 + 0.45 * math.sin(2 * math.pi * (11.0 + seed) * (i / rate))
+    grit = buf(dur, rate)
+    noise(grit, rate, 0.5, rng, lowpass=0.35)
+    lowpass(grit, rate, 900.0)
+    mix(b, grit, 0.35)
+    env_ar(b, rate, 0.15, 0.6)
+    return b, rate
+
+
+def sting_start():
+    rate = RATE
+    b = buf(2.6, rate)
+    sweep = buf(2.0, rate)
+    phase = 0.0
+    for i in range(len(sweep)):
+        t = i / rate
+        phase += 2 * math.pi * (60.0 * (2.0 ** (t / 2.0))) / rate
+        sweep[i] = 0.5 * math.sin(phase) * (t / 2.0)
+    env_ad(sweep, rate, 0.3, 1.7, 1.2)
+    mix(b, sweep, 0.7)
+    hit = buf(1.6, rate)
+    sine(hit, rate, 46.0, 0.9)
+    sine(hit, rate, 92.0, 0.3)
+    env_ad(hit, rate, 0.004, 1.5, 2.0)
+    off = int(0.5 * rate)
+    for i in range(len(hit)):
+        if off + i < len(b):
+            b[off + i] += hit[i]
+    return b, rate
+
+
+def sting_success():
+    rate = RATE
+    b = buf(2.8, rate)
+    for k, f in enumerate((261.6, 329.6, 392.0, 523.3, 659.3)):
+        tone = buf(1.6, rate)
+        sine(tone, rate, f, 0.5)
+        sine(tone, rate, f * 2.0, 0.18)
+        sine(tone, rate, f * 3.0, 0.07)
+        env_ad(tone, rate, 0.01, 1.55, 2.2)
+        off = int(k * 0.11 * rate)
+        for i in range(len(tone)):
+            if off + i < len(b):
+                b[off + i] += tone[i] * (0.9 - 0.1 * k)
+    return b, rate
+
+
+def sting_fail():
+    rate = RATE
+    b = buf(3.4, rate)
+    for f, a in ((73.4, 0.5), (77.8, 0.4), (110.0, 0.2)):
+        tone = buf(3.2, rate)
+        sine(tone, rate, f, a)
+        env_ad(tone, rate, 0.02, 3.1, 1.6)
+        mix(b, tone, 1.0)
+    thud = buf(1.0, rate)
+    sine(thud, rate, 38.0, 0.9)
+    env_ad(thud, rate, 0.004, 0.95, 2.0)
+    mix(b, thud, 0.8)
+    return b, rate
+
+
+def sting_final_minute():
+    rate = RATE
+    b = buf(2.2, rate)
+    toll = buf(2.0, rate)
+    for k, a in ((1.0, 0.6), (2.0, 0.25), (3.01, 0.12)):
+        sine(toll, rate, 58.0 * k, a)
+    env_ad(toll, rate, 0.01, 1.95, 2.4)
+    mix(b, toll, 1.0)
+    sweep = buf(2.0, rate)
+    phase = 0.0
+    for i in range(len(sweep)):
+        t = i / rate
+        phase += 2 * math.pi * (40.0 + 30.0 * (t / 2.0)) / rate
+        sweep[i] = 0.3 * math.sin(phase) * (1.0 - t / 2.0)
+    mix(b, sweep, 0.7)
+    return b, rate
+
+
+def ui_hover():
+    rate = RATE
+    b = buf(0.06, rate)
+    sine(b, rate, 1180.0, 0.5)
+    env_ad(b, rate, 0.002, 0.055, 3.0)
+    return b, rate
+
+
+def ui_click():
+    rate = RATE
+    b = buf(0.10, rate)
+    sine(b, rate, 880.0, 0.5)
+    sine(b, rate, 1320.0, 0.25)
+    env_ad(b, rate, 0.001, 0.095, 3.0)
+    return b, rate
+
+
+def ui_select():
+    rate = RATE
+    b = buf(0.36, rate)
+    for k, f in enumerate((523.3, 784.0)):
+        tone = buf(0.28, rate)
+        sine(tone, rate, f, 0.5)
+        env_ad(tone, rate, 0.003, 0.27, 2.6)
+        off = int(k * 0.07 * rate)
+        for i in range(len(tone)):
+            if off + i < len(b):
+                b[off + i] += tone[i]
+    return b, rate
+
+
+def ui_open():
+    rate = RATE
+    b = buf(0.55, rate)
+    phase = 0.0
+    for i in range(len(b)):
+        t = i / rate
+        phase += 2 * math.pi * (300.0 + 900.0 * (t / 0.55) ** 2) / rate
+        b[i] = 0.35 * math.sin(phase)
+    env_ar(b, rate, 0.02, 0.2)
+    return b, rate
+
+
+def build():
+    out = []
+    amb = os.path.join(AUDIO, "ambient")
+    sfx = os.path.join(AUDIO, "sfx")
+    for name, fn in (("drone", drone), ("pulse", pulse), ("pad_hum", pad_hum)):
+        s, r = fn()
+        out.append(write_wav(os.path.join(amb, name + ".wav"), s, r, 0.8))
+    for i in range(1, 7):
+        s, r = step(100 + i)
+        out.append(write_wav(os.path.join(sfx, "step_%d.wav" % i), s, r, 0.8))
+    for i in range(1, 5):
+        s, r = step(200 + i, heavy=True)
+        out.append(write_wav(os.path.join(sfx, "step_carry_%d.wav" % i), s, r, 0.85))
+    for i in range(1, 4):
+        s, r = step(300 + i, buddy=True)
+        out.append(write_wav(os.path.join(sfx, "step_buddy_%d.wav" % i), s, r, 0.7))
+    for name, fn in (("grab_light", lambda: grab(False)), ("grab_heavy", lambda: grab(True)),
+                     ("drop_light", lambda: drop(False)), ("drop_heavy", lambda: drop(True))):
+        s, r = fn()
+        out.append(write_wav(os.path.join(sfx, name + ".wav"), s, r, 0.85))
+    for tier, name in enumerate(("deposit_low", "deposit_mid", "deposit_high", "deposit_huge")):
+        s, r = deposit(tier)
+        out.append(write_wav(os.path.join(sfx, name + ".wav"), s, r, 0.85))
+    for name, first in (("heart_1", True), ("heart_2", False)):
+        s, r = heart(first)
+        out.append(write_wav(os.path.join(sfx, name + ".wav"), s, r, 0.9))
+    for i in (1, 2, 3):
+        s, r = breath(i)
+        out.append(write_wav(os.path.join(sfx, "breath_%d.wav" % i), s, r, 0.75))
+    for i in (1, 2):
+        s, r = growl(i)
+        out.append(write_wav(os.path.join(sfx, "growl_%d.wav" % i), s, r, 0.85))
+    for name, fn in (("sting_start", sting_start), ("sting_success", sting_success),
+                     ("sting_fail", sting_fail), ("sting_final_minute", sting_final_minute),
+                     ("ui_hover", ui_hover),
+                     ("ui_click", ui_click), ("ui_select", ui_select), ("ui_open", ui_open)):
+        s, r = fn()
+        out.append(write_wav(os.path.join(sfx, name + ".wav"), s, r, 0.85))
+    return out
+
+
+def main():
+    rows = build()
+    total = sum(r["bytes"] for r in rows)
+    print("%-38s %7s %8s %8s" % ("file", "sec", "KB", "rms dB"))
+    for r in rows:
+        print("%-38s %7.2f %8.1f %8.1f" % (os.path.relpath(r["path"], ROOT), r["seconds"],
+                                           r["bytes"] / 1024.0, r["rms_db"]))
+    print("total: %d files, %.2f MB" % (len(rows), total / 1048576.0))
+
+
+if __name__ == "__main__":
+    main()
