@@ -64,8 +64,11 @@ var damage_taken_multiplier := 1.0
 
 func _ready() -> void:
 	grabber = $Grabber
-	# The clay fists were huge: they covered the lower half of the screen.
-	viewmodel.scale = Vector3(0.78, 0.78, 0.78)
+	# The hands are authored at real scale, then pulled in a little so they sit
+	# in the bottom corners instead of eating the middle of the screen.
+	viewmodel.scale = Vector3(0.74, 0.74, 0.74)
+	HandKit.build(left_hand, -1.0)
+	HandKit.build(right_hand, 1.0)
 	spawn_position = global_position
 	head_base_y = head.position.y
 	left_base_pos = left_hand.position
