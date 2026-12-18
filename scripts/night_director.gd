@@ -210,14 +210,14 @@ func payout(pad_value: int, win_streak: int) -> Dictionary:
 func chip_text(total_nights: int) -> String:
 	var text := "NIGHT %d/%d  ·  %s" % [level_index + 1, total_nights, rule_name().to_upper()]
 	if stage >= 2:
-		text += "  ·  FINAL HAUL +%d%%" % int(round(FINAL_HAUL_STEP * 100.0))
+		text += "  ·  FINAL HAUL"
 	elif stage == 1:
 		text += "  ·  HOUSE AWAKE"
 	if chain > 1:
-		text += "  ·  CHAIN x%d" % chain
+		text += "  ·  CHAIN %d" % chain
 	if not contract.is_empty():
 		if contract_done:
-			text += "  ·  CONTRACT PAID"
+			text += "  ·  CONTRACT DONE"
 		else:
 			text += "  ·  CONTRACT %d/%d" % [contract_progress, int(contract.get("count", 1))]
 	return text

@@ -1149,8 +1149,8 @@ func _end_run() -> void:
 		"paid": paid,
 		"ladder_cleared": ladder_cleared,
 		"night_name": Levels.rule_name(level_index),
-		"next_night": Levels.rule_name(level_index if not success else (level_index + 1) % LEVEL_SCENES.size()),
-		"next_title": Levels.title(level_index if not success else (level_index + 1) % LEVEL_SCENES.size()),
+		"next_night": Levels.rule_name(level_index),
+		"next_title": Levels.title(level_index),
 		"next_quota": quota,
 	})
 	pause_menu.can_open = false

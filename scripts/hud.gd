@@ -37,6 +37,7 @@ extends CanvasLayer
 ## Night ladder line: night number, map rule, pressure and haul chain. Built in
 ## code so the HUD scene keeps its current node list.
 var night_chip: Label
+var night_panel: PanelContainer
 
 var subtitle_timer := 0.0
 var objective_timer := 0.0
@@ -53,27 +54,38 @@ func _ready() -> void:
 	_build_night_chip()
 
 func _build_night_chip() -> void:
+	# A dark chip, not bare text: the strip sits over bright walls and lights.
+	night_panel = PanelContainer.new()
+	night_panel.name = "NightPanel"
+	night_panel.theme_type_variation = "Chip"
+	night_panel.anchor_left = 1.0
+	night_panel.anchor_right = 1.0
+	night_panel.offset_top = 104.0
+	night_panel.offset_bottom = 128.0
+	night_panel.offset_right = -24.0
+	night_panel.offset_left = -24.0
+	night_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	night_panel.visible = false
+
 	night_chip = Label.new()
 	night_chip.name = "NightChip"
 	night_chip.theme_type_variation = "Micro"
-	night_chip.anchor_left = 1.0
-	night_chip.anchor_right = 1.0
-	night_chip.offset_left = -520.0
-	night_chip.offset_top = 106.0
-	night_chip.offset_right = -24.0
-	night_chip.offset_bottom = 124.0
-	night_chip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	night_chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	night_chip.add_theme_color_override("font_color", UITheme.BRASS_HI)
 	night_chip.text = ""
-	add_child(night_chip)
+	night_panel.add_child(night_chip)
+	add_child(night_panel)
 
 ## Night number + map rule + live pressure. Empty string hides the line.
 func set_night(text: String) -> void:
 	if night_chip == null:
 		return
 	night_chip.text = text
-	night_chip.visible = text != ""
+	night_panel.visible = text != ""
+	if text == "":
+		return
+	# The chip hugs its text and stays pinned to the right edge.
+	var width: float = night_panel.get_combined_minimum_size().x
+	night_panel.offset_left = night_panel.offset_right - width
 
 func _apply_settings() -> void:
 	fps_label.visible = Settings.show_fps
