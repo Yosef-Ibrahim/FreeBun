@@ -50,7 +50,7 @@ static func _build_bolt(root: MeshInstance3D, base: Color) -> Dictionary:
 	_add(left_leg, _box(0.23, 0.035, 0.12), steel, Vector3(0, -0.395, -0.16), Vector3.ZERO, Vector3.ONE, 0.4)
 	_add(left_leg, _box(0.20, 0.05, 0.28), Color(0.09, 0.10, 0.12), Vector3(0, -0.50, -0.05), Vector3.ZERO, Vector3.ONE, 0.8)
 
-	var right_leg := _pivot(root, "RightLeg", Vector3(0.115, -0.44, 0))
+	var right_leg := _pivot(root, "RightLeg", Vector3(0.115, -0.40, 0))
 	_add(right_leg, _capsule(0.078, 0.24), dark, Vector3(0, -0.11, 0))
 	_add(right_leg, _sphere(0.066, 0.132, 10, 5), steel, Vector3(0, -0.235, 0))
 	_add(right_leg, _capsule(0.068, 0.22), dark, Vector3(0, -0.34, 0))
@@ -133,8 +133,12 @@ static func _build_rusty(root: MeshInstance3D, base: Color) -> Dictionary:
 	var scarf := Color(0.58, 0.19, 0.17)
 	var amber := Color(1.0, 0.70, 0.20)
 
+	# Hips, so the legs meet the body instead of hanging under it.
+	_add(root, _box(0.28, 0.15, 0.20), dark, Vector3(0, -0.34, 0), Vector3.ZERO, Vector3.ONE, 0.75)
+	_add(root, _sphere(0.075, 0.15, 10, 5), rust, Vector3(0, -0.34, -0.10), Vector3.ZERO, Vector3(1.6, 0.8, 0.5), 0.85)
+
 	# Legs: one heavy boot, one thin leg.
-	var left_leg := _pivot(root, "LeftLeg", Vector3(-0.12, -0.44, 0))
+	var left_leg := _pivot(root, "LeftLeg", Vector3(-0.12, -0.40, 0))
 	_add(left_leg, _capsule(0.072, 0.24), rust, Vector3(0, -0.11, 0))
 	_add(left_leg, _sphere(0.07, 0.14, 10, 5), dark, Vector3(0, -0.235, 0))
 	_add(left_leg, _capsule(0.06, 0.22), rust, Vector3(0, -0.34, 0))

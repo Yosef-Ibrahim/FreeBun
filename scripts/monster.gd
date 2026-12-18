@@ -107,7 +107,7 @@ func _build_name_tag() -> void:
 	tag.pixel_size = 0.004
 	tag.outline_size = 12
 	tag.modulate = body_color.lightened(0.45)
-	tag.position = Vector3(0.0, 3.35, 0.0)
+	tag.position = Vector3(0.0, 2.6, 0.0)
 	add_child(tag)
 
 func _build_look() -> void:
