@@ -1693,16 +1693,27 @@ real grab, best value per metre, extraction disabled so the run cannot end
 early. It counts value as each body lands (after the night rule's wilt), which
 is what the pad pays.
 
-| night | measured capacity | clock used | old quota | headroom | new quota | headroom |
-|---|---|---|---|---|---|---|
-| 7 The Flooded Archive | $1,094 (20 of 21 bodies) | 127 s of 598 s | $483 | 127% | $845 (`quota` 1.75) | 29% |
-| 8 The Greenhouse | $824 (17 bodies, wilt applied) | 288 s of 600 s | $627 | 28% | $627 (unchanged) | 28% |
+| night | capacity, monsters stripped | capacity, crew live | clock used | quota | headroom |
+|---|---|---|---|---|---|
+| 7 The Flooded Archive | $810 | $460 (14 deaths) | 169 s / 258 s of 600 s | $628 (`quota` 1.30) | +29% / -27% |
+| 8 The Greenhouse | $824 (earlier run) | $924 (0 deaths) | 114 s of 600 s | $627 (unchanged) | +47% |
 
-Both runs were measured with monsters stripped, so these are capacity ceilings
-for the haul loop; monster pressure is the unmeasured part and eats into the
-headroom. Night 8's wilt does the job it was written for: banking early pays
-~$824, while hoarding everything to the last minute pays ~60% of that (~$494),
-which misses $627. Nothing else was retuned.
+**Corrected.** The first pass set night 7 to $845 (`quota` 1.75) from a single
+run that banked $1,094 of a 21-body, $1,170 map. That run does not reproduce:
+the shipped night 7 has 17 bodies, and the same probe now banks $810 with the
+crew stripped and $460 with the crew live. At the probe's default 8x clock the
+number collapses much further ($20) because the accelerated physics step turns
+every carried-loot scrape into a 0.5 integrity hit, so 8x measures the
+timescale, not the night. The 3x runs above are the ones this quota is set
+from. $845 was therefore above the no-monster ceiling, never mind the live one.
+$628 keeps a real margin on the ceiling and stays 63% of the map's value.
+
+Night 8 is left alone: with the crew live it banks $924 against $627, a 47%
+headroom, and its wilt still makes hoarding to the last minute a losing plan.
+Nights 1-6 were spot-checked at 8x and their numbers ($165, $185, $65, $190,
+$70, $0 against quotas of $90-$371) are bot-limited rather than night-limited -
+the scripted loop spends most of its clock dragging loot into walls at 8x - so
+nothing was retuned there.
 
 ### Verified
 
@@ -1851,16 +1862,27 @@ real grab, best value per metre, extraction disabled so the run cannot end
 early. It counts value as each body lands (after the night rule's wilt), which
 is what the pad pays.
 
-| night | measured capacity | clock used | old quota | headroom | new quota | headroom |
-|---|---|---|---|---|---|---|
-| 7 The Flooded Archive | $1,094 (20 of 21 bodies) | 127 s of 598 s | $483 | 127% | $845 (`quota` 1.75) | 29% |
-| 8 The Greenhouse | $824 (17 bodies, wilt applied) | 288 s of 600 s | $627 | 28% | $627 (unchanged) | 28% |
+| night | capacity, monsters stripped | capacity, crew live | clock used | quota | headroom |
+|---|---|---|---|---|---|
+| 7 The Flooded Archive | $810 | $460 (14 deaths) | 169 s / 258 s of 600 s | $628 (`quota` 1.30) | +29% / -27% |
+| 8 The Greenhouse | $824 (earlier run) | $924 (0 deaths) | 114 s of 600 s | $627 (unchanged) | +47% |
 
-Both runs were measured with monsters stripped, so these are capacity ceilings
-for the haul loop; monster pressure is the unmeasured part and eats into the
-headroom. Night 8's wilt does the job it was written for: banking early pays
-~$824, while hoarding everything to the last minute pays ~60% of that (~$494),
-which misses $627. Nothing else was retuned.
+**Corrected.** The first pass set night 7 to $845 (`quota` 1.75) from a single
+run that banked $1,094 of a 21-body, $1,170 map. That run does not reproduce:
+the shipped night 7 has 17 bodies, and the same probe now banks $810 with the
+crew stripped and $460 with the crew live. At the probe's default 8x clock the
+number collapses much further ($20) because the accelerated physics step turns
+every carried-loot scrape into a 0.5 integrity hit, so 8x measures the
+timescale, not the night. The 3x runs above are the ones this quota is set
+from. $845 was therefore above the no-monster ceiling, never mind the live one.
+$628 keeps a real margin on the ceiling and stays 63% of the map's value.
+
+Night 8 is left alone: with the crew live it banks $924 against $627, a 47%
+headroom, and its wilt still makes hoarding to the last minute a losing plan.
+Nights 1-6 were spot-checked at 8x and their numbers ($165, $185, $65, $190,
+$70, $0 against quotas of $90-$371) are bot-limited rather than night-limited -
+the scripted loop spends most of its clock dragging loot into walls at 8x - so
+nothing was retuned there.
 
 ### Verified
 
