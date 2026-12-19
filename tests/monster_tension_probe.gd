@@ -246,6 +246,10 @@ func _night_scaling() -> void:
 			float(rows[1]["speed"]), main.player.walk_speed])
 
 func _shot(name: String) -> void:
+	# Headless never emits frame_post_draw, so the await would hang the probe
+	# until the external timeout instead of reporting its result.
+	if DisplayServer.get_name() == "headless":
+		return
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png("%s/%s.png" % [shots_dir, name])
