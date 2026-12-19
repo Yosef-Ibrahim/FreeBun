@@ -24,8 +24,8 @@ func _ready() -> void:
 	back_button.pressed.connect(_on_back_pressed)
 	visible = false
 
-func open(data: Dictionary) -> void:
-	_build(data)
+func open(data: Dictionary, unlocked: Dictionary = {}) -> void:
+	_build(data, unlocked)
 	visible = true
 	Sfx.play("ui_click", 0.9, -10.0)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -35,7 +35,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_on_back_pressed()
 
-func _build(data: Dictionary) -> void:
+func _build(data: Dictionary, unlocked: Dictionary = {}) -> void:
 	for child in grid.get_children():
 		grid.remove_child(child)
 		child.queue_free()
@@ -44,9 +44,14 @@ func _build(data: Dictionary) -> void:
 	for key in data:
 		items += int(data[key]["count"])
 		total += int(data[key]["value"])
-	summary_label.text = "Item types: %d   ·   Total finds: %d   ·   Lifetime value: $%d" % [
-		data.size(), items, total]
-	empty_label.visible = data.is_empty()
+	var earned := 0
+	for def in Unlocks.DEFS:
+		if bool(unlocked.get(str(def["id"]), false)):
+			earned += 1
+	summary_label.text = "Night exhibits: %d / %d   ·   Item types: %d   ·   Total finds: %d   ·   Lifetime value: $%d" % [
+		earned, Unlocks.count(), data.size(), items, total]
+	empty_label.visible = data.is_empty() and earned == 0
+	_build_exhibits(unlocked)
 	if data.is_empty():
 		return
 	var names: Array = data.keys()
@@ -69,6 +74,56 @@ func _build(data: Dictionary) -> void:
 		grid.add_child(header)
 		for key in grouped[shelf]:
 			grid.add_child(_card(str(key), int(data[key]["count"]), int(data[key]["value"])))
+
+## One plinth per night: the exhibit that night hands over, or the sealed card
+## that says which night still has to be cleared to get it.
+func _build_exhibits(unlocked: Dictionary) -> void:
+	var header := Label.new()
+	header.text = "NIGHT EXHIBITS"
+	header.custom_minimum_size = Vector2(226, 0)
+	header.add_theme_font_size_override("font_size", 12)
+	header.add_theme_color_override("font_color", Color(0.55, 0.62, 0.72))
+	grid.add_child(header)
+	for def in Unlocks.DEFS:
+		var got := bool(unlocked.get(str(def["id"]), false))
+		grid.add_child(_exhibit_card(def, got))
+
+func _exhibit_card(def: Dictionary, got: bool) -> Control:
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(226.0, 66.0)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.14, 0.12, 0.06, 0.9) if got else Color(0.09, 0.10, 0.13, 0.9)
+	style.border_color = Color(1.0, 0.82, 0.36, 0.6) if got else Color(1, 1, 1, 0.08)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 10.0
+	style.content_margin_right = 10.0
+	style.content_margin_top = 6.0
+	style.content_margin_bottom = 6.0
+	card.add_theme_stylebox_override("panel", style)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	card.add_child(row)
+	var swatch := ColorRect.new()
+	swatch.custom_minimum_size = Vector2(40.0, 40.0)
+	swatch.color = Color(1.0, 0.82, 0.36) if got else Color(0.24, 0.26, 0.31)
+	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(swatch)
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_theme_constant_override("separation", 2)
+	row.add_child(info)
+	var title := Label.new()
+	title.text = str(def.get("exhibit", "")) if got else "Sealed"
+	title.add_theme_font_size_override("font_size", 16)
+	title.add_theme_color_override("font_color", Color(1.0, 0.9, 0.62) if got else Color(0.6, 0.64, 0.72))
+	info.add_child(title)
+	var detail := Label.new()
+	detail.text = str(def.get("exhibit_note", ""))
+	detail.add_theme_font_size_override("font_size", 12)
+	detail.add_theme_color_override("font_color", Color(0.72, 0.78, 0.86) if got else Color(0.48, 0.52, 0.6))
+	info.add_child(detail)
+	return card
 
 func _shelf_for(item_name: String) -> String:
 	match item_name.to_lower():

@@ -25,6 +25,8 @@ signal hub_requested
 
 ## Guards against double clicks / repeated signals while the screen closes.
 var _locked := false
+## The "just unlocked" card, built once and filled per run.
+var _unlock_card: PanelContainer
 
 func _ready() -> void:
 	shop_button.pressed.connect(_on_shop_pressed)
@@ -38,7 +40,63 @@ func _ready() -> void:
 		if visible:
 			unlock()
 	)
+	_build_unlock_card()
 	visible = false
+
+## The banner a clear deserves: what this night handed over, named.
+func _build_unlock_card() -> void:
+	_unlock_card = PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.16, 0.13, 0.05, 0.95)
+	style.border_color = Color(1.0, 0.82, 0.36, 0.85)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(10)
+	style.content_margin_left = 14.0
+	style.content_margin_right = 14.0
+	style.content_margin_top = 8.0
+	style.content_margin_bottom = 8.0
+	_unlock_card.add_theme_stylebox_override("panel", style)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	box.name = "Box"
+	_unlock_card.add_child(box)
+	var kicker := Label.new()
+	kicker.name = "Kicker"
+	kicker.text = "NEW UNLOCK"
+	kicker.add_theme_font_size_override("font_size", 12)
+	kicker.add_theme_color_override("font_color", Color(1.0, 0.82, 0.36))
+	box.add_child(kicker)
+	var name_label := Label.new()
+	name_label.name = "Name"
+	name_label.add_theme_font_size_override("font_size", 21)
+	name_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.7))
+	box.add_child(name_label)
+	var text := Label.new()
+	text.name = "Text"
+	text.add_theme_font_size_override("font_size", 14)
+	text.add_theme_color_override("font_color", Color(0.82, 0.86, 0.92))
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.custom_minimum_size = Vector2(520, 0)
+	box.add_child(text)
+	_unlock_card.visible = false
+	var vbox: VBoxContainer = $Panel/VBox
+	vbox.add_child(_unlock_card)
+	# Sits right under the stats, above the notes.
+	vbox.move_child(_unlock_card, mini(5, vbox.get_child_count() - 1))
+
+func _show_unlock(result: Dictionary) -> void:
+	var def: Dictionary = result.get("unlock", {})
+	if def.is_empty():
+		_unlock_card.visible = false
+		return
+	var box: VBoxContainer = _unlock_card.get_node("Box")
+	var kind := str(def.get("kind", "prep"))
+	var kind_word := "PREP HUB" if kind == "prep" else ("SHOP" if kind == "shop" else "NIGHT WEATHER")
+	(box.get_node("Kicker") as Label).text = "NEW UNLOCK  ·  %s  ·  EXHIBIT: %s" % [
+		kind_word, str(def.get("exhibit", "")).to_upper()]
+	(box.get_node("Name") as Label).text = str(def.get("name", ""))
+	(box.get_node("Text") as Label).text = str(def.get("text", ""))
+	_unlock_card.visible = true
 
 ## `result` comes from game_manager._end_run(): only real, calculated values.
 func show_result(result: Dictionary) -> void:
@@ -71,10 +129,12 @@ func show_result(result: Dictionary) -> void:
 	museum_value.text = ("+%d new" % new_exhibits) if new_exhibits > 0 else "no new items"
 	museum_value.modulate = Color(0.62, 0.9, 0.68) if new_exhibits > 0 else Color(0.68, 0.72, 0.8)
 
+	_show_unlock(result)
+
 	var notes: Array[String] = []
 	var paid: Dictionary = result.get("paid", {})
 	var extra := int(paid.get("rule", 0)) + int(paid.get("chain", 0)) + int(paid.get("streak", 0)) \
-		+ int(paid.get("contract", 0)) + int(paid.get("ladder", 0))
+		+ int(paid.get("contract", 0)) + int(paid.get("ladder", 0)) + int(paid.get("idol", 0))
 	if success and extra > 0:
 		var parts: Array[String] = []
 		if int(paid.get("rule", 0)) > 0:
@@ -85,13 +145,15 @@ func show_result(result: Dictionary) -> void:
 			parts.append("win streak +$%d" % int(paid["streak"]))
 		if int(paid.get("contract", 0)) > 0:
 			parts.append("contract +$%d" % int(paid["contract"]))
+		if int(paid.get("idol", 0)) > 0:
+			parts.append("Bun Idol +$%d" % int(paid["idol"]))
 		notes.append("Bonus on top: $%d total (%s)." % [extra, ", ".join(parts)])
 	elif not success and extra > 0:
 		notes.append("You were $%d short, and $%d in bonus went with it." % [
 			maxi(int(result.get("quota", 0)) - int(result.get("earned", 0)), 0), extra
 		])
 	if success:
-		notes.append("Saved: money, museum, quota growth and the next map.")
+		notes.append("Saved: money, museum, unlocks, quota growth and the next map.")
 	else:
 		notes.append("Kept: museum exhibits. Not kept: money, quota progress, map advance.")
 	var next_title := str(result.get("next_title", ""))

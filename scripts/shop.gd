@@ -6,6 +6,9 @@ signal back_requested
 
 var money := 0
 var upgrade_levels: Dictionary = {}
+## Unlock ids earned from cleared nights (see unlocks.gd). A row whose upgrade
+## has a `requires` unlock stays locked, with the night named, until then.
+var unlocks: Dictionary = {}
 var rows: Dictionary = {}
 
 @onready var wallet_label: Label = $Panel/VBox/Wallet
@@ -24,9 +27,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_on_back_pressed()
 
-func open(wallet: int, levels: Dictionary, start_text := "Start Next Run") -> void:
+func open(wallet: int, levels: Dictionary, unlocked: Dictionary,
+		start_text := "Start Next Run") -> void:
 	money = wallet
 	upgrade_levels = levels
+	unlocks = unlocked
 	start_button.text = start_text
 	for id in Upgrades.DEFS:
 		_build_row(id)
@@ -90,6 +95,15 @@ func _refresh() -> void:
 		var level_label: Label = row["level"]
 		var buy_button: Button = row["buy"]
 		var effects_label: Label = row["effects"]
+		var need := str(def.get("requires", ""))
+		if need != "" and not bool(unlocks.get(need, false)):
+			level_label.text = "LOCKED"
+			effects_label.text = "Earned: %s" % str(def.get("requires_text", "clear the night"))
+			effects_label.add_theme_color_override("font_color", Color(0.78, 0.66, 0.42))
+			buy_button.text = "LOCKED"
+			buy_button.disabled = true
+			continue
+		effects_label.add_theme_color_override("font_color", Color(0.62, 0.86, 0.72))
 		level_label.text = "Lv %d / %d" % [level, max_level]
 		var owned := Upgrades.effect_text(id, level)
 		if level >= max_level:

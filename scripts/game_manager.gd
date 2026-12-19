@@ -32,6 +32,11 @@ const MODIFIERS := [
 		"fog": 0.0, "ambient": -0.5, "first_delay": 0.0, "gap": 1.0, "sight": 1.0},
 	{"id": "jumpy", "name": "Jumpy Monsters", "desc": "Nervous monsters see 25% farther.",
 		"fog": 0.0, "ambient": 0.0, "first_delay": 0.0, "gap": 1.0, "sight": 1.25},
+	# Unlocked by clearing Night 8 (see unlocks.gd). Same shape as the rest.
+	{"id": "harvest", "name": "Harvest Moon",
+		"desc": "The house wakes 20 s late and waves come 25% slower. A calmer night to haul on.",
+		"fog": 0.0, "ambient": 0.0, "first_delay": 20.0, "gap": 1.25, "sight": 1.0,
+		"requires": "harvest_crown"},
 ]
 const LEVEL_SCENES: Array[PackedScene] = [
 	preload("res://scenes/level/level_01.tscn"),
@@ -49,6 +54,8 @@ var quota := 100
 var level_index := 0
 var upgrades: Dictionary = {}
 var museum: Dictionary = {}
+## Permanent night rewards (see unlocks.gd): unlock id -> true.
+var unlocks: Dictionary = {}
 ## Hub supplies: consumables used in a run + one-run preparation items.
 var inventory: Dictionary = Supplies.empty_inventory()
 var time_left := DEFAULT_RUN_TIME
@@ -130,6 +137,7 @@ func _ready() -> void:
 	AudioDirector.attach_world(player, monsters, zone)
 	_setup_night()
 	_apply_upgrades()
+	_apply_unlocks()
 	_apply_supplies()
 	player.damage_taken_multiplier = float(_run_plan.get("damage", 1.0))
 
@@ -368,7 +376,14 @@ func _place_mimic(level: Node) -> void:
 func _today_modifier() -> Dictionary:
 	var date := Time.get_date_dict_from_system()
 	var day_index: int = int(date["year"]) * 372 + int(date["month"]) * 31 + int(date["day"])
-	return MODIFIERS[posmod(day_index, MODIFIERS.size())]
+	var pool: Array = []
+	for entry in MODIFIERS:
+		var need := str(entry.get("requires", ""))
+		if need == "" or has_unlock(need):
+			pool.append(entry)
+	if pool.is_empty():
+		return MODIFIERS[0]
+	return pool[posmod(day_index, pool.size())]
 
 func _collect_world() -> void:
 	var zones := get_tree().get_nodes_in_group("extraction")
@@ -458,6 +473,13 @@ func _apply_upgrades() -> void:
 		player.grabber.hold_follow *= grip_mult
 		player.grabber.max_force *= grip_mult
 
+	var reach_level: int = int(upgrades.get("reach", 0))
+	if reach_level > 0:
+		var ray = player.get_node_or_null("Head/GrabRay")
+		if ray != null:
+			ray.target_position = Vector3(ray.target_position.x, ray.target_position.y,
+				ray.target_position.z - 0.6 * reach_level)
+
 	var buddy_level: int = int(upgrades["buddy"])
 	if buddy_level > 0:
 		var buddy_mult := 1.0 + 0.08 * buddy_level
@@ -465,8 +487,61 @@ func _apply_upgrades() -> void:
 			b.move_speed *= buddy_mult
 			b.carry_speed *= buddy_mult
 
+# ---------------------------------------------------------------- night rewards
+
+func has_unlock(id: String) -> bool:
+	return bool(unlocks.get(id, false))
+
+func unlock_count() -> int:
+	return unlocks.size()
+
+## Permanent perks from cleared nights. Runs right after the shop upgrades so a
+## perk stacks on top of what the player bought, never instead of it.
+func _apply_unlocks() -> void:
+	if has_unlock("frosted_lens"):
+		var level := $LevelRoot.get_child(0) if $LevelRoot.get_child_count() > 0 else null
+		if level != null:
+			for node in level.find_children("*", "RigidBody3D", true, false):
+				if not node.is_in_group("loot"):
+					continue
+				var current = node.get("break_speed")
+				if current != null:
+					node.set("break_speed", float(current) * 1.12)
+	if has_unlock("boiler_valve"):
+		player.max_hp += 15.0
+		player.hp = player.max_hp
+	if has_unlock("windup_bunny"):
+		for b in buddies:
+			if is_instance_valid(b):
+				b.regen_mult *= 1.3
+	if has_unlock("diving_bell"):
+		player.walk_speed *= 1.06
+		player.sprint_speed *= 1.06
+
+## Grants the reward for a night the first time it is cleared. Returns the def
+## that was just unlocked, or an empty dict when the night was already done.
+func _grant_unlock(night_index: int) -> Dictionary:
+	var def := Unlocks.def_for_night(night_index)
+	if def.is_empty():
+		return {}
+	var id := str(def.get("id", ""))
+	if id == "" or has_unlock(id):
+		return {}
+	unlocks[id] = true
+	return def
+
+## The perk lines the prep hub lists, one per cleared night.
+func unlock_lines() -> Array:
+	var lines: Array = []
+	for def in Unlocks.DEFS:
+		if has_unlock(str(def["id"])):
+			lines.append("%s — %s" % [str(def["name"]), str(def["text"])])
+	return lines
+
 ## Preparation items are used up when a run starts (they last one run only).
 func _apply_supplies() -> void:
+	if has_unlock("storage_keyring") and int(inventory.get("medkit", 0)) <= 0:
+		inventory["medkit"] = 1
 	var patch := int(inventory.get("patch", 0))
 	if patch > 0:
 		player.max_hp += 20.0 * patch
@@ -983,6 +1058,9 @@ func _hub_state() -> Dictionary:
 		"energy": int(round(player.energy)), "max_energy": int(round(player.max_energy)),
 		"quota": run_quota,
 		"inventory": inventory,
+		"perks": unlock_lines(),
+		"unlocks": unlock_count(),
+		"unlock_total": Unlocks.count(),
 		"buddies": buddy_state,
 	}
 
@@ -1016,7 +1094,7 @@ func _on_hub_maps() -> void:
 
 func _on_hub_upgrades() -> void:
 	_shop_source = "hub"
-	shop.open(money, upgrades, "Start Next Run")
+	shop.open(money, upgrades, unlocks, "Start Next Run")
 
 func _on_hub_settings() -> void:
 	_settings_source = "hub"
@@ -1157,18 +1235,26 @@ func _end_run() -> void:
 	Music.set_chase_intensity(false)
 	var earned: int = zone.get_total_value() if zone != null else 0
 	var current_quota := run_quota
+	var cleared_night := level_index
 	var success := earned >= current_quota
 	AudioDirector.end_run(success)
 	var ladder_cleared := success and level_index == LEVEL_SCENES.size() - 1
 	var paid: Dictionary = night.payout(earned, int(run_stats.get("win_streak", 0))) \
 		if night != null else {"base": earned, "total": earned, "rule": 0, "chain": 0,
 			"streak": 0, "rule_percent": 0, "streak_percent": 0}
+	var idol_level: int = int(upgrades.get("idol", 0))
+	if success and idol_level > 0:
+		var idol_bonus := int(round(float(paid.get("total", earned)) * 0.10 * float(idol_level)))
+		paid["idol"] = idol_bonus
+		paid["total"] = int(paid.get("total", earned)) + idol_bonus
 	if ladder_cleared:
 		paid["ladder"] = LADDER_CLEAR_BONUS
 		paid["total"] = int(paid.get("total", earned)) + LADDER_CLEAR_BONUS
 	var known_kinds := museum.size()
 	var delivered := _record_museum()
 	var new_kinds := museum.size() - known_kinds
+	# A first clear of this night is worth something the player can point at.
+	var unlocked: Dictionary = _grant_unlock(cleared_night) if success else {}
 
 	if success:
 		money += int(paid.get("total", earned))
@@ -1200,6 +1286,9 @@ func _end_run() -> void:
 		"next_note": _next_run_note(),
 		"paid": paid,
 		"ladder_cleared": ladder_cleared,
+		"unlock": unlocked,
+		"unlock_count": unlock_count(),
+		"unlock_total": Unlocks.count(),
 		"night_name": Levels.rule_name(level_index),
 		"next_night": Levels.rule_name(level_index),
 		"next_title": Levels.title(level_index),
@@ -1264,18 +1353,18 @@ func _on_menu_maps() -> void:
 func _on_menu_shop() -> void:
 	_shop_source = "menu"
 	main_menu.close()
-	shop.open(money, upgrades, "Start Run")
+	shop.open(money, upgrades, unlocks, "Start Run")
 
 func _on_menu_museum() -> void:
 	_museum_source = "menu"
 	main_menu.close()
-	museum_ui.open(museum)
+	museum_ui.open(museum, unlocks)
 
 func _on_run_end_museum_requested() -> void:
 	_museum_source = "run_end"
 	run_end.visible = false
 	shop.visible = false
-	museum_ui.open(museum)
+	museum_ui.open(museum, unlocks)
 
 func _on_museum_back() -> void:
 	museum_ui.visible = false
@@ -1298,13 +1387,16 @@ func _on_return_to_main_menu() -> void:
 func _on_shop_requested() -> void:
 	_shop_source = "run_end"
 	run_end.visible = false
-	shop.open(money, upgrades, "Start Next Run")
+	shop.open(money, upgrades, unlocks, "Start Next Run")
 
 func _on_shop_purchase(id: String) -> void:
 	if not Upgrades.DEFS.has(id):
 		return
 	var level: int = int(upgrades.get(id, 0))
 	var def: Dictionary = Upgrades.DEFS[id]
+	var need := str(def.get("requires", ""))
+	if need != "" and not has_unlock(need):
+		return
 	if level >= int(def["max_level"]):
 		return
 	var cost := Upgrades.cost_for(id, level)
@@ -1315,7 +1407,7 @@ func _on_shop_purchase(id: String) -> void:
 	_save()
 	hud.set_money(money)
 	var btn_label := "Start Run" if _shop_source == "menu" else "Start Next Run"
-	shop.open(money, upgrades, btn_label)
+	shop.open(money, upgrades, unlocks, btn_label)
 	Sfx.play("buy", 1.05, -8.0)
 
 func _on_shop_back() -> void:
@@ -1411,6 +1503,7 @@ func _load_save() -> void:
 	quota = BASE_QUOTA
 	level_index = 0
 	museum.clear()
+	unlocks.clear()
 	inventory = Supplies.empty_inventory()
 	_reset_run_stats()
 	var cfg := ConfigFile.new()
@@ -1433,6 +1526,10 @@ func _load_save() -> void:
 			if count <= 0:
 				continue
 			museum[str(key)] = {"count": count, "value": value}
+	if cfg.has_section("unlocks"):
+		for key in cfg.get_section_keys("unlocks"):
+			if bool(cfg.get_value("unlocks", key, false)):
+				unlocks[str(key)] = true
 	if cfg.has_section("stats"):
 		for key in run_stats:
 			run_stats[key] = maxi(0, int(cfg.get_value("stats", key, 0)))
@@ -1463,6 +1560,8 @@ func _save() -> void:
 		var entry: Dictionary = museum[key]
 		cfg.set_value("museum", key, [maxi(0, int(entry["count"])),
 			maxi(0, int(entry["value"]))])
+	for key in unlocks:
+		cfg.set_value("unlocks", str(key), true)
 	for key in run_stats:
 		cfg.set_value("stats", key, maxi(0, int(run_stats[key])))
 	for id in Supplies.DEFS:

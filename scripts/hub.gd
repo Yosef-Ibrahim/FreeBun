@@ -72,6 +72,11 @@ func refresh(state: Dictionary) -> void:
 		else:
 			buy.text = "Buy  $%d" % price
 			buy.disabled = false
+	var perks: Array = state.get("perks", [])
+	if not perks.is_empty():
+		status_label.text += "\nNight rewards  ·  %d/%d   ·   %s" % [
+			int(state.get("unlocks", 0)), int(state.get("unlock_total", 0)),
+			str(perks[0])]
 	var buddies: Array = state.get("buddies", [])
 	if buddies.size() >= 1:
 		bolt_talk.text = "Talk to Bolt   ·   %s   (%d%%)" % [str(buddies[0].get("status", "idle")), int(buddies[0].get("energy", 100))]

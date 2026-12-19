@@ -43,6 +43,23 @@ const DEFS := {
 		"base_cost": 90,
 		"max_level": 1,
 	},
+	# Earned by a first clear, not sold from the start (see unlocks.gd).
+	"reach": {
+		"name": "Long Tongs",
+		"desc": "+0.6 m grab reach per level: take loot without stepping on it",
+		"base_cost": 240,
+		"max_level": 2,
+		"requires": "vault_seal",
+		"requires_text": "Clear Night 3 - The Vault",
+	},
+	"idol": {
+		"name": "Bun Idol",
+		"desc": "+10% on every payout from a cleared night",
+		"base_cost": 600,
+		"max_level": 1,
+		"requires": "pharaoh_warrant",
+		"requires_text": "Clear Night 6 - The Pyramid",
+	},
 }
 
 ## Human-readable effect at a given level (0 = not owned). Keeps the shop
@@ -63,6 +80,10 @@ static func effect_text(id: String, level: int, with_numbers := true) -> String:
 			return "Cargo cage fitted" if level > 0 else "No cargo cage"
 		"lamp":
 			return "Headlamp fitted" if level > 0 else "No headlamp"
+		"reach":
+			return ("+%.1f m grab reach" % (0.6 * level)) if with_numbers else "Farther grab"
+		"idol":
+			return "+10% payout" if level > 0 else "No payout bonus"
 	return ""
 
 static func cost_for(id: String, level: int) -> int:
