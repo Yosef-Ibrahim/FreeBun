@@ -566,8 +566,11 @@ func _nearest_monster(radius: float):
 			continue
 		if node.process_mode == Node.PROCESS_MODE_DISABLED:
 			continue
-		# The Collector only grabs loot; it is not scary.
-		if int(node.get("role")) == 2:
+		# The Collector only grabs loot; it is not scary. Neither is the value
+		# hunter: it follows the loot, not the crew, so a buddy panicking at it
+		# just makes the buddy run away from the job for no reason.
+		var node_role := int(node.get("role"))
+		if node_role == 2 or node_role == 3:
 			continue
 		var daze = node.get("daze_timer")
 		if daze != null and float(daze) > 0.0:

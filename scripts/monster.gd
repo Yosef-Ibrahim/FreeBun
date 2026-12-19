@@ -736,14 +736,14 @@ func _scent_of(who) -> int:
 		return 0
 	return int(held.call("get_value"))
 
+## The player is the one it follows. A buddy carrying something rich gets a
+## warning from the crew instead: a buddy that is hunted just runs, which reads
+## as broken AI rather than as pressure.
 func _richest_carrier() -> Dictionary:
 	var best := {"node": null, "value": 0, "dist": 999.0}
 	var carriers: Array = []
 	if player != null and is_instance_valid(player):
 		carriers.append(player)
-	for buddy in get_tree().get_nodes_in_group("buddy"):
-		if is_instance_valid(buddy):
-			carriers.append(buddy)
 	for who in carriers:
 		var value := _scent_of(who)
 		if value <= 0:

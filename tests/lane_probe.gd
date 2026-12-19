@@ -259,13 +259,27 @@ func _full_lane(strip_monsters: bool) -> void:
 		"player ends on the pad", "%s end=%s" % [str(player.global_position), str(main.run_end.visible)])
 	get_tree().paused = false
 	await _frames(20)
+	# "Trapped" means a buddy cannot get to you, not that one is mid-route when
+	# the run ends. Measure whether he closes the distance over two seconds.
+	var first: Array = []
+	for b in main.buddies:
+		if is_instance_valid(b):
+			first.append(_flat(b.global_position).distance_to(_flat(player.global_position)))
+	await _frames(120)
 	var far := 0
 	var buddy_report: Array = []
+	var index := 0
 	for b in main.buddies:
 		if is_instance_valid(b):
 			var d: float = _flat(b.global_position).distance_to(_flat(player.global_position))
-			buddy_report.append("%s=%.1fm" % [str(b.name), d])
-			if d > 14.0:
+			var gained: float = (float(first[index]) - d) if index < first.size() else 0.0
+			index += 1
+			buddy_report.append("%s=%.1fm at=(%.1f,%.1f) state=%s dest=(%.1f,%.1f) held=%s gained=%.1fm" % [
+				str(b.name), d, b.global_position.x, b.global_position.z, str(b.get("state")),
+				float(b.get("active_destination").x) if b.get("active_destination") != null else 0.0,
+				float(b.get("active_destination").z) if b.get("active_destination") != null else 0.0,
+				str(b.get("held") != null), gained])
+			if d > 14.0 and gained < 1.5:
 				far += 1
 	_ok(far == 0, "both buddies followed instead of being trapped", " ".join(buddy_report))
 	await _shot("night7_safe_lane_%d" % phase)

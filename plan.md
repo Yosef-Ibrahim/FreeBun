@@ -1754,3 +1754,73 @@ room was silent between cues.
 - Verified with `tests/audio_probe.gd` under a real audio driver: per-bus
   AudioServer peak/RMS readings are non-zero at every moment they should be
   (walk, grab, deposit, monster close, last minute, stings, menu).
+
+## 20. Monster tension and the night 7 route split (2026-12-19)
+
+### Value hunter
+
+The roster is unchanged; one monster per night is given a different job. In
+`game_manager._assign_monster_roles()` the first watcher becomes
+`Monster.Role.STALKER` and the second becomes `Role.PATROLLER`, with a
+`tension` value taken from the night index (0 on night 1, 1 on night 8).
+
+The hunter smells what the player is carrying (`loot.get_value()`) and only
+moves once that clears a per-night threshold:
+
+| | night 1 | night 8 |
+|---|---|---|
+| wakes on | $160+ | $60+ |
+| smell range | 9 m | 19 m |
+| reaction window | 2.6 s | 1.0 s |
+| stalk speed | 2.9 m/s | 4.4 m/s |
+
+The telegraph is the existing audio layer plus a gold light: it stops, rears
+up, `MonsterVoice.interest()` speeds and raises its breathing, its eyes light
+up, the ambient bed ducks and Bolt shouts a warning. It cannot outrun a walking
+player (4.4 < 5.0), and reaching you knocks the loot out of your hands for
+18 hp rather than killing you. The moment the value is gone, banked or dropped,
+it loses interest and goes back to wandering. It follows the player only: a
+buddy carrying loot is not hunted, because a hunted buddy just runs and that
+reads as broken AI, not as pressure.
+
+The patroller walks a fixed circuit through the room's doorways with a lamp on
+its face: predictable, so timing it is a skill.
+
+### Night 7 route split
+
+`scripts/lane_split.gd` on the `LaneSplit` node builds the readable split from
+procedural geometry only (no collision, so the baked navmesh is untouched):
+
+- the divider pillar is 3.7 m long instead of 5 m, so the alley beside it is a
+  real 2.15 m route and the sweep south of it is 3.65 m wide
+- the sweep: three amber wall lamps, painted walkway with edge lines and
+  chevrons running to the pad, sconces on the south wall
+- the alley: one low cold lamp on a wet floor strip, a drain channel, water on
+  the divider's north face, hazard chevrons across both mouths
+- the divider is the signpost: warm painted face on the pad side, dark face
+  with a hazard band on the alley side, both bands repeated on its west face
+
+Geometry friction from `tests/lane_probe.gd`:
+
+- east doorway 2.0 m -> 2.75 m (`SouthRowC`/`SouthRowD`)
+- `Crate1` (-11, 10) -> (-10.2, 12.6): off the spawn -> west door line
+- `Crate3` (0, 5.5) -> (-4.6, 5.6): out of the centre doorway approach
+- `HideMid` (12, 3.5) -> (10.4, 3.6): off the x = 13 lane
+- `Loot1` (12.1, 8.6) -> (9.6, 11.2): out of the east doorway throat
+
+`tests/lane_probe.gd`'s buddy check now measures whether a buddy closes the
+distance over two seconds instead of its distance at the instant the run ends:
+a buddy carrying loot to the pad is late, not trapped.
+
+### Verified
+
+- `tests/monster_tension_probe.gd`: 13/13, including idle when empty handed,
+  alert -> hunt in exactly one reaction window with 0.00 m of movement during
+  the telegraph, a hit that knocks the statue loose (100 -> 82 hp), and a
+  return to wandering after the loot is banked.
+- `tests/route_probe.gd`: 10/10, including a carried statue walked through the
+  east doorway in 1.3 s with integrity 1.00 before and after.
+- `tests/audio_probe.gd`: 13/13. `tests/level_08_probe.gd`: OK.
+- `tests/lane_probe.gd` phase 3: OK (safe lane reaches the pad, both buddies
+  follow). Phase 0 still fails, as it did on the untouched base tree.
+- Import clean, Windows export succeeds with the 4.7.2 template.
