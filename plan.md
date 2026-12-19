@@ -315,7 +315,22 @@ FreeBun/
   subtitle. The HUD threat counter (`set_threat`) shows active / total. On the
   first release the director also spawns **The Collector** (collector role),
   which steals loose loot and hides it at its nest.
-- **Daily modifier**: `_today_modifier()` picks one of Clear Night / Thick Fog /
+- **Night events (2026-12-19)**: the date-seeded daily modifier is replaced by
+  the drawn night event (`scripts/night_events.gd` + `night_event_runner.gd`).
+  A night draws one row by seed from (night, attempt, day), some nights draw
+  nothing, the draw is shown before the run (title screen, HUD card, night chip)
+  and each row changes something real: the ceiling lights die room by room, the
+  pad shuts for 22 s in the last stretch, a buddy panics and is calmed by walking
+  to him, noises echo, two doorways fold into one, the best piece gets up and
+  walks off, the clock runs 1.6x for 45 s. Pool by night: 1 quiet only; 2 quiet,
+  lights, pad, crew; 3 the same; 4 adds fold; 5-7 add echo, rise, clock; 8 all
+  but clock. Night 1 is always quiet (the guide is
+  still teaching there); the twist starts on night 2. The tonight card is shown
+  first and the guide waits for it to clear (`hud.night_card_busy`).
+  `tests/night_event_probe.tscn` (draw
+  distribution, replay, every row live, a night won under the pad shutting) and
+  `tests/night_event_shots.tscn` (frames) are the evidence.
+- **Daily modifier (replaced)**: `_today_modifier()` picked one of Clear Night / Thick Fog /
   Rush Hour / Blackout / Jumpy Night from the real-world date (same only for
   that day). It adjusts the first wave delay, wave gap, monster sight and the
   level's fog/ambient; the run objective and a subtitle say which one is live.
@@ -2040,3 +2055,22 @@ is rewritten.
   script errors (only the known benign exit leak); Windows release export boots
   headless clean; exported exe icon extracted and checked. Feel of the new
   look, audio and pacing still needs a human playtest.
+
+## Night events release (2026-12-19)
+
+- Applied the night-events patch on top of the horror round: `night_events.gd`
+  (pool + seeded draw from night, attempt and day) and `night_event_runner.gd`
+  (the live rows: lights, pad, crew, echo, fold, rise, clock, harvest) replace
+  the old date-seeded daily modifier. Night 1 is always quiet and the draw is
+  shown on the title screen, the run-start card and the night chip.
+- `tests/night_event_probe.tscn` passes all checks (pool, distribution, replay,
+  gates, every row live, a win with the pad shutting). Its default screenshot
+  folder now uses `user://night_event_shots` so Windows headless runs print no
+  `/tmp` directory error.
+- Release build refreshed: `build/windows/FreeBun.exe` exported with the new
+  icon and the night-events code, packed as `FreeBun-windows-x64.zip` for the
+  GitHub Release; README already points at the latest release asset.
+- Verified on the final tree: import zero errors, `night_event_probe` RESULT OK,
+  regression probes (guide, monster_tension, onboarding, buddy, contract,
+  endless, route, level_08, museum, unlock, audio, lane) all OK, 2400-frame
+  headless run zero script errors, exported exe boots headless.

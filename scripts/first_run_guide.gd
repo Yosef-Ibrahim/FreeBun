@@ -122,6 +122,10 @@ func _tick_guide(delta: float) -> void:
 		_run_time = 0.0
 	if running:
 		_run_time += delta
+	# Tonight's twist is said first, on its own card, before the first lesson:
+	# two cards fighting for the top of the screen is not teaching.
+	if host.hud != null and host.hud.has_method("night_card_busy") and host.hud.night_card_busy():
+		return
 	if _showing != "" or _gap > 0.0:
 		return
 	if running and not bool(host.get("endless_mode")):

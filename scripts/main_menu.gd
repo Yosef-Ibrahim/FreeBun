@@ -34,6 +34,7 @@ var _default_hint := ""
 @onready var hub_button: Button = $Panel/Margin/Root/Body/Right/Actions/Hub
 @onready var endless_button: Button = $Panel/Margin/Root/Body/Right/Actions/Endless
 @onready var hint_label: Label = $Panel/Margin/Root/Footer/Hint
+@onready var tonight_label: Label = $Panel/Margin/Root/Body/Left/TonightLabel
 @onready var settings_button: Button = $Panel/Margin/Root/Body/Right/Actions/Settings
 @onready var help_button: Button = $Panel/Margin/Root/Body/Right/Actions/Help
 @onready var quit_button: Button = $Panel/Margin/Root/Body/Right/Quit
@@ -114,6 +115,17 @@ func open(level_index: int, quota: int, wallet: int, info: Dictionary = {}) -> v
 	wallet_value.text = _money(wallet)
 	record_value.text = "%d runs · %d clears · %d finds" % [runs, wins, finds]
 	endless_button.text = Endless.entry_text()
+	# Tonight's twist is drawn before the run, in the game's own voice: the player
+	# knows what they are walking into when they press Play.
+	var tonight := str(info.get("tonight", ""))
+	var tonight_id := str(info.get("tonight_id", ""))
+	if tonight_id == "" or tonight_id == "clear":
+		tonight_label.text = "TONIGHT'S RUN  ·  QUIET NIGHT"
+		tonight_label.tooltip_text = "Nothing extra in the building tonight."
+	else:
+		tonight_label.text = "TONIGHT'S RUN  ·  %s" % tonight.to_upper()
+		tonight_label.tooltip_text = str(info.get("tonight_line", ""))
+		tonight_label.add_theme_color_override("font_color", UITheme.BRASS_HI)
 	hint_label.text = _default_hint
 	record_value.tooltip_text = "%d loot types collected" % types
 	main_panel.visible = true

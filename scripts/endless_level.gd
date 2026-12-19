@@ -199,6 +199,9 @@ func _build_lamps() -> void:
 		lamp.spot_angle = 50.0
 		lamp.spot_angle_attenuation = 1.25
 		lamp.shadow_enabled = false
+		# The blackout row turns these off one at a time; the pad's own glow is
+		# built elsewhere and is never in this group.
+		lamp.add_to_group("night_lamp")
 		add_child(lamp)
 		var shade := MeshInstance3D.new()
 		var disc := CylinderMesh.new()

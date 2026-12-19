@@ -660,11 +660,24 @@ albedo and the monster eyes stay brighter than the room on purpose.
   or nearest free one) and tries `_buddies_by_distance()` until a buddy
   accepts; distract uses `_nearest_active_monster()` which skips the Collector
   and dazed monsters).
-- Daily modifier (`MODIFIERS`, index = `year*372 + month*31 + day` mod count):
-  Clear Night / Fog Rolls In (fog 0.012, sight x0.92) / Rush Hour (first wave
-  20 s, gap x0.68) / Power Cut (ambient -0.5) / Jumpy Monsters (sight x1.25).
-  It writes `_wave_first_delay`, `_wave_gap`, `_monster_sight_mult` and tweaks
-  the level `WorldEnvironment` fog/ambient; the objective names it.
+- Tonight's twist: `night_events.gd` (the pool and the draw) and
+  `night_event_runner.gd` (what the drawn row does in the room). One row a
+  night, seeded from (night, attempt, day), so a replay is the same twist and a
+  fresh attempt is not. The row is drawn once, on the frame the floor is built
+  (`_draw_night_event`, right after `_forge_loot`), and the same draw is shown on
+  the title screen (`main_menu.open` gets it through `_menu_info`), on the HUD
+  card at run start (`hud.show_night_event`) and on the night chip all run.
+  Rows: Quiet Night (nothing), The Lights Go, The Pad Shuts, The Crew Breaks,
+  The House Echoes, The Hall Folds, One Of Them Gets Up, The Clock Runs, and
+  Harvest Moon (needs the night-8 crown). `compatible()` refuses a row the
+  night cannot carry: a 240 s night never gets the pad or the running clock, a
+  three-piece floor never gets the walking piece, a heavy contract never gets
+  it, a rule that already does the row's job (steam/silent alarm vs echo, wilt
+  vs clock) takes its place, and the night number gates the harsh rows.
+  `FB_NIGHT_EVENT=<id>` pins a row and `FB_NIGHT_EVENT_SEED=<n>` pins the seed;
+  the game never sets either. `tests/night_event_probe.tscn` checks the pool,
+  the distribution, the replay and every row live; `tests/night_event_shots.tscn`
+  takes the frames (run it under xvfb).
 - `_place_mimic(level)` swaps one level-owned loot named "Box" for
   `loot_mimic.tscn` at the same transform (still counts as one loot).
 - Monster waves: `_prepare_monster_waves()` (after `_collect_world`) keeps
@@ -1568,3 +1581,20 @@ roles can be beaten by the same reflex, one of them is decoration.
 - Final check chain: import clean, `monster_tension_probe` and `guide_probe`
   RESULT OK, 2400-frame headless run clean, exported `FreeBun.exe` boots
   headless clean. Human playtest of the new look/audio/feel is still pending.
+
+## 16. Night events (2026-12-19)
+
+- `scripts/night_events.gd` owns the row pool and the seeded draw from
+  (night, attempt, day); `scripts/night_event_runner.gd` owns what the drawn row
+  does in the room. `game_manager._draw_night_event()` runs once right after
+  `_forge_loot`; the same draw feeds `main_menu.open` (`_menu_info`),
+  `hud.show_night_event`, and the night chip.
+- Rows: Quiet Night, The Lights Go, The Pad Shuts, The Crew Breaks, The House
+  Echoes, The Hall Folds, One Of Them Gets Up, The Clock Runs, Harvest Moon.
+  `compatible()` filters rows a night cannot carry; night 1 is always quiet.
+  `FB_NIGHT_EVENT=<id>` and `FB_NIGHT_EVENT_SEED=<n>` are test-only hooks.
+- Evidence: `tests/night_event_probe.tscn` (RESULT OK) and
+  `tests/night_event_shots.tscn` (windowed frames). The probe's default
+  screenshot folder is `user://night_event_shots`.
+- Release: `FreeBun-windows-x64.zip` on the latest GitHub Release carries the
+  exported `FreeBun.exe` with the new icon and night events.

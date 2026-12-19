@@ -5,7 +5,7 @@ signal comment(text: String)
 ## the buddy only says what it just did.
 signal xp_earned(id: String, amount: int, reason: String)
 
-enum State { FOLLOW, FETCH, CARRY, ASSIST, ASSIST_CARRY, STAY, DISTRACT, FLEE }
+enum State { FOLLOW, FETCH, CARRY, ASSIST, ASSIST_CARRY, STAY, DISTRACT, FLEE, PANIC }
 enum Style { BOLT, RUSTY }
 
 @export var buddy_name := "Bolt"
@@ -69,6 +69,11 @@ var stuck_cycles := 0
 var fear_cd := 0.0
 var double_warn_cd := 0.0
 var flee_timer := 0.0
+## Seconds left on a night-event panic. Zero means he is himself.
+var panic_left := 0.0
+## How long this panic was meant to last, so the bolt at its start is timed from
+## the panic and not from the player's position.
+var panic_total := 0.0
 var flee_from = null
 var flee_return: int = State.FOLLOW
 var distract_target = null
@@ -323,6 +328,8 @@ func status_text() -> String:
 			return "Distracting"
 		State.FLEE:
 			return "Running away!"
+		State.PANIC:
+			return "PANICKED  %d" % int(ceil(maxf(panic_left, 0.0)))
 	return "Idle"
 
 ## Drops cargo, forgets its task and any loot claim (run end / scene reload).
@@ -332,6 +339,7 @@ func release_all() -> void:
 	_drop_for_command()
 	distract_target = null
 	flee_timer = 0.0
+	panic_left = 0.0
 	state = State.FOLLOW
 	route.clear()
 	route_index = 0
@@ -357,7 +365,8 @@ func _physics_process(delta: float) -> void:
 	if held != null:
 		_apply_carry_force()
 
-	if state != State.FLEE and state != State.ASSIST_CARRY and state != State.DISTRACT:
+	if state != State.FLEE and state != State.ASSIST_CARRY and state != State.DISTRACT \
+			and state != State.PANIC:
 		_check_fear()
 
 	var before := global_position
@@ -379,6 +388,8 @@ func _physics_process(delta: float) -> void:
 			_state_distract(delta)
 		State.FLEE:
 			_state_flee(delta)
+		State.PANIC:
+			_state_panic(delta)
 
 	_face_motion(delta, global_position - before)
 	_update_progress(delta)
@@ -612,9 +623,82 @@ func _abort_assist() -> void:
 	if player != null:
 		_set_destination(player.global_position)
 
+# ---------------------------------------------------------------- night panic
+
+## A night event cracks him open: he drops what he carries, runs, and will not
+## take an order until the timer runs out or somebody walks up and talks him
+## down. Nothing here is a permanent state: `calm()` and the timer both end it.
+func panic(seconds: float) -> void:
+	if state == State.PANIC:
+		panic_left = maxf(panic_left, seconds)
+		return
+	panic_left = maxf(seconds, 1.0)
+	panic_total = panic_left
+	_drop_for_command()
+	distract_target = null
+	flee_timer = 0.0
+	flee_from = null
+	state = State.PANIC
+	route.clear()
+	route_index = 0
+	has_destination = false
+	_say("%s: No - no no no - I'm not going back in there!" % buddy_name)
+
+## The player reached him. He comes back fast instead of at the end of the timer.
+func calm() -> void:
+	if state != State.PANIC:
+		return
+	panic_left = minf(panic_left, 1.2)
+	_say("%s: ...okay. Okay. I'm here." % buddy_name)
+
+func is_panicking() -> bool:
+	return state == State.PANIC
+
+func _state_panic(delta: float) -> void:
+	panic_left -= delta
+	if panic_left <= 0.0:
+		panic_left = 0.0
+		state = State.FOLLOW
+		route.clear()
+		route_index = 0
+		if player != null:
+			_set_destination(player.global_position)
+		_say("%s: I'm back. I'm back. Let's just finish the night." % buddy_name)
+		return
+	# A player who walks up to him stops him where he stands: the way out of a
+	# panic has to be walkable, not a chase. He still backs away from a monster.
+	var threat = _nearest_monster(30.0)
+	# The first two and a half seconds he bolts, wherever the player is standing:
+	# a panic that starts already calm is not a thing that happened.
+	var bolting := (panic_total - panic_left) < 2.5
+	var near_player: bool = not bolting and player != null and is_instance_valid(player) \
+		and global_position.distance_to(player.global_position) <= 4.5
+	if near_player:
+		# The player's hand on his shoulder is the thing that stops him, monster
+		# or no monster: a panic the player cannot physically reach is a bug.
+		velocity = Vector3.ZERO
+		move_and_slide()
+		return
+	var from: Vector3 = player.global_position if player != null else global_position
+	if threat != null:
+		from = threat.global_position
+	var away: Vector3 = global_position - from
+	away.y = 0.0
+	if away.length() < 0.5:
+		away = Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0))
+	route_timer -= delta
+	if route_timer <= 0.0:
+		route_timer = 0.5
+		_set_destination(global_position + away.normalized() * 5.0)
+	# Slower than a sprint, so the player can always catch him.
+	_move_along_route(move_speed * 1.05, delta)
+
 # ---------------------------------------------------------------- player orders
 
 func command_fetch(loot) -> bool:
+	if state == State.PANIC:
+		_say("%s: I can't - I can't hear you -" % buddy_name)
+		return false
 	if state == State.CARRY or state == State.ASSIST_CARRY:
 		return false
 	if loot == null or not is_instance_valid(loot) or not loot.is_in_group("loot"):
@@ -634,6 +718,9 @@ func command_fetch(loot) -> bool:
 	return true
 
 func command_stay() -> void:
+	if state == State.PANIC:
+		_say("%s: I can't - I can't hear you -" % buddy_name)
+		return
 	if state == State.CARRY or state == State.ASSIST_CARRY:
 		_say("%s: Busy with this one first!" % buddy_name)
 		return
@@ -645,6 +732,9 @@ func command_stay() -> void:
 	_say("%s: Fine. Guarding this spot." % buddy_name)
 
 func command_distract(monster) -> bool:
+	if state == State.PANIC:
+		_say("%s: I can't - I can't hear you -" % buddy_name)
+		return false
 	if monster == null or not is_instance_valid(monster):
 		return false
 	if state == State.CARRY or state == State.ASSIST_CARRY or state == State.FLEE:
@@ -658,6 +748,9 @@ func command_distract(monster) -> bool:
 	return true
 
 func command_regroup() -> void:
+	if state == State.PANIC:
+		_say("%s: I can't - I can't hear you -" % buddy_name)
+		return
 	if state == State.CARRY or state == State.ASSIST_CARRY:
 		_say("%s: Delivering first, then I'm on my way!" % buddy_name)
 		return

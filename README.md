@@ -89,11 +89,38 @@ Not a mockup, not a render.
   from a seed, with the same named anchor pieces so contracts stay fair.
 - **Crouching and hiding.** Low cover breaks line of sight, and crates let you
   wait out a monster.
+- **A different night every night.** Before each run the game draws tonight's
+  twist and tells you what it is, in its own words, on a card at the start of
+  the night: the ceiling lights die room by room, the pad shuts for half a
+  minute in the last stretch, a buddy cracks and has to be talked down, your
+  noises come back from somewhere else, two doorways fold into one, the best
+  piece on the pad gets up and walks off, or the clock starts running. Some
+  nights draw nothing at all, and the first night is always quiet. The draw is
+  seeded, so replaying a night gives the same twist and a fresh attempt gives a
+  new one.
 - **Between-run prep.** A prep hub with supplies, buddies and a contract board,
   a permanent upgrade shop, an opening story, a first-night guide, and a
   walkable museum that keeps every item you ever extracted.
 - **Three difficulty modes** with an optional, bounded help mode after two
   failed runs in a row.
+
+### The twist, night by night
+
+Every night from the second one draws one twist from a pool, and the card at the
+start of the run says what it is before anything happens:
+
+| Night | What it can draw |
+|---|---|
+| 1 | Nothing. The first night is always quiet, because the opening story and the first hints are still teaching it |
+| 2 | Lights, the pad shutting, the crew breaking |
+| 3 | The same, plus nothing new (the Vault's alarm already does the echo's job) |
+| 4 | Adds the folding doorways |
+| 5-7 | Adds the echoes, the walking piece and the running clock |
+| 8 | Everything but the running clock (the Greenhouse's harvest already punishes a late delivery) |
+
+A twist never takes value out of the night and never blocks the pad for good, and
+the pool is filtered against the night's own job, so a night is never made
+impossible by what it drew.
 
 ## Controls
 

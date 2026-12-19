@@ -22,25 +22,12 @@ const MONSTER_SPAWNS: Array[Vector3] = [
 	Vector3(-13, 0.1, -3), Vector3(0, 0.1, -3), Vector3(13, 0.1, -3),
 	Vector3(0, 0.1, -10), Vector3(-19, 0.1, 14), Vector3(19, 0.1, 14),
 ]
-# One light nightly twist, picked from the calendar date so the whole day shares
-# it. Values are additive/multiplicative tweaks, never hardcoded into systems.
-const MODIFIERS := [
-	{"id": "clear", "name": "Clear Night", "desc": "No modifiers tonight. Classic run.",
-		"fog": 0.0, "ambient": 0.0, "first_delay": 0.0, "gap": 1.0, "sight": 1.0},
-	{"id": "fog", "name": "Fog Rolls In", "desc": "Thick fog. Monsters spot you later, but you see less.",
-		"fog": 0.012, "ambient": -0.1, "first_delay": 0.0, "gap": 1.0, "sight": 0.92},
-	{"id": "rush", "name": "Rush Hour", "desc": "The first monster arrives early and waves come faster.",
-		"fog": 0.0, "ambient": 0.0, "first_delay": -25.0, "gap": 0.68, "sight": 1.0},
-	{"id": "blackout", "name": "Power Cut", "desc": "Backup lights are dead. Flashlight recommended.",
-		"fog": 0.0, "ambient": -0.5, "first_delay": 0.0, "gap": 1.0, "sight": 1.0},
-	{"id": "jumpy", "name": "Jumpy Monsters", "desc": "Nervous monsters see 25% farther.",
-		"fog": 0.0, "ambient": 0.0, "first_delay": 0.0, "gap": 1.0, "sight": 1.25},
-	# Unlocked by clearing Night 8 (see unlocks.gd). Same shape as the rest.
-	{"id": "harvest", "name": "Harvest Moon",
-		"desc": "The house wakes 20 s late and waves come 25% slower. A calmer night to haul on.",
-		"fog": 0.0, "ambient": 0.0, "first_delay": 20.0, "gap": 1.25, "sight": 1.0,
-		"requires": "harvest_crown"},
-]
+## Tonight's twist, drawn from `night_events.gd` and made to happen by
+## `night_event_runner.gd`. One row a night, seeded from (night, attempt, day), so
+## the same night replayed the same way is the same twist and a fresh attempt is
+## not. The row is drawn once, on the frame the floor is built, and the title
+## screen shows the same draw before the player presses Play.
+const NIGHT_EVENT_RUNNER := preload("res://scripts/night_event_runner.gd")
 const LEVEL_SCENES: Array[PackedScene] = [
 	preload("res://scenes/level/level_01.tscn"),
 	preload("res://scenes/level/level_02.tscn"),
@@ -76,7 +63,12 @@ var run_quota := BASE_QUOTA
 var difficulty_mode := 1
 var running := true
 var in_menu := false
-var modifier: Dictionary = {}
+## Tonight's draw, from the pool in `night_events.gd`. Empty until the floor is
+## built; "clear" (or an empty dict) means a quiet night.
+var night_event: Dictionary = {}
+## The node that makes tonight's draw happen. Created with the run, torn down
+## with it, and never at scene load.
+var night_event_runner
 var run_stats: Dictionary = {
 	"runs": 0, "wins": 0, "fails": 0, "fail_streak": 0, "win_streak": 0,
 	"lifetime_earned": 0, "best_earned": 0,
@@ -186,7 +178,6 @@ func _ready() -> void:
 	# The card taken at the board belongs to this run and to nothing after it.
 	# An endless run never spends the ladder's board.
 	_run_contract = {} if endless_mode else Contracts.take_for_run(level_index)
-	modifier = _today_modifier()
 	difficulty_mode = clampi(Settings.difficulty, 0, Difficulty.count() - 1)
 	_prepare_run_plan()
 
@@ -328,8 +319,9 @@ func _start_run() -> void:
 	Music.play_theme(level_index)
 	AudioDirector.start_run(time_left)
 	var night_note := ""
-	if not modifier.is_empty():
-		night_note = "   Tonight: %s." % str(modifier["name"])
+	var event_id := str(night_event.get("id", NightEvents.CLEAR))
+	if event_id != NightEvents.CLEAR and not night_event.is_empty():
+		night_note = "   Tonight: %s." % str(night_event["name"])
 	var adapt_note := ""
 	if bool(_run_plan.get("adapted", false)):
 		adapt_note = "  (help mode: a little extra time)"
@@ -361,6 +353,13 @@ func _start_run() -> void:
 			var job := Levels.contract(level_index)
 			if not job.is_empty():
 				hud.show_item("CONTRACT: %s  (+$%d)" % [str(job.get("text", "")), int(job.get("bonus", 0))])
+	if event_id != NightEvents.CLEAR and not night_event.is_empty():
+		# The twist is a plan, not a trap: it is said in the game's own voice
+		# before anything happens, and it stays on the night chip all run.
+		hud.show_night_event(str(night_event.get("name", "")), str(night_event.get("line", "")))
+		Sfx.play("alert", 0.75, -12.0)
+	else:
+		hud.show_subtitle("A quiet night. Nothing extra in the building tonight.")
 	hud.show_subtitle("Buddies: [Z] Fetch aim  ·  [X] Stay  ·  [C] Distract  ·  [V] Regroup")
 	_begin_tutorial()
 	_guide_on_run_start()
@@ -431,10 +430,14 @@ func _spawn_level() -> void:
 	# The loot is built here, on the frame the run starts, from this run's seed:
 	# the hand-placed bodies in the scene are only slots. Same seed, same floor.
 	_forge_loot(level)
+	# The draw happens here, once, on the frame the floor exists: the pool needs
+	# to know what the night asks for and how much floor there is, and nothing
+	# about the twist is allowed to cost the level-assembly frame a rebuild.
+	_draw_night_event()
 	var baker := NAV_BAKER.new()
 	baker.name = "NavBaker"
 	level.add_child(baker)
-	_apply_modifier_to_level(level)
+	_apply_night_event_to_level(level)
 	_place_mimic(level)
 
 ## This run's loot seed. A new run (a new attempt, a new night, a new day) is a
@@ -473,7 +476,8 @@ func _spawn_endless_level() -> void:
 	var baker := NAV_BAKER.new()
 	baker.name = "NavBaker"
 	level.add_child(baker)
-	_apply_modifier_to_level(level)
+	_draw_night_event()
+	_apply_night_event_to_level(level)
 	_place_mimic(level)
 	# The player and the crew start on the generated spawn point, facing in.
 	player.global_position = spawn
@@ -486,29 +490,29 @@ func _spawn_endless_level() -> void:
 		buddy.global_position = spawn + Vector3(-2.0 + 4.0 * float(i), 0.1, 1.8)
 		buddy.velocity = Vector3.ZERO
 
-func _apply_modifier_to_level(level: Node) -> void:
-	# Daily modifier and difficulty compose multiplicatively; both are bounded.
+func _apply_night_event_to_level(level: Node) -> void:
+	# Tonight's draw and the difficulty compose multiplicatively; both are bounded.
 	if endless_mode:
 		# A generated floor has no ladder rule; its pacing is the cycle's plan,
-		# with the day's modifier composing on top exactly as it does elsewhere.
+		# with the night's own row composing on top exactly as it does elsewhere.
 		_wave_first_delay = maxf(8.0, float(endless_plan.get("first_delay", WAVE_FIRST_DELAY))
-			+ float(modifier.get("first_delay", 0.0)))
-		_wave_gap = maxf(0.4, float(modifier.get("gap", 1.0))
+			+ float(night_event.get("first_delay", 0.0)))
+		_wave_gap = maxf(0.4, float(night_event.get("gap", 1.0))
 			* float(endless_plan.get("wave_gap", 1.0)))
-		_monster_sight_mult = float(modifier.get("sight", 1.0)) \
+		_monster_sight_mult = float(night_event.get("sight", 1.0)) \
 			* float(endless_plan.get("sight", 1.0))
 	else:
 		var night_rule := Levels.rule(level_index)
 		_wave_first_delay = maxf(8.0, WAVE_FIRST_DELAY
-			+ float(modifier.get("first_delay", 0.0))
+			+ float(night_event.get("first_delay", 0.0))
 			+ float(_run_plan.get("first_delay", 0.0))
 			+ float(night_rule.get("first_delay", 0.0)))
-		_wave_gap = maxf(0.4, float(modifier.get("gap", 1.0))
+		_wave_gap = maxf(0.4, float(night_event.get("gap", 1.0))
 			* float(_run_plan.get("wave_gap", 1.0))
 			* float(night_rule.get("wave", 1.0)))
-		_monster_sight_mult = float(modifier.get("sight", 1.0)) * float(_run_plan.get("sight", 1.0))
-	var fog_add := float(modifier.get("fog", 0.0))
-	var ambient_add := float(modifier.get("ambient", 0.0))
+		_monster_sight_mult = float(night_event.get("sight", 1.0)) * float(_run_plan.get("sight", 1.0))
+	var fog_add := float(night_event.get("fog", 0.0))
+	var ambient_add := float(night_event.get("ambient", 0.0))
 	if is_zero_approx(fog_add) and is_zero_approx(ambient_add):
 		return
 	for env_node in level.find_children("*", "WorldEnvironment", true, false):
@@ -543,17 +547,80 @@ func _place_mimic(level: Node) -> void:
 	level.add_child(mimic)
 	(mimic as Node3D).global_transform = xform
 
-func _today_modifier() -> Dictionary:
-	var date := Time.get_date_dict_from_system()
-	var day_index: int = int(date["year"]) * 372 + int(date["month"]) * 31 + int(date["day"])
-	var pool: Array = []
-	for entry in MODIFIERS:
-		var need := str(entry.get("requires", ""))
-		if need == "" or has_unlock(need):
-			pool.append(entry)
-	if pool.is_empty():
-		return MODIFIERS[0]
-	return pool[posmod(day_index, pool.size())]
+## What the draw is allowed to know about this night before anything is built:
+## the night number, its job, its rule, how much floor there is and who is on it.
+## Every one of these is available at the title screen too, which is why the menu
+## can say what tonight is and the run can never disagree with it.
+func _night_event_context() -> Dictionary:
+	var contract: Dictionary = _run_contract
+	if contract.is_empty() and not endless_mode:
+		contract = Levels.contract(level_index)
+	var loot := 0
+	if endless_mode:
+		loot = int(endless_plan.get("loot", 0))
+	else:
+		loot = int(Levels.def_at(level_index).get("loot", 0))
+	return {
+		"night": endless_depth - 1 if endless_mode else level_index,
+		"endless": endless_mode,
+		"clock": _night_length(),
+		"contract": contract,
+		"rule": {} if endless_mode else Levels.rule(level_index),
+		"loot": loot,
+		"crew": buddies.size() > 0,
+		"doorways": night_event_doorways().size(),
+		"unlocks": unlocks,
+	}
+
+## The length a night will run for, before it starts. The draw uses it so the
+## title screen and the run see the same clock.
+func _night_length() -> float:
+	if endless_mode:
+		return float(endless_plan.get("clock", 300.0)) * float(_run_plan.get("time", 1.0))
+	return _run_time()
+
+## The night's twist, drawn once per attempt. FB_NIGHT_EVENT pins it for the
+## evidence harness, the same way FB_LOOT_SEED pins the loot; the game never
+## sets either.
+func _draw_night_event() -> Dictionary:
+	var forced := OS.get_environment("FB_NIGHT_EVENT")
+	if forced != "":
+		var pinned: Dictionary = NightEvents.by_id(forced)
+		if not pinned.is_empty():
+			night_event = pinned
+			print("EVENT  pinned %s (%s)" % [str(night_event["id"]), str(night_event["name"])])
+			return night_event
+	var ctx := _night_event_context()
+	var night_number := int(ctx["night"])
+	var forced_seed := OS.get_environment("FB_NIGHT_EVENT_SEED")
+	var row: Dictionary
+	if forced_seed != "":
+		row = NightEvents.draw_with_seed(int(forced_seed), night_number, ctx)
+	else:
+		row = NightEvents.draw(night_number, int(run_stats.get("runs", 0)), _today_index(), ctx)
+	night_event = row
+	print("EVENT  night %d attempt %d  %s (%s)  pool %d" % [
+		night_number + 1, int(run_stats.get("runs", 0)), str(row.get("id", "")),
+		str(row.get("name", "")), NightEvents.pool_for(night_number, ctx).size()])
+	return night_event
+
+## Tonight's row for the title screen: the same draw the next run will make.
+func night_event_preview() -> Dictionary:
+	var ctx := _night_event_context()
+	return NightEvents.draw(int(ctx["night"]), int(run_stats.get("runs", 0)), _today_index(), ctx)
+
+## The doorways this floor has, for the row that folds two of them together.
+## The ladder's four-room skeleton is fixed; a generated floor carries its own.
+func night_event_doorways() -> Array:
+	var out: Array = []
+	if endless_mode:
+		for door in _endless_layout.get("doors", []):
+			out.append(door.get("at", Vector3.ZERO))
+		return out
+	for key in NavRoute.DOORS:
+		for point in NavRoute.DOORS[key]:
+			out.append(point)
+	return out
 
 func _collect_world() -> void:
 	var zones := get_tree().get_nodes_in_group("extraction")
@@ -595,6 +662,12 @@ func _setup_night() -> void:
 	)
 	if zone != null:
 		zone.loot_entered.connect(_on_loot_reached_pad)
+	# The runner is created with the run and builds its own nodes on its first
+	# tick, one frame after the level has finished assembling.
+	night_event_runner = NIGHT_EVENT_RUNNER.new()
+	night_event_runner.name = "NightEvent"
+	add_child(night_event_runner)
+	night_event_runner.setup(self, night_event, _level_node())
 
 ## Half the quota: the house notices and lets one more monster in early.
 ## 85%: the final haul pays extra (handled inside the director).
@@ -1081,12 +1154,14 @@ func _process(delta: float) -> void:
 	if not running:
 		return
 
-	time_left = maxf(time_left - delta, 0.0)
+	time_left = maxf(time_left - delta * _event_time_rate(), 0.0)
 	AudioDirector.set_time_left(time_left)
 	hud.set_time(time_left)
 	hud.set_supplies(int(inventory.get("medkit", 0)), int(inventory.get("battery", 0)))
 	var pad_value: int = zone.get_total_value()
 	hud.set_run_progress(pad_value, run_quota)
+	if night_event_runner != null:
+		night_event_runner.tick(delta)
 	if night != null:
 		night.tick(delta, pad_value, player.global_position)
 		var chip: String = _night_chip_text()
@@ -1120,8 +1195,9 @@ func _process(delta: float) -> void:
 	_handle_buddy_orders()
 
 	var grabber = player.grabber
+	var pad_shut: bool = night_event_runner != null and not night_event_runner.can_extract()
 	if zone.player_inside:
-		if pad_value >= run_quota:
+		if pad_value >= run_quota and not pad_shut:
 			if endless_mode:
 				_end_endless_cycle()
 			else:
@@ -1129,21 +1205,26 @@ func _process(delta: float) -> void:
 			return
 		var need := run_quota - pad_value
 		hud.set_carry(_carry_label(grabber))
-		var pad_hint := ""
-		if grabber.towing_cart != null:
-			pad_hint = "  [E] Release cart."
-		elif grabber.held != null and int(grabber.held.get("required_carriers")) > 1:
-			pad_hint = "  %s." % _hold_hint(grabber)
-		if endless_mode:
-			hud.set_prompt("On Extraction Pad — need $%d more!%s  [G] Bank and end the run" % [need, pad_hint])
+		if pad_shut:
+			# The pad is dead: it takes nothing and ends nothing until it comes
+			# back. Standing on it with the quota in hand is a wait, not a win.
+			hud.set_prompt("THE PAD IS SHUT — %d.  It takes nothing until it opens." % int(ceil(night_event_runner.pad_seconds_left())))
 		else:
-			hud.set_prompt("On Extraction Pad — need $%d more!%s  [G] Extract early" % [need, pad_hint])
-		if Input.is_action_just_pressed("extract"):
+			var pad_hint := ""
+			if grabber.towing_cart != null:
+				pad_hint = "  [E] Release cart."
+			elif grabber.held != null and int(grabber.held.get("required_carriers")) > 1:
+				pad_hint = "  %s." % _hold_hint(grabber)
 			if endless_mode:
-				_end_endless_run(true)
+				hud.set_prompt("On Extraction Pad — need $%d more!%s  [G] Bank and end the run" % [need, pad_hint])
 			else:
-				_end_run()
-			return
+				hud.set_prompt("On Extraction Pad — need $%d more!%s  [G] Extract early" % [need, pad_hint])
+			if Input.is_action_just_pressed("extract"):
+				if endless_mode:
+					_end_endless_run(true)
+				else:
+					_end_run()
+				return
 	elif player.hidden:
 		hud.set_carry("")
 		hud.set_prompt("[E] Leave crate    [T] Talk (monsters may hear)")
@@ -1348,8 +1429,23 @@ func _refresh_chip() -> void:
 	if hud == null or night == null:
 		return
 	_contract_chip = Contracts.chip_suffix()
-	_night_chip = night.chip_text(LEVEL_SCENES.size()) + _contract_chip
+	_night_chip = night.chip_text(LEVEL_SCENES.size()) + _event_chip() + _contract_chip
 	hud.set_night(_night_chip)
+
+## How fast the night's clock is running right now. One row speeds it up for a
+## stretch; every other row (and every quiet night) is exactly 1.
+func _event_time_rate() -> float:
+	if night_event_runner == null or not is_instance_valid(night_event_runner):
+		return 1.0
+	return night_event_runner.time_rate()
+
+## Tonight's twist, on the chip beside the night's own rule, so a player who
+## looked away during the opening card can still read what tonight is.
+func _event_chip() -> String:
+	var id := str(night_event.get("id", NightEvents.CLEAR))
+	if night_event.is_empty() or id == NightEvents.CLEAR:
+		return ""
+	return "  ·  " + str(night_event.get("name", "")).to_upper()
 
 ## Total number of finds in the museum (every delivered item, not just types).
 func _museum_finds() -> int:
@@ -1359,11 +1455,15 @@ func _museum_finds() -> int:
 	return total
 
 func _menu_info() -> Dictionary:
+	var preview := night_event_preview()
 	return {
 		"runs": int(run_stats.get("runs", 0)),
 		"wins": int(run_stats.get("wins", 0)),
 		"types": museum.size(),
 		"finds": _museum_finds(),
+		"tonight": str(preview.get("name", "")),
+		"tonight_id": str(preview.get("id", NightEvents.CLEAR)),
+		"tonight_line": str(preview.get("line", "")),
 	}
 
 func _carry_label(grabber) -> String:
@@ -1591,7 +1691,8 @@ func _strip_name(line: String, buddy_name: String) -> String:
 func _on_player_arrived_pad() -> void:
 	if not running or _run_finalized:
 		return
-	if zone.get_total_value() >= run_quota:
+	if zone.get_total_value() >= run_quota \
+			and (night_event_runner == null or night_event_runner.can_extract()):
 		# The pad Area3D fires before _process sees the player standing on it,
 		# so both paths have to know which mode is running.
 		if endless_mode:
@@ -1614,7 +1715,7 @@ func _on_player_talked() -> void:
 ## number, so it gets its own line built from the same live state.
 func _night_chip_text() -> String:
 	if not endless_mode:
-		return night.chip_text(LEVEL_SCENES.size()) + _contract_chip
+		return night.chip_text(LEVEL_SCENES.size()) + _event_chip() + _contract_chip
 	var text := "CYCLE %d  ·  %s" % [endless_depth, str(endless_plan.get("name", "")).to_upper()]
 	if night != null:
 		if night.stage >= 2:
@@ -1623,7 +1724,7 @@ func _night_chip_text() -> String:
 			text += "  ·  HOUSE AWAKE"
 		if night.chain > 1:
 			text += "  ·  CHAIN %d" % night.chain
-	return text
+	return text + _event_chip()
 
 ## Cash for a banked cycle: the director's haul chain and final-haul bonus, plus
 ## the shop's Bun Idol if it was bought. No ladder streak: a streak is a ladder
@@ -1658,6 +1759,8 @@ func _end_endless_cycle() -> void:
 		if is_instance_valid(b):
 			add_crew_xp(str(b.get("buddy_id")), Crew.award("run_won"), "run_won")
 	last_payout = paid.duplicate(true)
+	if night_event_runner != null and is_instance_valid(night_event_runner):
+		night_event_runner.teardown()
 	_release_claims()
 	_save()
 	hud.set_money(money)
@@ -1704,6 +1807,8 @@ func _end_endless_run(banked: bool) -> void:
 	var record := Endless.record_run(endless_depth, run_total)
 	_endless_summary = true
 	last_payout = paid.duplicate(true)
+	if night_event_runner != null and is_instance_valid(night_event_runner):
+		night_event_runner.teardown()
 	_release_claims()
 	_update_buddy_hud()
 	_save()
@@ -1806,6 +1911,8 @@ func _end_run() -> void:
 	_crew_levelups.clear()
 
 	last_payout = paid.duplicate(true)
+	if night_event_runner != null and is_instance_valid(night_event_runner):
+		night_event_runner.teardown()
 	_release_claims()
 	# The run is over, so the per-frame crew refresh has stopped: bring the
 	# panel up to date here, or it would keep showing the level the buddy had

@@ -411,6 +411,9 @@ func _build_lamps() -> void:
 		light.shadow_enabled = index == 0
 		light.shadow_bias = 0.05
 		light.position = spot + Vector3(0, -0.15, 0)
+		# Named for the night that turns the ceiling off: a room's lamps are the
+		# fixtures a blackout is allowed to touch, and nothing else is.
+		light.add_to_group("night_lamp")
 		add_child(light)
 
 func _build_crates() -> void:

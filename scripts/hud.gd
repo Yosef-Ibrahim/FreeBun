@@ -38,6 +38,15 @@ extends CanvasLayer
 ## code so the HUD scene keeps its current node list.
 var night_chip: Label
 var night_panel: PanelContainer
+## Tonight's twist: the card that is shown once as the night opens, and the live
+## note under the night chip while it is doing something. Both are built the
+## first time they are needed, so a night with nothing drawn costs nothing.
+var _event_card: PanelContainer
+var _event_kicker: Label
+var _event_title: Label
+var _event_line: Label
+var _event_note: Label
+var _event_card_time := 0.0
 ## One experience bar under each crew line, built in code so the HUD scene
 ## keeps its node list.
 var _crew_bars: Dictionary = {}
@@ -64,8 +73,12 @@ func _build_night_chip() -> void:
 	night_panel.theme_type_variation = "Chip"
 	night_panel.anchor_left = 1.0
 	night_panel.anchor_right = 1.0
-	night_panel.offset_top = 104.0
-	night_panel.offset_bottom = 128.0
+	# Below the centre column's objective block on purpose: the objective can be
+	# a long line at the most dramatic moment of the night ("FINAL HAUL - one
+	# last push pays +20% per delivery"), and a right-aligned chip that shares
+	# its row eats the end of it. The chip starts under the objective instead.
+	night_panel.offset_top = 142.0
+	night_panel.offset_bottom = 166.0
 	night_panel.offset_right = -24.0
 	night_panel.offset_left = -24.0
 	night_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -90,6 +103,96 @@ func set_night(text: String) -> void:
 	# The chip hugs its text and stays pinned to the right edge.
 	var width: float = night_panel.get_combined_minimum_size().x
 	night_panel.offset_left = night_panel.offset_right - width
+
+## Tonight's twist, in the game's own voice, the moment the night opens. The
+## card is a plan the player can make, not a trap: it says what is about to
+## happen and how to get through it, and then it gets out of the way.
+func show_night_event(title: String, line: String) -> void:
+	_ensure_event_card()
+	if _event_card == null:
+		return
+	_event_kicker.text = "TONIGHT"
+	_event_title.text = title.to_upper()
+	_event_line.text = line
+	_event_card.visible = true
+	_event_card.modulate.a = 0.0
+	_event_card_time = 11.0
+
+## True while tonight's card still owns the top of the screen. The first-run
+## guide asks this before it says anything: one card at a time, the night's
+## first, the lesson after it.
+func night_card_busy() -> bool:
+	return _event_card_time > 0.0
+
+## The one-line live note under the night chip ("PAD SHUT 12", "CREW PANIC 9").
+## An empty string hides it.
+func set_event_note(text: String) -> void:
+	_ensure_event_note()
+	if _event_note == null:
+		return
+	_event_note.text = text
+	_event_note.visible = text != ""
+
+func _ensure_event_note() -> void:
+	if _event_note != null and is_instance_valid(_event_note):
+		return
+	_event_note = Label.new()
+	_event_note.name = "EventNote"
+	_event_note.theme_type_variation = "Micro"
+	_event_note.add_theme_color_override("font_color", UITheme.BRASS_HI)
+	_event_note.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.05, 0.95))
+	_event_note.add_theme_constant_override("outline_size", 5)
+	_event_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_event_note.anchor_left = 1.0
+	_event_note.anchor_right = 1.0
+	_event_note.offset_left = -420.0
+	_event_note.offset_right = -24.0
+	_event_note.offset_top = 168.0
+	_event_note.offset_bottom = 190.0
+	_event_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_event_note.visible = false
+	add_child(_event_note)
+
+func _ensure_event_card() -> void:
+	if _event_card != null and is_instance_valid(_event_card):
+		return
+	_event_card = PanelContainer.new()
+	_event_card.name = "NightEventCard"
+	_event_card.theme_type_variation = "Card"
+	_event_card.anchor_left = 0.5
+	_event_card.anchor_right = 0.5
+	_event_card.offset_left = -300.0
+	_event_card.offset_right = 300.0
+	_event_card.offset_top = 198.0
+	_event_card.offset_bottom = 198.0
+	_event_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_event_card.visible = false
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	_event_card.add_child(box)
+
+	_event_kicker = Label.new()
+	_event_kicker.theme_type_variation = "Micro"
+	_event_kicker.add_theme_color_override("font_color", UITheme.BRASS)
+	_event_kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_event_kicker)
+
+	_event_title = Label.new()
+	_event_title.theme_type_variation = "Value"
+	_event_title.add_theme_color_override("font_color", UITheme.BONE)
+	_event_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_event_title)
+
+	_event_line = Label.new()
+	_event_line.theme_type_variation = "MonoSmall"
+	_event_line.add_theme_color_override("font_color", UITheme.MUTED)
+	_event_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_event_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_event_line.custom_minimum_size = Vector2(540, 0)
+	box.add_child(_event_line)
+
+	add_child(_event_card)
 
 func _apply_settings() -> void:
 	fps_label.visible = Settings.show_fps
@@ -379,6 +482,14 @@ func _process(delta: float) -> void:
 		item_popup.modulate.a = clampf(item_timer / 0.6, 0.0, 1.0)
 		if item_timer <= 0.0:
 			item_popup.text = ""
+
+	if _event_card_time > 0.0 and _event_card != null and is_instance_valid(_event_card):
+		_event_card_time -= delta
+		_event_card.modulate.a = minf(_event_card.modulate.a + delta * 3.0, 1.0)
+		if _event_card_time < 1.2:
+			_event_card.modulate.a = clampf(_event_card_time / 1.2, 0.0, 1.0)
+		if _event_card_time <= 0.0:
+			_event_card.visible = false
 
 	if energy_note_timer > 0.0:
 		energy_note_timer -= delta
