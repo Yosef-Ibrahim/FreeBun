@@ -33,6 +33,10 @@ func _bake() -> void:
 		count += 1
 
 	for node in level.find_children("*", "StaticBody3D", true, false):
+		# A shelf plank or a bench top is a perch for loot, not an obstacle: it
+		# must not cut the navmesh the crew and the monsters were tuned against.
+		if node.is_in_group("nav_skip"):
+			continue
 		for child in node.get_children():
 			if not (child is CollisionShape3D):
 				continue

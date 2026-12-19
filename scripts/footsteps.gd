@@ -7,6 +7,10 @@ extends Node
 ## players (so overlapping steps never cut each other off) and its own memory of
 ## the last variant it used, so a walk never machine-guns the same sample twice.
 
+## Fires on every stride that actually plays a sample, so the body that owns this
+## emitter can turn a step into a noise event for the monsters that listen.
+signal stepped(crouching: bool, carried_mass: float, speed: float)
+
 @export var step_distance := 2.2
 @export var crouch_mult := 1.7
 @export var walk_volume_db := -18.0
@@ -83,6 +87,7 @@ func _play(crouching: bool, carried_mass: float, speed: float) -> void:
 		db -= 3.0
 	if carried_mass >= carry_mass and not crouching:
 		db += 3.0
+	stepped.emit(crouching, carried_mass, speed)
 	var player: Node = _players[_next]
 	_next = (_next + 1) % _players.size()
 	player.set("stream", stream)

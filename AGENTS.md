@@ -181,7 +181,8 @@ FreeBun/
     loot.gd                # value/integrity/break/carrier/claimed_by + multi-carrier support
     loot_mimic.gd          # "Biting Box": bites its carrier after a delay, then tames
     cart.gd                # towable cart: PD tow force, yaw align, wheel spin, group "cart"
-    monster.gd             # WATCHER/LISTENER/COLLECTOR roles, navmesh pathing, jokes, stun, clay rig
+    monster.gd             # 8 roles with different senses, navmesh pathing, tells, stun, rig
+    night_cast.gd          # the per-night cast: which senses each night puts in the room
     buddy.gd               # FOLLOW/FETCH/CARRY/ASSIST/STAY/DISTRACT/FLEE AI, orders + fear
     museum_hall.gd         # the walkable museum: bays, plinths, plaques, small-finds room
     contracts.gd           # autoload Contracts: the board's offers, the run's job, settlement
@@ -196,7 +197,7 @@ FreeBun/
     sfx.gd                 # autoload Sfx: original WAV SFX (SFX + UI pools)
     audio_director.gd      # autoload AudioDirector: buses, bed, heartbeat, stings
     footsteps.gd           # class Footsteps: stride-driven step variants
-    monster_voice.gd       # class MonsterVoice: 3D breathing + growls
+    monster_voice.gd       # class MonsterVoice: one positional signature per role
     music.gd               # autoload Music: seamless looping WAV tracks + chase intensity
     main_menu.gd           # startup title menu & how-to-play overlay
     settings_menu.gd       # full settings UI + reset defaults/progress
@@ -345,6 +346,53 @@ list short: one row per night, no trees, no tiers.
 - Throw: release + impulse `8 * mass` along camera forward. Drop: release only.
 - `player.speed_multiplier` is set by heavy carry and cart towing; always reset
   to 1.0 on release.
+
+### loot_forge.gd / loot_kit.gd (loot is generated, not placed)
+
+The eight ladder scenes still hold loot nodes, but those nodes are only **slots**:
+a type and a place. `game_manager._spawn_level()` calls `_forge_loot(level)`
+before the mimic swap, which asks `LootForge.populate()` to throw the hand-placed
+bodies away and build real ones from this run's seed.
+
+- **Seed:** `_loot_seed(index)` = `LootForge.night_seed(night, runs, day)`, so a
+  new run (a retry, a new night, a new day) is a new arrangement and the same run
+  rebuilt is the same floor. `FB_LOOT_SEED` overrides it for the evidence harness.
+- **What a piece is:** `LootForge.plan()` picks family, silhouette variant,
+  size, colourway, wear, value, mass and break speed from the seed. `LootKit`
+  builds it from primitives and merges every part into **one ArrayMesh** (one
+  surface per colour), so a generated object is one MeshInstance3D, not fifteen.
+- **Where it stands:** the room's own anchors - `level_dressing.loot_anchors()`
+  (shelf bays, bench tops, the floor under the bench, corners, a floor grid) -
+  then a clearance check against wall/prop rectangles, doorways, the pad, the
+  other loot and a "not boxed in" test. A spot that fails every anchor falls back
+  to the slot the scene used and is counted as `off-anchor` in the log line.
+- **What must not change:** a night's named anchors keep their type (Box, Statue,
+  Golden Scarab, the two heavy pieces), so contracts and the museum's small-finds
+  shelves still work; only plain Vase slots may become a Tool or a Salvage, which
+  keeps the type list at nine names for twelve shelf slots. The night's floor
+  value is calibrated to +5% of the hand-placed scene's value (inside a 6% band),
+  so the saved quota stays honest. `tests/loot_report.tscn` prints the before and
+  after per night.
+- **Endless:** `EndlessLayout.generate()` now prices each piece with its own size,
+  and `endless_level._build_loot()` builds the same generated bodies from that
+  data. The layout stays the source of truth for positions and the cycle's value.
+- **Lazy:** nothing here runs at boot or in the menu. The plan is pure data (so
+  `_level_census()` can price a night before it loads); bodies are built only in
+  `_spawn_level()`.
+
+### The horror look (level_dressing.gd, endless_level.gd)
+
+Both dressers grade the exported colours (`_grade()`: saturation down, cold cast,
+brightness down) and set the same environment: filmic tonemap, exposure ~1.1,
+cold ambient ~0.35 energy, contrast up, saturation 0.66, depth fog, glow only on
+emissives. `_dim_scene_lights()` reaches the scene's own sun and ceiling lamps;
+`_build_lamps()` leaves every second fixture dead and gives the live ones a tight
+range and a steep attenuation. `_build_horror_dressing()` adds grime, damp
+patches, service pipes, dead cables, chains, debris, a collapsed shelf and wall
+marks - all flat mesh, no collision, no shadows, so it never blocks a route or a
+navmesh bake. Generated floors get `_build_grime()` per room and a dead lamp in
+one room in three. Readability is the constraint: the pad beacon, the loot
+albedo and the monster eyes stay brighter than the room on purpose.
 
 ### loot.gd
 - Exports `base_value`, `display_name`, `break_speed`, `required_carriers`;
@@ -1451,3 +1499,72 @@ touched, and endless grants no night rewards.
 - Cart upgrades missing -> `game_manager._spawn_level` calls
   `cart.apply_upgrades(...)` from `[upgrades] cart/cage/lamp`; the shop must
   have purchased them, and they apply on the next run load.
+
+
+## 14. The cast (2026-12-19): eight roles, eight different senses
+
+Every monster answers a different player habit. That is the design rule: if two
+roles can be beaten by the same reflex, one of them is decoration.
+
+| Role | Senses | Tell | Counter |
+|---|---|---|---|
+| WATCHER | sight, LOS ray at the head | spots you with a growl, arms reach | break LOS, crouch behind cover, hide |
+| LISTENER | sound only, blind (`sight_range = 0`) | dry clicks, ears swing, head turns | stand still: it only swings at a noise heard in the last `strike_window` |
+| COLLECTOR | none, scans free loot | sack, gold strap | cage the cart, keep it in your hands |
+| STALKER | carried value and carried mass | sniff glow, eyes light, a wind-up | drop it, bank it, or carry cheap |
+| PATROLLER | sight on a fixed lamp circuit | a lamp sweeping the tight lane | time the route |
+| BRUTE | sound above `charge_min_loudness`, blind | chest ember builds, paws the floor, snort | throw a box elsewhere, or step out of the lane: the lunge cannot correct, and a wall costs it the turn |
+| SWARM | short sight, shared alarm within `pack_alarm_range` | many feet, chittering | break the sightline, hide, funnel it through a door |
+| MIMIC | none until you are close | a crew droid that never moves and calls in a crew voice | order a regroup: real buddies move, this one does not, and it is not on the crew panel |
+
+- **`scripts/night_cast.gd` is the ladder.** `DEFS[night]` is the cast, in order:
+  the first entries fill the level's own bodies at their authored spawn points,
+  and any entry past the level's count is spawned from `monster.tscn` at run
+  start. `cast_for_depth()` does the same for endless floors, `summary(night)`
+  prints the row for docs and probes.
+- `game_manager._assign_monster_roles()` applies the cast and
+  `_dress_monster()` sets role, name, colour, look and connects `tell`.
+  `_prepare_monster_waves()` opens with `NightCast.initial_active(night)` bodies
+  instead of a flat 1. A role change can rebuild the silhouette
+  (`monster._rebuild_look()`); that happens once per run, never at scene load.
+- **Footstep noise exists now** (`player._on_step_noise`, fed by the new
+  `Footsteps.stepped` signal): sprint 24, walk 15, crouch 6, +4 while carrying.
+  Before this the player emitted no step noise at all, so "be quiet" only ever
+  meant "do not talk".
+- **Monsters do not talk.** Name tags, the 96 pt emote bubbles ("hmph",
+  "NOM NOM", "LA LA LA"), the dance and the random trip are gone. A tell is
+  sound, light and pose: `monster.tell(monster, kind)` feeds the HUD and the
+  crew. `_emote()` is kept only as a hook that records `last_tell`.
+- **Signatures** live in `MonsterVoice.PROFILES`, one per role, on the `Monster`
+  bus: listener clicks, brute stomps/snort/charge, swarm skitter/chitter, mimic
+  servo whine and borrowed voice. The WAVs come from `tools/make_audio.py`
+  (`listener_click`, `brute_stomp`, `brute_snort`, `brute_charge`,
+  `swarm_skitter`, `swarm_chitter`, `mimic_hum`, `mimic_call`).
+- **The crew reacts**: buddies fear the brute and the swarm, deliberately ignore
+  the unrevealed mimic (they walk past it), and say "that one hasn't moved once"
+  when they are near it. Distracting a brute throws a 30 m shout, which baits a
+  charge away from the player.
+- `tests/monster_tension_probe.gd` part 2 spawns each new role into the real
+  level and measures it; the numbers it prints (standing still vs walking for the
+  listener, quiet vs loud for the brute, the pack alarm, the regroup order for the
+  mimic) are the evidence that the senses actually differ.
+
+## 15. Repo refresh and Windows release (2026-12-19)
+
+- App icon: `icon.png` (512), `assets/branding/FreeBun_icon_1024.png`, and
+  `assets/branding/freebun.ico` (16-256). The Windows preset embeds the ico
+  (`application/icon="res://assets/branding/freebun.ico"`,
+  `application/modify_resources=true`, `export_path="build/windows/FreeBun.exe"`).
+- All three export presets exclude `tmp/*,build/*,*.patch,feature_profiles/*`;
+  keep scratch harnesses out of the pck. `build/` stays gitignored.
+- Windows release: `--export-release "Windows Desktop" "build/windows/FreeBun.exe"`,
+  then zip `FreeBun/FreeBun.exe` + `FreeBun/README.txt` as
+  `FreeBun-windows-x64.zip` and attach it to the GitHub Release. README links to
+  `releases/latest/download/FreeBun-windows-x64.zip`.
+- Screenshots: `assets/screenshots/{menu,storage,storage_pad,pyramid,archive,greenhouse}.jpg`
+  (1280x720). Previews: `assets/previews/map_1..8.png` (400x225, pad views).
+  Capture harnesses (`tests/look_shots.gd`, `horror_shot.gd`, `cast_shots.gd`)
+  must force a windowed 1280x720 display; headless cannot render.
+- Final check chain: import clean, `monster_tension_probe` and `guide_probe`
+  RESULT OK, 2400-frame headless run clean, exported `FreeBun.exe` boots
+  headless clean. Human playtest of the new look/audio/feel is still pending.

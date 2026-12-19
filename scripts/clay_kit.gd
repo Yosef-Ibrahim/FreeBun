@@ -15,17 +15,31 @@ static func build_buddy(root: MeshInstance3D, rusty: bool, base: Color) -> Dicti
 		return _build_rusty(root, base)
 	return _build_bolt(root, base)
 
-static func build_monster(root: MeshInstance3D, watcher: bool, base: Color,
+## Which silhouette a monster wears. Every kind has a different shape at 30 m
+## in the dark, which is the only information a player gets before it is close.
+enum Kind { WATCHER, LISTENER, BRUTE, SWARM, MIMIC }
+
+static func build_monster(root: MeshInstance3D, kind: int, base: Color,
 		egyptian := false) -> Dictionary:
 	root.mesh = null
 	var rig: Dictionary
-	if watcher:
-		rig = _build_watcher(root, base)
-	else:
-		rig = _build_listener(root, base)
-	_add_tail(root, base, watcher)
-	if egyptian:
-		_add_egyptian(rig, root, watcher)
+	match kind:
+		Kind.LISTENER:
+			rig = _build_listener(root, base)
+		Kind.BRUTE:
+			rig = _build_brute(root, base)
+		Kind.SWARM:
+			rig = _build_swarm(root, base)
+		Kind.MIMIC:
+			rig = _build_mimic(root, base)
+		_:
+			rig = _build_watcher(root, base)
+	# The swarm crawls and the mimic wears a crew droid's shell: neither one
+	# carries the watcher family's tail or tomb regalia.
+	if kind != Kind.SWARM and kind != Kind.MIMIC:
+		_add_tail(root, base, kind == Kind.WATCHER)
+		if egyptian:
+			_add_egyptian(rig, root, kind == Kind.WATCHER)
 	return rig
 
 # ---------------------------------------------------------------- buddies
@@ -325,93 +339,116 @@ static func _build_watcher(root: MeshInstance3D, base: Color) -> Dictionary:
 ## The Listener: squat, blind and all ears, with a round maw of inward teeth and
 ## arms long enough to drag on the floor.
 static func _build_listener(root: MeshInstance3D, base: Color) -> Dictionary:
-	var hide_col := base.darkened(0.42).lerp(Color(0.15, 0.12, 0.15), 0.35)
-	var bone := Color(0.44, 0.39, 0.31)
-	var inner := Color(0.52, 0.19, 0.23)
-	var ink := Color(0.06, 0.03, 0.05)
-	var cream := Color(0.74, 0.70, 0.57)
-	var claw := Color(0.30, 0.26, 0.21)
-	var glow := Color(1.0, 0.68, 0.22)
+	# A thing that lives in a wall and listens. Bone and dirt, not a colour: the
+	# body only keeps a trace of whatever the level tinted it with, so it belongs
+	# to the building instead of standing out of it.
+	var hide_col := Color(0.33, 0.32, 0.29).lerp(base, 0.14)
+	var bone := Color(0.46, 0.43, 0.36)
+	var membrane := Color(0.22, 0.21, 0.20)
+	var ink := Color(0.035, 0.035, 0.035)
+	var tooth := Color(0.58, 0.54, 0.44)
+	var claw := Color(0.24, 0.22, 0.19)
+	var glow := Color(0.86, 0.52, 0.18)
 
-	var left_leg := _pivot(root, "LeftLeg", Vector3(-0.20, -0.42, 0.0))
-	_add(left_leg, _capsule(0.09, 0.26), hide_col, Vector3(0, -0.11, 0.0), Vector3(0, 0, -0.1))
-	_add(left_leg, _sphere(0.085, 0.17, 10, 5), hide_col, Vector3(0, -0.25, 0.0))
-	_add(left_leg, _capsule(0.062, 0.22), hide_col, Vector3(0, -0.36, -0.02))
-	_add(left_leg, _sphere(0.105, 0.21, 12, 6), hide_col, Vector3(0, -0.48, -0.08), Vector3.ZERO, Vector3(1.05, 0.45, 1.8))
+	# Legs: thin and long, bent under a narrow body.
+	var left_leg := _pivot(root, "LeftLeg", Vector3(-0.15, -0.40, 0.0))
+	_add(left_leg, _capsule(0.062, 0.34), hide_col, Vector3(0, -0.15, 0.0), Vector3(0, 0, -0.08))
+	_add(left_leg, _sphere(0.055, 0.11, 8, 4), hide_col, Vector3(0, -0.32, -0.02))
+	_add(left_leg, _capsule(0.045, 0.32), hide_col, Vector3(0, -0.50, 0.03), Vector3(0.2, 0, 0))
+	_add(left_leg, _box(0.11, 0.05, 0.22), hide_col, Vector3(0, -0.68, -0.05))
 	for i in 3:
-		_add(left_leg, _cone(0.024, 0.12), claw, Vector3((i - 1) * 0.06, -0.50, -0.21), Vector3(-1.45, 0, 0), Vector3.ONE, 0.4)
+		_add(left_leg, _cone(0.018, 0.09), claw, Vector3((i - 1) * 0.045, -0.70, -0.17),
+			Vector3(-1.45, 0, 0), Vector3.ONE, 0.4)
+	var right_leg := _pivot(root, "RightLeg", Vector3(0.15, -0.40, 0.0))
+	_add(right_leg, _capsule(0.062, 0.34), hide_col, Vector3(0, -0.15, 0.0), Vector3(0, 0, 0.08))
+	_add(right_leg, _sphere(0.055, 0.11, 8, 4), hide_col, Vector3(0, -0.32, -0.02))
+	_add(right_leg, _capsule(0.045, 0.32), hide_col, Vector3(0, -0.50, 0.03), Vector3(0.2, 0, 0))
+	_add(right_leg, _box(0.11, 0.05, 0.22), hide_col, Vector3(0, -0.68, -0.05))
+	for i in 3:
+		_add(right_leg, _cone(0.018, 0.09), claw, Vector3((i - 1) * 0.045, -0.70, -0.17),
+			Vector3(-1.45, 0, 0), Vector3.ONE, 0.4)
 
-	var right_leg := _pivot(root, "RightLeg", Vector3(0.20, -0.42, 0.0))
-	_add(right_leg, _capsule(0.09, 0.26), hide_col, Vector3(0, -0.11, 0.0), Vector3(0, 0, 0.1))
-	_add(right_leg, _sphere(0.085, 0.17, 10, 5), hide_col, Vector3(0, -0.25, 0.0))
-	_add(right_leg, _capsule(0.062, 0.22), hide_col, Vector3(0, -0.36, -0.02))
-	_add(right_leg, _sphere(0.105, 0.21, 12, 6), hide_col, Vector3(0, -0.48, -0.08), Vector3.ZERO, Vector3(1.05, 0.45, 1.8))
-	for i in 3:
-		_add(right_leg, _cone(0.024, 0.12), claw, Vector3((i - 1) * 0.06, -0.50, -0.21), Vector3(-1.45, 0, 0), Vector3.ONE, 0.4)
-
-	# Squat body, humped back, drooping folds.
-	_add(root, _sphere(0.36, 0.72, 18, 9), hide_col, Vector3(0, -0.02, 0.03), Vector3(-0.10, 0, 0), Vector3(1.08, 0.94, 0.88))
-	_add(root, _sphere(0.25, 0.50, 14, 7), hide_col, Vector3(0, 0.20, 0.17), Vector3.ZERO, Vector3(1.0, 0.78, 1.0))
-	_add(root, _sphere(0.24, 0.48, 14, 7), hide_col.lightened(0.04), Vector3(0, -0.13, -0.20), Vector3.ZERO, Vector3(0.9, 0.66, 0.42), 0.75)
-	for i in 3:
-		_add(root, _torus(0.20, 0.27, 18, 6), hide_col.darkened(0.12), Vector3(0, -0.22 + i * 0.09, 0.02), Vector3(PI * 0.5, 0, 0), Vector3(1.0, 1.0, 0.85), 0.75, false)
+	# A narrow ribbed trunk, hunched over its own hips.
+	_add(root, _sphere(0.30, 0.78, 16, 8), hide_col, Vector3(0, 0.06, 0.04),
+		Vector3(-0.20, 0, 0), Vector3(0.78, 1.18, 0.74))
+	for i in 4:
+		_add(root, _torus(0.155, 0.20, 16, 6), hide_col.darkened(0.10),
+			Vector3(0, -0.10 + i * 0.10, 0.02), Vector3(PI * 0.5 - 0.20, 0, 0),
+			Vector3(0.92, 1.0, 0.76), 0.8, false)
+	# Spines along the back, so a silhouette against a lit wall is wrong.
 	for i in 5:
-		_add(root, _cone(0.034, 0.13), bone, Vector3(0, 0.04 + i * 0.10, 0.26 - i * 0.02), Vector3(0.95, 0, 0), Vector3.ONE, 0.5)
+		_add(root, _cone(0.030, 0.11), bone, Vector3(0, 0.0 + i * 0.09, 0.23 - i * 0.015),
+			Vector3(0.95, 0, 0), Vector3.ONE, 0.5)
 
-	var head := _pivot(root, "Head", Vector3(0, 0.36, -0.04))
-	head.rotation.x = 0.10
-	_add(head, _sphere(0.30, 0.60, 18, 9), hide_col, Vector3(0, 0.24, -0.02), Vector3.ZERO, Vector3(1.12, 0.88, 1.0))
-	# Huge acoustic dish ears with torn notches.
-	var left_ear := _pivot(head, "LeftEar", Vector3(-0.30, 0.30, 0.0))
-	_add(left_ear, _sphere(0.30, 0.60, 14, 7), hide_col, Vector3(-0.09, 0.06, 0), Vector3(0, 0, 0.28), Vector3(0.30, 1.0, 0.95), 0.8)
-	_add(left_ear, _sphere(0.24, 0.48, 12, 6), inner, Vector3(-0.13, 0.06, -0.06), Vector3(0, 0, 0.28), Vector3(0.22, 0.92, 0.80), 0.55, false)
+	# A long, narrow skull tipped forward and to one side.
+	var head := _pivot(root, "Head", Vector3(0, 0.44, -0.06))
+	head.rotation.x = 0.16
+	head.rotation.z = 0.10
+	_add(head, _sphere(0.24, 0.60, 16, 8), hide_col, Vector3(0, 0.20, -0.02),
+		Vector3(0, 0, 0), Vector3(0.72, 1.10, 1.05))
+	_add(head, _box(0.22, 0.20, 0.18), hide_col.darkened(0.05), Vector3(0, 0.02, -0.04),
+		Vector3(0.1, 0, 0))
+	# Ears: long torn membranes lying back along the skull, not round dishes.
+	var left_ear := _pivot(head, "LeftEar", Vector3(-0.16, 0.30, 0.02))
+	_add(left_ear, _sphere(0.26, 0.52, 12, 6), membrane, Vector3(-0.10, 0.02, 0.10),
+		Vector3(0.0, 0.25, 0.55), Vector3(0.22, 1.0, 0.85), 0.85, false)
+	_add(left_ear, _sphere(0.22, 0.44, 10, 5), hide_col.darkened(0.12),
+		Vector3(-0.09, 0.02, 0.09), Vector3(0.0, 0.25, 0.55), Vector3(0.16, 0.95, 0.80), 0.8, false)
 	for i in 3:
-		_add(left_ear, _cone(0.018, 0.10), bone, Vector3(-0.15, 0.36 - i * 0.14, -0.10), Vector3(-1.4, 0, 0.28), Vector3.ONE, 0.45, false)
-	var right_ear := _pivot(head, "RightEar", Vector3(0.30, 0.30, 0.0))
-	_add(right_ear, _sphere(0.30, 0.60, 14, 7), hide_col, Vector3(0.09, 0.06, 0), Vector3(0, 0, -0.28), Vector3(0.30, 1.0, 0.95), 0.8)
-	_add(right_ear, _sphere(0.24, 0.48, 12, 6), inner, Vector3(0.13, 0.06, -0.06), Vector3(0, 0, -0.28), Vector3(0.22, 0.92, 0.80), 0.55, false)
+		_add(left_ear, _cone(0.014, 0.09), bone, Vector3(-0.13, 0.26 - i * 0.12, 0.10),
+			Vector3(-1.4, 0, 0.5), Vector3.ONE, 0.45, false)
+	var right_ear := _pivot(head, "RightEar", Vector3(0.16, 0.30, 0.02))
+	_add(right_ear, _sphere(0.26, 0.52, 12, 6), membrane, Vector3(0.10, 0.02, 0.10),
+		Vector3(0.0, -0.25, -0.55), Vector3(0.22, 1.0, 0.85), 0.85, false)
+	_add(right_ear, _sphere(0.22, 0.44, 10, 5), hide_col.darkened(0.12),
+		Vector3(0.09, 0.02, 0.09), Vector3(0.0, -0.25, -0.55), Vector3(0.16, 0.95, 0.80), 0.8, false)
 	for i in 3:
-		_add(right_ear, _cone(0.018, 0.10), bone, Vector3(0.15, 0.36 - i * 0.14, -0.10), Vector3(-1.4, 0, -0.28), Vector3.ONE, 0.45, false)
+		_add(right_ear, _cone(0.014, 0.09), bone, Vector3(0.13, 0.26 - i * 0.12, 0.10),
+			Vector3(-1.4, 0, -0.5), Vector3.ONE, 0.45, false)
 
-	# Sunken pinpoint eyes, so the pupil pivot still reads.
-	_add(head, _sphere(0.055, 0.11, 10, 5), ink, Vector3(-0.085, 0.40, -0.245), Vector3.ZERO, Vector3(1.0, 0.85, 0.5), 0.9, false)
-	_add(head, _sphere(0.055, 0.11, 10, 5), ink, Vector3(0.085, 0.40, -0.245), Vector3.ZERO, Vector3(1.0, 0.85, 0.5), 0.9, false)
-	var eye_pupil := _pivot(head, "EyePupil", Vector3(0, 0.40, -0.26))
-	_add(eye_pupil, _sphere(0.032, 0.064, 10, 5), glow, Vector3(-0.085, 0, 0), Vector3.ZERO, Vector3(1, 1, 0.6), 0.1, false, 2.2)
-	_add(eye_pupil, _sphere(0.032, 0.064, 10, 5), glow, Vector3(0.085, 0, 0), Vector3.ZERO, Vector3(1, 1, 0.6), 0.1, false, 2.2)
-	_add(head, _box(0.17, 0.045, 0.06), hide_col.darkened(0.3), Vector3(-0.08, 0.44, -0.24), Vector3(0, 0, 0.44), Vector3.ONE, 0.75, false)
-	_add(head, _box(0.17, 0.045, 0.06), hide_col.darkened(0.3), Vector3(0.08, 0.44, -0.24), Vector3(0, 0, -0.44), Vector3.ONE, 0.75, false)
+	# No eyes to look at you with: two sunken slits with a dim ember inside. The
+	# ember is the tell (slice 1), the socket is not a face.
+	_add(head, _box(0.10, 0.05, 0.06), ink, Vector3(-0.075, 0.20, -0.20), Vector3(0, 0, 0.10))
+	_add(head, _box(0.10, 0.05, 0.06), ink, Vector3(0.075, 0.19, -0.20), Vector3(0, 0, -0.10))
+	var eye_pupil := _pivot(head, "EyePupil", Vector3(0, 0.20, -0.21))
+	_add(eye_pupil, _box(0.055, 0.018, 0.02), glow, Vector3(-0.075, 0, 0), Vector3(0, 0, 0.10),
+		Vector3.ONE, 0.2, false, 1.1)
+	_add(eye_pupil, _box(0.045, 0.016, 0.02), glow, Vector3(0.075, -0.01, 0), Vector3(0, 0, -0.10),
+		Vector3.ONE, 0.2, false, 0.9)
 
-	# Round maw with rings of inward teeth.
-	_add(head, _sphere(0.19, 0.38, 16, 8), ink, Vector3(0, 0.04, -0.17), Vector3.ZERO, Vector3(1.25, 0.95, 0.6), 0.9, false)
-	for i in 9:
-		var ang := TAU * float(i) / 9.0
-		_add(head, _cone(0.019, 0.10), cream, Vector3(cos(ang) * 0.14, 0.04 + sin(ang) * 0.095, -0.26), Vector3(PI * 0.5 + 0.5, ang, 0), Vector3.ONE, 0.3, false)
-	var jaw := _pivot(head, "Jaw", Vector3(0, -0.02, -0.22))
-	_add(jaw, _sphere(0.17, 0.34, 14, 7), hide_col, Vector3(0, -0.11, -0.02), Vector3.ZERO, Vector3(1.2, 0.6, 0.9), 0.7)
-	_add(jaw, _sphere(0.14, 0.28, 12, 6), Color(0.26, 0.07, 0.09), Vector3(0, -0.05, -0.07), Vector3.ZERO, Vector3(1.05, 0.42, 0.6), 0.55, false)
-	for i in 9:
-		var ang2 := TAU * float(i) / 9.0
-		_add(jaw, _cone(0.019, 0.10), cream, Vector3(cos(ang2) * 0.12, 0.02, -0.10 + sin(ang2) * 0.05), Vector3(0.3, ang2, 0), Vector3.ONE, 0.3, false)
+	# The seam: a long split down the face with nothing grinning out of it.
+	_add(head, _box(0.022, 0.34, 0.06), ink, Vector3(0, -0.02, -0.215), Vector3(0.06, 0, 0),
+		Vector3.ONE, 0.95, false)
+	_add(head, _box(0.05, 0.30, 0.05), hide_col.darkened(0.18), Vector3(0, -0.02, -0.17),
+		Vector3(0.06, 0, 0), Vector3.ONE, 0.9, false)
+	for i in 2:
+		_add(head, _cone(0.008, 0.05), tooth, Vector3(0.0, 0.10 - float(i) * 0.20, -0.225),
+			Vector3(PI, 0, 0), Vector3.ONE, 0.35, false)
+	var jaw := _pivot(head, "Jaw", Vector3(0, -0.20, -0.16))
+	_add(jaw, _box(0.13, 0.06, 0.14), hide_col.darkened(0.08), Vector3(0, -0.02, -0.04),
+		Vector3(0.08, 0, 0))
 
-	# Long dragging arms with claws.
-	var left_arm := _pivot(root, "LeftArm", Vector3(-0.35, 0.10, 0.0))
-	_add(left_arm, _sphere(0.10, 0.20, 10, 5), hide_col, Vector3(0, 0, 0), Vector3.ZERO, Vector3(1.0, 0.9, 1.0))
-	_add(left_arm, _capsule(0.062, 0.34), hide_col, Vector3(-0.03, -0.18, 0.02), Vector3(0, 0, -0.1))
-	_add(left_arm, _sphere(0.06, 0.12, 10, 5), hide_col, Vector3(-0.05, -0.36, 0.02))
-	_add(left_arm, _capsule(0.05, 0.32), hide_col, Vector3(-0.07, -0.52, 0.0), Vector3(0.08, 0, -0.05))
-	_add(left_arm, _sphere(0.062, 0.124, 10, 5), hide_col, Vector3(-0.09, -0.70, -0.01))
-	for i in 3:
-		_add(left_arm, _cone(0.024, 0.17), claw, Vector3(-0.09 + (i - 1) * 0.05, -0.78, -0.05), Vector3(-0.35, 0, 0.07 * (i - 1)), Vector3.ONE, 0.35)
-
-	var right_arm := _pivot(root, "RightArm", Vector3(0.35, 0.10, 0.0))
-	_add(right_arm, _sphere(0.10, 0.20, 10, 5), hide_col, Vector3(0, 0, 0), Vector3.ZERO, Vector3(1.0, 0.9, 1.0))
-	_add(right_arm, _capsule(0.062, 0.34), hide_col, Vector3(0.03, -0.18, 0.02), Vector3(0, 0, 0.1))
-	_add(right_arm, _sphere(0.06, 0.12, 10, 5), hide_col, Vector3(0.05, -0.36, 0.02))
-	_add(right_arm, _capsule(0.05, 0.32), hide_col, Vector3(0.07, -0.52, 0.0), Vector3(0.08, 0, 0.05))
-	_add(right_arm, _sphere(0.062, 0.124, 10, 5), hide_col, Vector3(0.09, -0.70, -0.01))
-	for i in 3:
-		_add(right_arm, _cone(0.024, 0.17), claw, Vector3(0.09 + (i - 1) * 0.05, -0.78, -0.05), Vector3(-0.35, 0, 0.07 * (i - 1)), Vector3.ONE, 0.35)
+	# Arms long enough to drag, thin enough to look starved.
+	var left_arm := _pivot(root, "LeftArm", Vector3(-0.28, 0.16, 0.0))
+	_add(left_arm, _sphere(0.075, 0.15, 8, 4), hide_col, Vector3.ZERO, Vector3.ZERO,
+		Vector3(0.9, 1.0, 0.9))
+	_add(left_arm, _capsule(0.045, 0.40), hide_col, Vector3(-0.03, -0.22, 0.01), Vector3(0, 0, -0.08))
+	_add(left_arm, _sphere(0.045, 0.09, 8, 4), hide_col, Vector3(-0.05, -0.43, 0.01))
+	_add(left_arm, _capsule(0.036, 0.38), hide_col, Vector3(-0.07, -0.63, -0.01), Vector3(0.08, 0, -0.04))
+	_add(left_arm, _box(0.09, 0.09, 0.06), hide_col, Vector3(-0.08, -0.84, -0.02))
+	for i in 4:
+		_add(left_arm, _capsule(0.012, 0.14), claw,
+			Vector3(-0.08 + (float(i) - 1.5) * 0.03, -0.93, -0.03), Vector3(0.1, 0, 0.05 * float(i) - 0.07))
+	var right_arm := _pivot(root, "RightArm", Vector3(0.28, 0.16, 0.0))
+	_add(right_arm, _sphere(0.075, 0.15, 8, 4), hide_col, Vector3.ZERO, Vector3.ZERO,
+		Vector3(0.9, 1.0, 0.9))
+	_add(right_arm, _capsule(0.045, 0.40), hide_col, Vector3(0.03, -0.22, 0.01), Vector3(0, 0, 0.08))
+	_add(right_arm, _sphere(0.045, 0.09, 8, 4), hide_col, Vector3(0.05, -0.43, 0.01))
+	_add(right_arm, _capsule(0.036, 0.38), hide_col, Vector3(0.07, -0.63, -0.01), Vector3(0.08, 0, 0.04))
+	_add(right_arm, _box(0.09, 0.09, 0.06), hide_col, Vector3(0.08, -0.84, -0.02))
+	for i in 4:
+		_add(right_arm, _capsule(0.012, 0.14), claw,
+			Vector3(0.08 + (float(i) - 1.5) * 0.03, -0.93, -0.03), Vector3(0.1, 0, 0.05 * float(i) - 0.07))
 
 	return {
 		"head": head,
@@ -424,6 +461,225 @@ static func _build_listener(root: MeshInstance3D, base: Color) -> Dictionary:
 		"left_leg": left_leg,
 		"right_leg": right_leg,
 	}
+
+# ------------------------------------------------------------- brute / swarm
+
+## THE BRUTE. A slab of shoulders with the head sunk between them, knuckles near
+## the floor and a spine ridge that reads as a sawtooth against a lit wall. It has
+## no face to read, which is the point: the only thing it tells you is where its
+## weight is going.
+static func _build_brute(root: MeshInstance3D, base: Color) -> Dictionary:
+	var hide_col := Color(0.16, 0.14, 0.13).lerp(base.darkened(0.62), 0.35)
+	var plate := hide_col.lightened(0.06)
+	var bone := Color(0.38, 0.33, 0.26)
+	var ink := Color(0.03, 0.03, 0.03)
+	var ember := Color(1.0, 0.24, 0.10)
+
+	# Legs like pillars, feet flat and wide.
+	var left_leg := _pivot(root, "LeftLeg", Vector3(-0.30, -0.30, 0.0))
+	_add(left_leg, _cylinder(0.17, 0.20, 0.62, 10), hide_col, Vector3(0, -0.28, 0.0))
+	_add(left_leg, _sphere(0.20, 0.40, 10, 5), hide_col, Vector3(0, -0.58, 0.0), Vector3.ZERO, Vector3(1.0, 0.7, 1.0))
+	_add(left_leg, _box(0.40, 0.14, 0.56), hide_col, Vector3(0, -0.70, -0.06))
+	for i in 3:
+		_add(left_leg, _cone(0.03, 0.10), bone, Vector3((i - 1) * 0.11, -0.74, -0.32), Vector3(-1.5, 0, 0), Vector3.ONE, 0.4)
+	var right_leg := _pivot(root, "RightLeg", Vector3(0.30, -0.30, 0.0))
+	_add(right_leg, _cylinder(0.17, 0.20, 0.62, 10), hide_col, Vector3(0, -0.28, 0.0))
+	_add(right_leg, _sphere(0.20, 0.40, 10, 5), hide_col, Vector3(0, -0.58, 0.0), Vector3.ZERO, Vector3(1.0, 0.7, 1.0))
+	_add(right_leg, _box(0.40, 0.14, 0.56), hide_col, Vector3(0, -0.70, -0.06))
+	for i in 3:
+		_add(right_leg, _cone(0.03, 0.10), bone, Vector3((i - 1) * 0.11, -0.74, -0.32), Vector3(-1.5, 0, 0), Vector3.ONE, 0.4)
+
+	# Torso: a wide, hunched slab. Wider than it is deep, so the profile is a wall.
+	_add(root, _sphere(0.46, 0.92, 16, 8), hide_col, Vector3(0, 0.10, 0.04), Vector3(-0.14, 0, 0), Vector3(1.5, 1.15, 0.86))
+	_add(root, _box(0.92, 0.50, 0.52), plate, Vector3(0, 0.16, -0.12), Vector3(-0.12, 0, 0), Vector3.ONE, 0.9)
+	_add(root, _sphere(0.30, 0.60, 12, 6), hide_col, Vector3(0, -0.16, 0.10), Vector3.ZERO, Vector3(1.4, 0.9, 1.0))
+	# Shoulder pads the size of a person's chest.
+	for side in [-1.0, 1.0]:
+		_add(root, _sphere(0.27, 0.54, 12, 6), plate, Vector3(side * 0.60, 0.34, 0.0), Vector3(0, 0, side * 0.30), Vector3(1.15, 0.85, 1.05))
+	# Spine ridge: sawtooth plates, readable at a distance in silhouette.
+	for i in 6:
+		_add(root, _cone(0.055 - i * 0.004, 0.26 - i * 0.02), bone, Vector3(0, 0.30 + i * 0.10, 0.30 - i * 0.02), Vector3(1.15, 0, 0), Vector3.ONE, 0.5)
+	# Chest cavity glow: the tell. Builds through the wind-up, flares on the lunge.
+	_add(root, _sphere(0.14, 0.28, 10, 5), ember, Vector3(0, 0.12, -0.36), Vector3.ZERO, Vector3(1.5, 1.0, 0.5), 0.6, false, 0.35)
+
+	# Head: a low, forward lump with no jaw to speak of. Two ember slits only.
+	var head := _pivot(root, "Head", Vector3(0, 0.46, -0.10))
+	head.rotation.x = 0.22
+	_add(head, _sphere(0.24, 0.48, 14, 7), hide_col, Vector3(0, 0.0, -0.06), Vector3.ZERO, Vector3(1.25, 0.75, 1.0))
+	_add(head, _box(0.40, 0.12, 0.20), hide_col.darkened(0.25), Vector3(0, -0.06, -0.22), Vector3.ZERO, Vector3.ONE, 0.95)
+	for side in [-1.0, 1.0]:
+		_add(head, _box(0.10, 0.035, 0.04), ember, Vector3(side * 0.12, 0.04, -0.24), Vector3(0, 0, side * 0.12), Vector3.ONE, 0.4, false, 0.9)
+		_add(head, _cone(0.035, 0.16), bone, Vector3(side * 0.20, 0.10, -0.10), Vector3(0.4, 0, side * 1.0), Vector3.ONE, 0.45)
+	var eyelid := _pivot(head, "Eyelid", Vector3(0, 0.10, -0.18))
+	_add(eyelid, _box(0.44, 0.06, 0.06), hide_col.darkened(0.3), Vector3(0, 0, 0), Vector3.ZERO, Vector3.ONE, 0.95, false)
+	var jaw := _pivot(head, "Jaw", Vector3(0, -0.10, -0.16))
+	_add(jaw, _sphere(0.14, 0.28, 10, 5), ink, Vector3(0, -0.02, -0.06), Vector3.ZERO, Vector3(1.3, 0.5, 0.7), 0.9, false)
+
+	# Arms down to the knuckles. These are what hit you.
+	var left_arm := _pivot(root, "LeftArm", Vector3(-0.66, 0.28, 0.0))
+	_add(left_arm, _capsule(0.13, 0.44), hide_col, Vector3(0, -0.24, 0.02), Vector3(0.06, 0, 0.04))
+	_add(left_arm, _sphere(0.13, 0.26, 10, 5), hide_col, Vector3(0, -0.48, 0.02))
+	_add(left_arm, _capsule(0.115, 0.44), hide_col, Vector3(0, -0.70, -0.02), Vector3(-0.10, 0, 0.02))
+	_add(left_arm, _sphere(0.16, 0.32, 10, 5), hide_col, Vector3(0, -0.94, -0.06), Vector3.ZERO, Vector3(1.1, 0.9, 1.0))
+	for i in 3:
+		_add(left_arm, _cone(0.032, 0.14), bone, Vector3((i - 1) * 0.08, -1.02, -0.14), Vector3(-1.2, 0, 0), Vector3.ONE, 0.4)
+	var right_arm := _pivot(root, "RightArm", Vector3(0.66, 0.28, 0.0))
+	_add(right_arm, _capsule(0.13, 0.44), hide_col, Vector3(0, -0.24, 0.02), Vector3(0.06, 0, -0.04))
+	_add(right_arm, _sphere(0.13, 0.26, 10, 5), hide_col, Vector3(0, -0.48, 0.02))
+	_add(right_arm, _capsule(0.115, 0.44), hide_col, Vector3(0, -0.70, -0.02), Vector3(-0.10, 0, -0.02))
+	_add(right_arm, _sphere(0.16, 0.32, 10, 5), hide_col, Vector3(0, -0.94, -0.06), Vector3.ZERO, Vector3(1.1, 0.9, 1.0))
+	for i in 3:
+		_add(right_arm, _cone(0.032, 0.14), bone, Vector3((i - 1) * 0.08, -1.02, -0.14), Vector3(-1.2, 0, 0), Vector3.ONE, 0.4)
+
+	return {
+		"head": head,
+		"eyelid": eyelid,
+		"jaw": jaw,
+		"left_arm": left_arm,
+		"right_arm": right_arm,
+		"left_leg": left_leg,
+		"right_leg": right_leg,
+	}
+
+
+## THE SWARM. One of the small ones: low to the floor, six legs, a single
+## horizontal eye slit that catches the light when it turns. It reads as "a lot
+## of them" the moment you see two.
+static func _build_swarm(root: MeshInstance3D, base: Color) -> Dictionary:
+	var hide_col := Color(0.14, 0.13, 0.12).lerp(base.darkened(0.55), 0.30)
+	var chitin := hide_col.lightened(0.10)
+	var ink := Color(0.03, 0.03, 0.03)
+	var ember := Color(1.0, 0.62, 0.22)
+
+	_add(root, _sphere(0.19, 0.38, 12, 6), hide_col, Vector3(0, 0.20, 0.02), Vector3.ZERO, Vector3(1.0, 0.72, 1.35))
+	for i in 3:
+		_add(root, _torus(0.13 - i * 0.012, 0.19 - i * 0.012, 12, 4), chitin, Vector3(0, 0.22, 0.06 + i * 0.11), Vector3(PI * 0.5, 0, 0), Vector3(1.0, 1.0, 0.7), 0.7, false)
+	# Six legs, splayed. Two pivots so monster.gd can scuttle them.
+	var left_leg := _pivot(root, "LeftLeg", Vector3(-0.14, 0.16, 0.0))
+	var right_leg := _pivot(root, "RightLeg", Vector3(0.14, 0.16, 0.0))
+	for i in 3:
+		var z := -0.10 + i * 0.12
+		_add(left_leg, _capsule(0.022, 0.20), ink, Vector3(-0.10, -0.05, z), Vector3(0, 0, 0.9), Vector3.ONE, 0.6)
+		_add(left_leg, _capsule(0.018, 0.16), ink, Vector3(-0.18, -0.13, z), Vector3(0, 0, 0.35), Vector3.ONE, 0.6)
+		_add(right_leg, _capsule(0.022, 0.20), ink, Vector3(0.10, -0.05, z), Vector3(0, 0, -0.9), Vector3.ONE, 0.6)
+		_add(right_leg, _capsule(0.018, 0.16), ink, Vector3(0.18, -0.13, z), Vector3(0, 0, -0.35), Vector3.ONE, 0.6)
+	# Head with one horizontal slit.
+	var head := _pivot(root, "Head", Vector3(0, 0.24, -0.22))
+	_add(head, _sphere(0.12, 0.24, 10, 5), chitin, Vector3(0, 0, 0), Vector3.ZERO, Vector3(1.25, 0.85, 1.1))
+	_add(head, _box(0.20, 0.022, 0.03), ember, Vector3(0, 0.02, -0.10), Vector3.ZERO, Vector3.ONE, 0.4, false, 1.1)
+	for side in [-1.0, 1.0]:
+		_add(head, _cone(0.014, 0.12), ink, Vector3(side * 0.06, 0.06, -0.14), Vector3(-0.5, 0, side * 0.35), Vector3.ONE, 0.6)
+	var jaw := _pivot(head, "Jaw", Vector3(0, -0.04, -0.06))
+	_add(jaw, _cone(0.03, 0.10), ink, Vector3(0, 0, -0.04), Vector3(-1.57, 0, 0), Vector3.ONE, 0.7, false)
+	_add(root, _cone(0.03, 0.26), chitin, Vector3(0, 0.22, 0.26), Vector3(-1.2, 0, 0), Vector3.ONE, 0.7)
+	return {
+		"head": head,
+		"jaw": jaw,
+		"left_leg": left_leg,
+		"right_leg": right_leg,
+	}
+
+
+## THE MIMIC. It copies a crew silhouette, badly. A copy that is a head too
+## tall, hunched over arms that reach past its knees, a head that is a wedge
+## instead of a ball, no mouth to smile with and two dead lamps where the eyes
+## should be. At distance it reads as one of the crew - that is the trick - but
+## nothing about it is friendly up close.
+static func _build_mimic(root: MeshInstance3D, base: Color) -> Dictionary:
+	var shell := base.darkened(0.45)
+	var panel := base.darkened(0.62)
+	var strap := Color(0.16, 0.15, 0.14)
+	var ink := Color(0.05, 0.04, 0.04)
+	var dead := Color(0.30, 0.28, 0.24)
+
+	# Legs: long, thin, knees that bend the wrong way.
+	var left_leg := _pivot(root, "LeftLeg", Vector3(-0.14, -0.30, 0.0))
+	_add(left_leg, _capsule(0.062, 0.40), shell, Vector3(0, -0.20, 0.02), Vector3(-0.18, 0, 0))
+	_add(left_leg, _sphere(0.058, 0.116, 10, 5), shell, Vector3(0, -0.40, -0.03))
+	_add(left_leg, _capsule(0.048, 0.40), shell, Vector3(0, -0.60, 0.04), Vector3(0.22, 0, 0))
+	_add(left_leg, _box(0.13, 0.06, 0.24), panel, Vector3(0, -0.80, -0.06))
+	var right_leg := _pivot(root, "RightLeg", Vector3(0.14, -0.30, 0.0))
+	_add(right_leg, _capsule(0.062, 0.40), shell, Vector3(0, -0.20, 0.02), Vector3(-0.18, 0, 0))
+	_add(right_leg, _sphere(0.058, 0.116, 10, 5), shell, Vector3(0, -0.40, -0.03))
+	_add(right_leg, _capsule(0.048, 0.40), shell, Vector3(0, -0.60, 0.04), Vector3(0.22, 0, 0))
+	_add(right_leg, _box(0.13, 0.06, 0.24), panel, Vector3(0, -0.80, -0.06))
+
+	# A narrow ribbed trunk, too small for the limbs, hunched over the hips.
+	_add(root, _sphere(0.28, 0.72, 16, 8), shell, Vector3(0, 0.10, 0.02),
+		Vector3(-0.24, 0, 0), Vector3(0.86, 1.34, 0.70))
+	for i in 4:
+		_add(root, _torus(0.135, 0.175, 16, 6), panel, Vector3(0, -0.10 + i * 0.11, 0.03),
+			Vector3(PI * 0.5 - 0.24, 0, 0), Vector3(0.90, 1.0, 0.72), 0.7, false)
+	# The one crew thing it kept: a chest panel and a shoulder strap.
+	_add(root, _box(0.20, 0.16, 0.03), panel, Vector3(0, 0.20, -0.19), Vector3(-0.22, 0, 0))
+	_add(root, _box(0.06, 0.50, 0.03), strap, Vector3(0.10, 0.16, -0.17), Vector3(-0.24, 0, 0.28))
+
+	# Arms: past the knees, four fingers, hanging dead.
+	var left_arm := _pivot(root, "LeftArm", Vector3(-0.26, 0.30, 0.0))
+	_add(left_arm, _sphere(0.075, 0.15, 10, 5), shell, Vector3.ZERO, Vector3.ZERO, Vector3(0.9, 1.1, 0.9))
+	_add(left_arm, _capsule(0.048, 0.52), shell, Vector3(-0.03, -0.28, 0.01), Vector3(0, 0, -0.08))
+	_add(left_arm, _sphere(0.048, 0.096, 8, 4), shell, Vector3(-0.05, -0.54, 0.0))
+	_add(left_arm, _capsule(0.038, 0.50), shell, Vector3(-0.07, -0.80, -0.02), Vector3(0.06, 0, -0.03))
+	_add(left_arm, _box(0.10, 0.10, 0.06), shell, Vector3(-0.08, -1.06, -0.03))
+	for i in 4:
+		_add(left_arm, _capsule(0.014, 0.16), dead,
+			Vector3(-0.08 + (float(i) - 1.5) * 0.035, -1.16, -0.04), Vector3(0.1, 0, 0.04 * float(i) - 0.06))
+	var right_arm := _pivot(root, "RightArm", Vector3(0.26, 0.30, 0.0))
+	_add(right_arm, _sphere(0.075, 0.15, 10, 5), shell, Vector3.ZERO, Vector3.ZERO, Vector3(0.9, 1.1, 0.9))
+	_add(right_arm, _capsule(0.048, 0.52), shell, Vector3(0.03, -0.28, 0.01), Vector3(0, 0, 0.08))
+	_add(right_arm, _sphere(0.048, 0.096, 8, 4), shell, Vector3(0.05, -0.54, 0.0))
+	_add(right_arm, _capsule(0.038, 0.50), shell, Vector3(0.07, -0.80, -0.02), Vector3(0.06, 0, 0.03))
+	_add(right_arm, _box(0.10, 0.10, 0.06), shell, Vector3(0.08, -1.06, -0.03))
+	for i in 4:
+		_add(right_arm, _capsule(0.014, 0.16), dead,
+			Vector3(0.08 + (float(i) - 1.5) * 0.035, -1.16, -0.04), Vector3(0.1, 0, 0.04 * float(i) - 0.06))
+
+	# Head: a wedge tipped down, not a ball. No mouth to smile with.
+	var head := _pivot(root, "Head", Vector3(0, 0.52, -0.06))
+	head.rotation.x = 0.30
+	_add(head, _sphere(0.17, 0.34, 14, 7), shell, Vector3(0, 0.06, 0.0),
+		Vector3.ZERO, Vector3(0.78, 1.0, 1.05))
+	_add(head, _box(0.20, 0.10, 0.26), shell, Vector3(0, 0.19, -0.10), Vector3(0.18, 0, 0))
+	_add(head, _box(0.13, 0.05, 0.16), panel, Vector3(0, 0.25, -0.13), Vector3(0.18, 0, 0))
+	# A vertical seam where a mouth would be. Nothing to grin with.
+	_add(head, _box(0.012, 0.16, 0.02), ink, Vector3(0, 0.04, -0.19), Vector3(0, 0, 0.0))
+	# Two dead lamps set wide and high, mismatched, no catchlight.
+	_add(head, _sphere(0.052, 0.104, 10, 5), dead, Vector3(-0.115, 0.14, -0.15),
+		Vector3.ZERO, Vector3(1.0, 1.0, 0.55), 0.25, false)
+	_add(head, _sphere(0.038, 0.076, 10, 5), dead, Vector3(0.10, 0.17, -0.16),
+		Vector3.ZERO, Vector3(1.0, 1.0, 0.55), 0.25, false)
+	_add(head, _sphere(0.020, 0.040, 8, 4), ink, Vector3(-0.115, 0.14, -0.19))
+	_add(head, _sphere(0.016, 0.032, 8, 4), ink, Vector3(0.10, 0.17, -0.19))
+	var eye_pupil := _pivot(head, "EyePupil", Vector3(0, 0.15, -0.20))
+	var jaw := _pivot(head, "Jaw", Vector3(0, -0.02, -0.10))
+	_add(jaw, _box(0.15, 0.05, 0.18), shell, Vector3(0, -0.05, -0.06), Vector3(0.1, 0, 0))
+
+	return {
+		"head": head,
+		"eye_pupil": eye_pupil,
+		"jaw": jaw,
+		"left_arm": left_arm,
+		"right_arm": right_arm,
+		"left_leg": left_leg,
+		"right_leg": right_leg,
+	}
+
+## Kill every emissive part under a body and push the lit ones towards a dull
+## red, so a copied silhouette never glows like the thing it is copying.
+static func _dead_eyes(root: Node3D) -> void:
+	for child in root.get_children():
+		if child is MeshInstance3D:
+			var mesh := child as MeshInstance3D
+			if mesh.material_override is StandardMaterial3D:
+				var mat := mesh.material_override as StandardMaterial3D
+				if mat.emission_enabled:
+					mat.emission_enabled = true
+					mat.albedo_color = Color(0.20, 0.05, 0.05)
+					mat.emission = Color(0.55, 0.06, 0.04)
+					mat.emission_energy_multiplier = 0.12
+		if child.get_child_count() > 0:
+			_dead_eyes(child)
+
 
 # ---------------------------------------------------------------- monster extras
 

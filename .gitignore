@@ -19,6 +19,11 @@ text_editor_themes/
 # Agent and chat helpers
 .freebuff/
 .cloud-attachments/
+tmp/
+*.patch
+__pycache__/
+*.pyc
+vibe_images/
 
 # Screenshots taken by scripts during a test run
 screenshot_*.png

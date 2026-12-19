@@ -133,11 +133,16 @@ static func generate(layout_seed: int, depth: int) -> Dictionary:
 				continue
 			if LOOT_HEAVY.has(name):
 				heavy_budget -= 1
+			# The piece's own size, and a price that follows it: a small crate is
+			# worth less than a big one, and the floor total is still the sum of
+			# what is really lying there.
+			var piece_size := rng.randf_range(0.88, 1.12)
 			loot.append({
 				"name": name,
 				"pos": spot,
 				"yaw": rng.randf_range(-PI, PI),
-				"value": int(round(float(LOOT_VALUE[name]) * value_scale)),
+				"size": piece_size,
+				"value": int(round(float(LOOT_VALUE[name]) * value_scale * piece_size)),
 			})
 
 	var hides: Array = []

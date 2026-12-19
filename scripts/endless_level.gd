@@ -57,11 +57,12 @@ var palette: Dictionary = {}
 func build(lay: Dictionary, plan: Dictionary) -> void:
 	layout = lay
 	name = "EndlessLevel"
-	palette = PALETTES[posmod(int(lay.get("palette", 0)), PALETTES.size())]
+	palette = _graded(PALETTES[posmod(int(lay.get("palette", 0)), PALETTES.size())])
 	_build_environment()
 	_build_shell()
 	_build_lamps()
 	_build_room_dressing()
+	_build_grime()
 	_build_crates()
 	_build_pad()
 	_build_hides()
@@ -69,6 +70,28 @@ func build(lay: Dictionary, plan: Dictionary) -> void:
 	_build_monsters(plan)
 
 # ------------------------------------------------------------------ pieces
+
+## The same grade the hand-built nights get: saturation out, cold cast in, the
+## light dropped. A generated floor is the same building as the eight nights, so
+## it has to be the same darkness.
+const COLD_CAST := Color(0.30, 0.38, 0.52)
+
+func _grade(color: Color, saturation: float, brightness: float) -> Color:
+	var lum := color.get_luminance()
+	var muted := Color(lum, lum, lum).lerp(color, clampf(saturation, 0.0, 1.0))
+	muted = muted.lerp(COLD_CAST, 0.16)
+	return muted.darkened(1.0 - clampf(brightness, 0.0, 1.0))
+
+func _graded(source: Dictionary) -> Dictionary:
+	return {
+		"wall": _grade(source["wall"], 0.44, 0.60),
+		"floor": _grade(source["floor"], 0.42, 0.50),
+		"prop": _grade(source["prop"], 0.58, 0.72),
+		"accent": Color(source["accent"].r * 0.55, source["accent"].g * 0.95,
+			source["accent"].b * 0.72),
+		"lamp": Color(1.0, 0.68, 0.40),
+		"fog": _grade(source["fog"], 0.35, 0.55),
+	}
 
 func _mat(color: Color, rough := 0.9, emit := 0.0) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -83,14 +106,25 @@ func _mat(color: Color, rough := 0.9, emit := 0.0) -> StandardMaterial3D:
 func _build_environment() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = palette["fog"] * 0.4
+	env.background_color = Color(0.03, 0.04, 0.06)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = palette["fog"]
-	env.ambient_light_energy = 0.95
+	env.ambient_light_color = Color(0.38, 0.44, 0.56)
+	env.ambient_light_energy = 1.15
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.10
+	env.glow_enabled = true
+	env.glow_intensity = 0.55
+	env.glow_strength = 1.05
+	env.glow_bloom = 0.02
+	env.glow_hdr_threshold = 1.0
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.12
+	env.adjustment_saturation = 0.66
 	env.fog_enabled = true
 	env.fog_light_color = palette["fog"]
-	env.fog_density = 0.008
-	env.fog_sky_affect = 0.4
+	env.fog_light_energy = 0.6
+	env.fog_density = 0.018
+	env.fog_sky_affect = 0.15
 	var world_env := WorldEnvironment.new()
 	world_env.name = "WorldEnvironment"
 	world_env.environment = env
@@ -99,8 +133,8 @@ func _build_environment() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-58.0, -38.0, 0.0)
-	sun.light_energy = 1.0
-	sun.light_color = palette["lamp"]
+	sun.light_energy = 0.10
+	sun.light_color = Color(0.40, 0.50, 0.70)
 	# No shadow maps on generated floors: they are the first thing to cost
 	# frames under a software renderer, and the lamps already read as light.
 	sun.shadow_enabled = false
@@ -152,15 +186,18 @@ func _build_lamps() -> void:
 	var index := 0
 	for room in layout["rooms"]:
 		var center: Vector3 = room["center"]
+		# One room in three keeps its light off: a floor where every room is lit
+		# is a showroom, not a place you are afraid of.
+		var dead := index % 3 == 1
 		var lamp := SpotLight3D.new()
 		lamp.name = "Lamp%d" % index
 		lamp.position = center + Vector3(0.0, EndlessLayout.WALL_H - 0.9, 0.0)
 		lamp.rotation = Vector3(-PI * 0.5, 0.0, 0.0)
 		lamp.light_color = palette["lamp"]
-		lamp.light_energy = 3.2
-		lamp.spot_range = 12.0
-		lamp.spot_angle = 62.0
-		lamp.spot_angle_attenuation = 0.9
+		lamp.light_energy = 0.0 if dead else 2.6
+		lamp.spot_range = 11.0
+		lamp.spot_angle = 50.0
+		lamp.spot_angle_attenuation = 1.25
 		lamp.shadow_enabled = false
 		add_child(lamp)
 		var shade := MeshInstance3D.new()
@@ -170,7 +207,7 @@ func _build_lamps() -> void:
 		disc.height = 0.24
 		disc.radial_segments = 12
 		shade.mesh = disc
-		shade.material_override = fixture_mat
+		shade.material_override = fixture_mat if not dead else _mat(palette["wall"].darkened(0.6), 0.8)
 		shade.position = center + Vector3(0.0, EndlessLayout.WALL_H - 0.62, 0.0)
 		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(shade)
@@ -279,8 +316,9 @@ func _dress_room(room: Dictionary, rng: RandomNumberGenerator) -> void:
 	var sconce_light := OmniLight3D.new()
 	sconce_light.position = center + Vector3(0.0, 2.3, -(half_z - 0.6))
 	sconce_light.light_color = palette["lamp"]
-	sconce_light.light_energy = 0.55
-	sconce_light.omni_range = 5.0
+	sconce_light.light_energy = 0.60
+	sconce_light.omni_range = 5.6
+	sconce_light.omni_attenuation = 1.6
 	sconce_light.shadow_enabled = false
 	add_child(sconce_light)
 
@@ -383,32 +421,71 @@ func _build_pad() -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(EndlessLayout.PAD_SIZE, 0.04, EndlessLayout.PAD_SIZE)
 	disc.mesh = mesh
-	disc.material_override = _mat(palette["accent"], 0.4, 1.4)
+	# A dim plate, not a lamp: green enough to find from across a dark floor,
+	# dark enough that it does not light the room it stands in.
+	var plate_mat := StandardMaterial3D.new()
+	plate_mat.albedo_color = Color(0.10, 0.26, 0.16)
+	plate_mat.roughness = 0.94
+	plate_mat.emission_enabled = true
+	plate_mat.emission = Color(0.10, 0.42, 0.22)
+	plate_mat.emission_energy_multiplier = 0.55
+	disc.material_override = plate_mat
 	disc.position = Vector3(0.0, 0.03, 0.0)
 	pad.add_child(disc)
+	# A scuffed frame around the plate.
+	var frame_mat := _mat(Color(0.24, 0.25, 0.24), 0.8)
+	var half := EndlessLayout.PAD_SIZE * 0.5 + 0.05
+	for side in 4:
+		var yaw := float(side) * PI * 0.5
+		var offset := Vector3(sin(yaw), 0.0, cos(yaw)) * half
+		var strip := MeshInstance3D.new()
+		var strip_mesh := BoxMesh.new()
+		strip_mesh.size = Vector3(EndlessLayout.PAD_SIZE + 0.4, 0.10, 0.30)
+		strip.mesh = strip_mesh
+		strip.material_override = frame_mat
+		strip.position = offset + Vector3(0.0, 0.02, 0.0)
+		strip.rotation.y = yaw
+		strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pad.add_child(strip)
 
 	# The beacon: a light column you can see over the walls from across the
 	# floor, which is how a generated map stays navigable without a minimap.
 	var beacon := OmniLight3D.new()
 	beacon.name = "Beacon"
-	beacon.position = Vector3(0.0, 2.4, 0.0)
+	beacon.position = Vector3(0.0, 0.9, 0.0)
 	beacon.light_color = palette["accent"]
-	beacon.light_energy = 2.2
-	beacon.omni_range = 11.0
+	beacon.light_energy = 0.55
+	beacon.omni_range = 5.0
+	beacon.omni_attenuation = 1.9
 	beacon.shadow_enabled = false
 	pad.add_child(beacon)
 
-	var post_mat := _mat(palette["accent"], 0.5, 0.8)
+	# Low corner studs instead of four tall glowing posts: markers, not lamps.
+	var post_mat := _mat(Color(0.24, 0.25, 0.24), 0.75)
+	var tip_mat := _mat(palette["accent"], 0.4, 0.9)
 	for corner in [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(-1, 0, 1), Vector3(1, 0, 1)]:
 		var post := MeshInstance3D.new()
-		var post_mesh := BoxMesh.new()
-		post_mesh.size = Vector3(0.16, 1.6, 0.16)
+		var post_mesh := CylinderMesh.new()
+		post_mesh.top_radius = 0.10
+		post_mesh.bottom_radius = 0.13
+		post_mesh.height = 0.34
+		post_mesh.radial_segments = 8
 		post.mesh = post_mesh
 		post.material_override = post_mat
-		post.position = corner * Vector3(EndlessLayout.PAD_SIZE * 0.5, 0.8,
-			EndlessLayout.PAD_SIZE * 0.5)
-		post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		post.position = corner * Vector3(EndlessLayout.PAD_SIZE * 0.5 + 0.1, 0.17,
+			EndlessLayout.PAD_SIZE * 0.5 + 0.1)
 		pad.add_child(post)
+		var tip := MeshInstance3D.new()
+		var tip_mesh := CylinderMesh.new()
+		tip_mesh.top_radius = 0.055
+		tip_mesh.bottom_radius = 0.055
+		tip_mesh.height = 0.03
+		tip_mesh.radial_segments = 8
+		tip.mesh = tip_mesh
+		tip.material_override = tip_mat
+		tip.position = corner * Vector3(EndlessLayout.PAD_SIZE * 0.5 + 0.1, 0.35,
+			EndlessLayout.PAD_SIZE * 0.5 + 0.1)
+		pad.add_child(tip)
 
 	add_child(pad)
 
@@ -423,26 +500,20 @@ func _build_hides() -> void:
 		hide.add_to_group("hide_spots")
 		add_child(hide)
 
+## The generated floor's loot is built the same way the ladder's is: the layout
+## says where a piece stands and what it is worth, LootForge decides what it
+## looks like. Nothing here is a fixed scene any more.
 func _build_loot() -> void:
+	var specs := LootForge.endless_specs(layout["loot"], int(layout["seed"]) + int(layout["depth"]) * 977)
 	var index := 0
-	for entry in layout["loot"]:
-		var loot_name := str(entry["name"])
-		if not LOOT_SCENES.has(loot_name):
-			continue
-		var body = LOOT_SCENES[loot_name].instantiate()
+	for spec in specs:
+		var entry: Dictionary = layout["loot"][index]
+		var body := LootForge.body_for(spec)
 		body.name = "Loot%d" % index
-		index += 1
 		body.position = entry["pos"]
 		body.rotation.y = float(entry["yaw"])
-		# The value is priced once, here, from the depth: the pad, the quota and
-		# the summary all read the body, so they cannot disagree.
-		body.set("base_value", int(entry["value"]))
-		body.set("display_name", loot_name)
-		body.collision_layer = 4
-		body.collision_mask = 3
-		body.contact_monitor = true
-		body.max_contacts_reported = 4
 		add_child(body)
+		index += 1
 
 func _build_monsters(plan: Dictionary) -> void:
 	var speed_mult := float(plan.get("speed", 1.0))
@@ -465,3 +536,92 @@ func _build_monsters(plan: Dictionary) -> void:
 		monster.add_to_group("monster")
 		add_child(monster)
 		index += 1
+
+# ------------------------------------------------------------------ grime
+
+## The generated floor gets the same kind of wear the hand-built nights do: what
+## the floor soaked up, damp running down the walls, a dead cable, debris that
+## fell and stayed down, and marks nobody painted. Seeded from the floor, so the
+## same seed wears the same way.
+func _build_grime() -> void:
+	var grime := Color(0.085, 0.085, 0.08)
+	var damp := Color(0.10, 0.11, 0.11)
+	var cable := Color(0.07, 0.07, 0.08)
+	var ink := Color(0.05, 0.05, 0.055)
+	var room_index := 0
+	for room in layout["rooms"]:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = int(layout["seed"]) * 541 + room_index * 1237 + int(layout["depth"]) * 17
+		var center: Vector3 = room["center"]
+		var half_x := EndlessLayout.ROOM_W * 0.5 - 1.2
+		var half_z := EndlessLayout.ROOM_D * 0.5 - 1.2
+		# What the floor soaked up.
+		for i in 2:
+			var p := center + Vector3(rng.randf_range(-half_x, half_x), 0.026,
+				rng.randf_range(-half_z, half_z))
+			_add_grime_box(Vector3(rng.randf_range(1.2, 3.2), 0.008, rng.randf_range(0.9, 2.2)),
+				p, rng.randf() * TAU, grime if i == 0 else damp)
+		# Damp down a wall.
+		var side := rng.randi_range(0, 3)
+		var h := rng.randf_range(1.0, 2.4)
+		var y := h * 0.5 + 0.2
+		var w := rng.randf_range(0.9, 2.4)
+		var p2 := center
+		var size := Vector3(w, h, 0.02)
+		match side:
+			0:
+				p2 = center + Vector3(rng.randf_range(-half_x, half_x), y,
+					-EndlessLayout.ROOM_D * 0.5 + 0.32)
+			1:
+				p2 = center + Vector3(rng.randf_range(-half_x, half_x), y,
+					EndlessLayout.ROOM_D * 0.5 - 0.32)
+			2:
+				p2 = center + Vector3(-EndlessLayout.ROOM_W * 0.5 + 0.32, y,
+					rng.randf_range(-half_z, half_z))
+				size = Vector3(0.02, h, w)
+			_:
+				p2 = center + Vector3(EndlessLayout.ROOM_W * 0.5 - 0.32, y,
+					rng.randf_range(-half_z, half_z))
+				size = Vector3(0.02, h, w)
+		_add_grime_box(size, p2, 0.0, damp.darkened(rng.randf_range(0.0, 0.2)))
+		# A dead cable out of the ceiling.
+		var at := center + Vector3(rng.randf_range(-half_x, half_x), 0.0,
+			rng.randf_range(-half_z, half_z))
+		var drop := rng.randf_range(0.9, 2.0)
+		var cord := MeshInstance3D.new()
+		var cord_mesh := CylinderMesh.new()
+		cord_mesh.top_radius = 0.018
+		cord_mesh.bottom_radius = 0.018
+		cord_mesh.height = drop
+		cord_mesh.radial_segments = 5
+		cord.mesh = cord_mesh
+		cord.material_override = _mat(cable, 0.9)
+		cord.position = Vector3(at.x, EndlessLayout.WALL_H - drop * 0.5, at.z)
+		cord.rotation = Vector3(rng.randf_range(-0.12, 0.12), 0.0, rng.randf_range(-0.12, 0.12))
+		cord.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(cord)
+		# Debris that fell and stayed down.
+		for i in 2:
+			var p3 := center + Vector3(rng.randf_range(-half_x, half_x), 0.0,
+				rng.randf_range(-half_z, half_z))
+			_add_grime_box(Vector3(rng.randf_range(0.2, 0.5), 0.05, rng.randf_range(0.14, 0.3)),
+				Vector3(p3.x, 0.05, p3.z), rng.randf() * TAU,
+				palette["prop"].darkened(0.5))
+		# Marks nobody painted.
+		var wall_z := center.z - (EndlessLayout.ROOM_D * 0.5 - 0.30)
+		for k in 3:
+			_add_grime_box(Vector3(0.02, 0.4 + float(k) * 0.2, 0.02),
+				Vector3(center.x + rng.randf_range(-2.5, 2.5) + float(k) * 0.13,
+					rng.randf_range(1.1, 2.2), wall_z), 0.25, ink)
+		room_index += 1
+
+func _add_grime_box(size: Vector3, pos: Vector3, yaw: float, color: Color) -> void:
+	var node := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	node.mesh = mesh
+	node.material_override = _mat(color, 1.0)
+	node.position = pos
+	node.rotation.y = yaw
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)

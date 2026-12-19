@@ -36,3 +36,7 @@ All assets in FreeBun are original, or third-party under a license that allows t
 ## Branding
 - `icon.png` (512x512) and `assets/branding/FreeBun_icon_1024.png` are original artwork created for FreeBun (clay-toy bunny mascot with a golden scarab). No third-party characters or assets are used. CC0 / Original.
 
+## Fonts
+- `assets/fonts/SpaceGrotesk.ttf` and `assets/fonts/JetBrainsMono.ttf` - SIL Open Font License 1.1, see the `OFL-*.txt` files beside them.
+- `assets/fonts/NotoKufiArabic.ttf` - Noto Kufi Arabic (variable), Copyright 2022 The Noto Project Authors, SIL Open Font License 1.1, see `assets/fonts/OFL-NotoKufiArabic.txt`. Used for the Arabic lines in the opening story and the first night's hints.
+

@@ -9,6 +9,8 @@ const ENDLESS_LEVEL := preload("res://scripts/endless_level.gd")
 const CART_SCENE := preload("res://scenes/cart.tscn")
 const MIMIC_SCENE := preload("res://scenes/loot/loot_mimic.tscn")
 const COLLECTOR_SCENE := preload("res://scenes/monster/monster.tscn")
+const OPENING_STORY := preload("res://scenes/ui/opening_story.tscn")
+const FIRST_RUN_GUIDE := preload("res://scenes/ui/first_run_guide.tscn")
 const WAVE_FIRST_DELAY := 45.0
 const WAVE_MIN_INTERVAL := 65.0
 const WAVE_MAX_INTERVAL := 95.0
@@ -118,6 +120,8 @@ var last_payout: Dictionary = {}
 var last_contract: Dictionary = {}
 ## Loot census per level index, built once per level and reused.
 var _census_cache: Dictionary = {}
+## What the last generated floor held, for the probes and the summary.
+var last_loot_report: Dictionary = {}
 ## Where the player was standing before they walked into the contract room.
 var _board_return: Dictionary = {}
 var _board_in := false
@@ -134,6 +138,9 @@ var _wave_gap := 1.0
 var _monster_sight_mult := 1.0
 var _monster_queue: Array = []
 var _monsters_active := 0
+## Tonight's cast, as assigned: kept for the HUD, the crew and the probes.
+var _cast_roles: Array = []
+var _cast_tension := 0.0
 var monsters_total := 0
 var _collector_spawned := false
 ## Per-night rule, pressure curve and haul chain (see night_director.gd).
@@ -156,10 +163,19 @@ var _cycle_closing := false
 ## a run from there starts a fresh descent instead of the ladder.
 var _endless_summary := false
 
+# --- onboarding ----------------------------------------------------------
+## The opening story and the first night's hints. Both are instantiated the
+## first time they are needed, never while the level is still assembling.
+var opening_story
+var first_run_guide
+
 func _ready() -> void:
 	for id in Upgrades.DEFS:
 		upgrades[id] = 0
 	_load_save()
+	# Before anything in this build can write the save, so "no file yet" still
+	# means "this player has never launched the game".
+	OnboardingState.begin()
 	# Endless mode survives the scene reload through the autoload, the same way
 	# the ladder survives it through the save. The generated floor is built in
 	# _spawn_level and only there, so a ladder run pays nothing for the mode.
@@ -271,6 +287,8 @@ func _ready() -> void:
 	settings_menu.back_requested.connect(_on_settings_back)
 	settings_menu.progress_reset.connect(_on_progress_reset)
 
+	_install_onboarding()
+
 	hud.set_money(money)
 	hud.set_quota(run_quota)
 	hud.set_difficulty(Difficulty.name_of(difficulty_mode), bool(_run_plan.get("adapted", false)))
@@ -345,10 +363,15 @@ func _start_run() -> void:
 				hud.show_item("CONTRACT: %s  (+$%d)" % [str(job.get("text", "")), int(job.get("bonus", 0))])
 	hud.show_subtitle("Buddies: [Z] Fetch aim  ·  [X] Stay  ·  [C] Distract  ·  [V] Regroup")
 	_begin_tutorial()
+	_guide_on_run_start()
 
 # ---------------------------------------------------------------- tutorial
 
 func _begin_tutorial() -> void:
+	# The first night is taught by `first_run_guide`; this three-step line is
+	# only the replayable fallback for a save that has already played.
+	if _guide_teaches():
+		return
 	_tutorial_step = -1
 	_tutorial_time = 0.0
 	if Settings.tutorial_seen or hud == null:
@@ -405,11 +428,34 @@ func _spawn_level() -> void:
 	cart.global_position = Vector3(8.0, 0.05, 15.0)
 	cart.apply_upgrades(int(upgrades.get("cart", 0)), int(upgrades.get("cage", 0)) > 0,
 		int(upgrades.get("lamp", 0)) > 0)
+	# The loot is built here, on the frame the run starts, from this run's seed:
+	# the hand-placed bodies in the scene are only slots. Same seed, same floor.
+	_forge_loot(level)
 	var baker := NAV_BAKER.new()
 	baker.name = "NavBaker"
 	level.add_child(baker)
 	_apply_modifier_to_level(level)
 	_place_mimic(level)
+
+## This run's loot seed. A new run (a new attempt, a new night, a new day) is a
+## new arrangement; the same run rebuilt is the same floor. FB_LOOT_SEED is a
+## test hook so the evidence harness can hold the seed still across two runs.
+func _loot_seed(index: int) -> int:
+	var forced := OS.get_environment("FB_LOOT_SEED")
+	if forced != "":
+		return int(forced) + index * 7919
+	return LootForge.night_seed(index, int(run_stats.get("runs", 0)), _today_index())
+
+## Rebuilds a night's loot from the seed and prints what the floor is worth, so a
+## balance change is visible in the log rather than felt two nights later.
+func _forge_loot(level: Node3D) -> void:
+	var seed_value := _loot_seed(level_index)
+	var report := LootForge.populate(level, level_index, seed_value)
+	print("LOOT  night %d seed %d  %d pieces  floor $%d (baseline $%d)  anchors %d  off-anchor %d  %s" % [
+		level_index + 1, seed_value, int(report.get("count", 0)), int(report.get("value", 0)),
+		int(report.get("baseline", 0)), int(report.get("anchors", 0)),
+		int(report.get("off_anchor", 0)), str(report.get("kinds", {}))])
+	last_loot_report = report
 
 ## Builds the generated floor for this cycle. Everything here happens on the
 ## frame an endless run starts: no geometry exists at boot, in the menu, or in a
@@ -786,9 +832,14 @@ func _prepare_monster_waves() -> void:
 	_monsters_active = 0
 	_monster_queue.clear()
 	_collector_spawned = false
+	var opening := WAVE_INITIAL_ACTIVE
+	if endless_mode:
+		opening = mini(monsters.size(), maxi(1, int(endless_plan.get("monsters", 2)) / 2))
+	else:
+		opening = maxi(opening, NightCast.initial_active(level_index))
 	for i in monsters.size():
 		var m = monsters[i]
-		if i < WAVE_INITIAL_ACTIVE:
+		if i < opening:
 			_monsters_active += 1
 			if m.has_method("is_chasing"):
 				m.visible = true
@@ -800,34 +851,102 @@ func _prepare_monster_waves() -> void:
 	if hud != null and hud.has_method("set_threat"):
 		hud.set_threat(_monsters_active, monsters_total)
 
-## The roster stays the same monsters; one of them gets the job of hunting the
-## loot you carry and one gets a patrol. Tension is the night index, so night 1
-## is forgiving and the last nights are not.
+## Tonight's cast, from the ladder table in `night_cast.gd`. Every night hands
+## the room a different set of senses instead of the same two jobs with a bigger
+## number on them; the level keeps its own spawn points for the bodies it owns and
+## anything past that is spawned from the same scene at run start.
+##
+## This runs once per run, from `_prepare_monster_waves`, and never from a scene
+## load: a role change can rebuild a silhouette, and a rebuild while the level is
+## still being assembled is exactly what starved the chase probe before.
 func _assign_monster_roles() -> void:
 	var tension := clampf(float(level_index) / float(maxi(LEVEL_SCENES.size() - 2, 1)), 0.0, 1.0)
 	if endless_mode:
 		# A generated floor has no night number: depth is the pressure.
 		tension = clampf(float(endless_depth - 1) / 10.0, 0.0, 1.0)
 	tension = clampf(tension + 0.08 * float(maxi(difficulty_mode - 1, 0)), 0.0, 1.0)
-	var watchers: Array = []
+	var cast: Array = NightCast.cast_for_depth(endless_depth, maxi(monsters.size(), 2))
+	if not endless_mode:
+		cast = NightCast.cast_for(level_index)
+	_cast_tension = tension
+	_cast_roles = cast
+	var live: Array = []
 	for m in monsters:
-		if not is_instance_valid(m):
-			continue
-		if int(m.get("role")) == 0:
-			watchers.append(m)
-	if watchers.is_empty():
-		return
-	var jobs := [3, 4]  # Monster.Role.STALKER, then PATROLLER
-	for i in watchers.size():
-		if i >= jobs.size():
+		if is_instance_valid(m):
+			live.append(m)
+	for i in mini(live.size(), cast.size()):
+		_dress_monster(live[i], cast[i], tension)
+	# A cast bigger than the level's own roster brings the extra bodies in.
+	for i in range(live.size(), cast.size()):
+		var level := _level_node()
+		if level == null:
 			break
-		var m = watchers[i]
-		m.call("assign_role", int(jobs[i]), tension)
-		if int(jobs[i]) == 3:
-			if not m.interest_started.is_connected(_on_monster_interest_started):
-				m.interest_started.connect(_on_monster_interest_started)
-			if not m.interest_lost.is_connected(_on_monster_interest_lost):
-				m.interest_lost.connect(_on_monster_interest_lost)
+		var extra = COLLECTOR_SCENE.instantiate()
+		level.add_child(extra)
+		monsters.append(extra)
+		live.append(extra)
+		_dress_monster(extra, cast[i], tension)
+
+## Give one body its night job: role, name, colour, and the signals the HUD and
+## the crew need from it.
+func _dress_monster(m, entry: Dictionary, tension: float) -> void:
+	if m == null or not is_instance_valid(m):
+		return
+	var role_id := int(entry.get("role", 0))
+	m.set("display_name", str(entry.get("name", "MONSTER")))
+	m.set("body_color", entry.get("color", Color(0.4, 0.2, 0.2)))
+	m.set("look", int(entry.get("look", 0)))
+	m.call("assign_role", role_id, tension)
+	if role_id == NightCast.STALKER:
+		if not m.interest_started.is_connected(_on_monster_interest_started):
+			m.interest_started.connect(_on_monster_interest_started)
+		if not m.interest_lost.is_connected(_on_monster_interest_lost):
+			m.interest_lost.connect(_on_monster_interest_lost)
+	if not m.tell.is_connected(_on_monster_tell):
+		m.tell.connect(_on_monster_tell)
+
+func _level_node() -> Node:
+	if zone != null and is_instance_valid(zone) and zone.get_parent() != null:
+		return zone.get_parent()
+	return $LevelRoot.get_child(0) if $LevelRoot.get_child_count() > 0 else null
+
+## The tells the player should hear about without being told what to do: the
+## brute winding up, the mimic calling out, a listener giving up on you.
+func _on_monster_tell(monster, kind: String) -> void:
+	if monster == null or not is_instance_valid(monster):
+		return
+	match kind:
+		"windup":
+			AudioDirector.duck(2.2)
+			if hud != null:
+				hud.show_subtitle("Something enormous shifts its weight.")
+		"charge":
+			AudioDirector.duck(1.4)
+			_shake_camera(0.35)
+		"wall":
+			if hud != null:
+				hud.show_subtitle("%s hits the wall and stays down." % str(monster.get("display_name")))
+		"call":
+			if hud != null:
+				hud.show_subtitle("A crew voice calls out from a room you did not clear.")
+		"reveal":
+			AudioDirector.duck(2.6)
+			_shake_camera(0.5)
+			if hud != null:
+				hud.show_subtitle("That was not one of yours.")
+			for b in buddies:
+				if is_instance_valid(b) and b.has_method("shout"):
+					b.call("shout", "That's not us! That was never us!")
+					break
+		"lost":
+			if hud != null and int(monster.get("role")) == NightCast.LISTENER:
+				hud.show_subtitle("%s stops listening." % str(monster.get("display_name")))
+		_:
+			pass
+
+func _shake_camera(amount: float) -> void:
+	if player != null and is_instance_valid(player) and player.has_method("shake"):
+		player.call("shake", amount)
 
 func _on_monster_interest_started(monster, what: String) -> void:
 	if hud != null:
@@ -1897,20 +2016,13 @@ func _on_contract_board_back() -> void:
 func _level_census(index: int) -> Dictionary:
 	if _census_cache.has(index):
 		return _census_cache[index]
-	var census := {"total": 0, "value": 0, "heavy": 0, "counts": {}}
 	var scene: PackedScene = LEVEL_SCENES[clampi(index, 0, LEVEL_SCENES.size() - 1)]
 	var level := scene.instantiate()
-	for node in level.find_children("*", "", true, false):
-		if not node.has_method("get_value"):
-			continue
-		var key := str(node.get("display_name"))
-		var counts: Dictionary = census["counts"]
-		counts[key] = int(counts.get(key, 0)) + 1
-		census["total"] = int(census["total"]) + 1
-		census["value"] = int(census["value"]) + int(node.get_value())
-		if int(node.get("required_carriers")) > 1:
-			census["heavy"] = int(census["heavy"]) + 1
+	var slots := LootForge.slots_of(level)
 	level.free()
+	# The floor a run will actually hold: the generated plan for this night's
+	# seed, not the scene's placeholder bodies.
+	var census := LootForge.census(LootForge.plan(index, _loot_seed(index), slots))
 	_census_cache[index] = census
 	return census
 
@@ -2236,3 +2348,54 @@ func _backup_save() -> void:
 		return
 	dst.store_buffer(data)
 	dst.close()
+
+# ------------------------------------- onboarding: the story and the first night
+# The opening story plays once, over the live menu, and the first night's hints
+# are taught once by `first_run_guide.tscn`. Both are built the first time they
+# are needed and never during a scene load, and neither touches progress: their
+# memory lives in the save's own `[intro]`/`[guide]` sections through
+# `OnboardingState`, which is the only thing that reads or writes those keys.
+
+func _install_onboarding() -> void:
+	if Settings.start_in_menu and not OnboardingState.intro_seen():
+		# Deferred so it lands after _ready has opened the menu: the story is
+		# drawn over the real level through the real menu camera.
+		call_deferred("_play_opening", false)
+	if OnboardingState.is_fresh() and not endless_mode and level_index == 0:
+		# A brand new profile's first night: boxes where the player is walking,
+		# and a listener awake first so the first lesson is "be quiet".
+		FirstNightStaging.stage(self)
+	main_menu.story_requested.connect(func() -> void: _play_opening(true))
+
+func _play_opening(from_menu: bool) -> void:
+	if opening_story != null and is_instance_valid(opening_story):
+		return
+	opening_story = OPENING_STORY.instantiate()
+	opening_story.start_on_finish = not from_menu
+	add_child(opening_story)
+	opening_story.finished.connect(_on_opening_finished)
+
+func _on_opening_finished(start_run: bool) -> void:
+	OnboardingState.mark_intro_seen()
+	opening_story = null
+	if start_run:
+		# The last card hands over the game, not a menu.
+		_on_menu_play()
+
+## True when this run is the one the hints are for. The three-step line tutorial
+## steps aside for it: the guide is the same lesson, said when it matters.
+func _guide_teaches() -> bool:
+	if endless_mode or not Settings.show_hints:
+		return false
+	if Settings.tutorial_seen:
+		return false
+	return not OnboardingState.guide_done()
+
+func _guide_on_run_start() -> void:
+	if not _guide_teaches():
+		return
+	if first_run_guide == null or not is_instance_valid(first_run_guide):
+		first_run_guide = FIRST_RUN_GUIDE.instantiate()
+		add_child(first_run_guide)
+	first_run_guide.setup(self)
+	first_run_guide.begin_run()

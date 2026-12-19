@@ -1964,3 +1964,79 @@ is rewritten.
   written and compared, and the ladder/museum/contracts/crew still intact.
 - The full probe sweep, the import, the Windows export and the exported build
   are re-run on the final tree (see the report for RESULT lines).
+
+
+## 2026-12-19 - Horror slice 1: monsters that sense differently
+
+- The ladder no longer reuses two jobs. `scripts/night_cast.gd` gives every night
+  its own cast, and the cast changes the *kind* of threat rather than its speed:
+  1 sight+sound, 2 sight+sound with a longer ear, 3 +value hunter,
+  4 +patroller and brute, 5 +swarm, 6 +mimic, 7 the three that punish a full
+  haul (still exactly three bodies, so the measured $628 night-7 quota stands),
+  8 everything at once.
+- Four new behaviours, each with a readable tell and a real counter:
+  listener (blind, sound only, beaten by standing still), brute (blind, charges
+  the last loud noise in a line it cannot correct, beaten by a thrown box or a
+  sidestep), swarm (short sight with a shared alarm, beaten by cover and hiding),
+  mimic (a crew droid silhouette that never answers an order).
+- The player now makes footstep noise, which is what makes the listener fair.
+- Monsters stopped being characters: no name tags, no emote text, no dance, no
+  catchlight. New silhouettes for the brute, the swarm and the mimic, and every
+  body pushed dark and rough.
+- One positional audio signature per role on the Monster bus.
+- Verified: `monster_tension_probe` (15 original checks + 12 new ones, RESULT OK),
+  audio / route / level_08 / lane / unlock / museum / contract / buddy / endless
+  all RESULT OK, Windows export with the official 4.7.2 template succeeds, and a
+  Linux export of the same project runs 900 frames headless with no script error.
+- Not done here: the horror decor and palette pass (slice 2), and a portrait
+  framing fix in `tests/horror_shot.gd` for the small crawlers.
+
+## Slice 2 - procedural loot and the horror look (2026-12-19)
+
+- Loot is generated per run: `scripts/loot_forge.gd` plans a night's floor from a
+  seed (family, silhouette, size, colourway, wear, value, mass, break speed) and
+  `scripts/loot_kit.gd` builds it as one merged mesh per object. The scene's loot
+  nodes are slots; the bodies are built in `_spawn_level()` only.
+- Placement: shelf bays, bench tops, under the bench, corners and a floor grid,
+  each candidate checked clear of walls, props, doorways, the pad and the other
+  loot, and not boxed in. Same seed = same floor; a new run = a new arrangement.
+- The named anchor types stay put, so the contract board, the museum's small-finds
+  shelves and the quota keep working; a night's floor value is calibrated to +5%
+  of the hand-placed baseline (inside a 6% band). `tests/loot_report.tscn` prints
+  before/after per night.
+- The look: exported colours graded cold and dim, fewer and tighter motivated
+  lights with dead fixtures between them, depth fog, and an abandoned-building
+  dress (grime, stains, pipes, cables, chains, debris, collapsed shelving, wall
+  marks). The same grade is applied to generated endless floors.
+- Probes: all ten green (audio, monster_tension, route, level_08, lane, unlock,
+  museum, contract, buddy, endless). Import at zero script errors. Windows export
+  with the official 4.7.2 template builds; the Linux export of the same tree runs
+  headless clean.
+
+## Repo refresh, icon and downloadable Windows build (2026-12-19)
+
+- New original app icon: clay bunny hugging a golden scarab, baked to `icon.png`
+  (512), `assets/branding/FreeBun_icon_1024.png` and a multi-size
+  `assets/branding/freebun.ico` (16/32/48/64/128/256). The Windows export preset
+  embeds the `.ico` via `application/modify_resources` and writes
+  `build/windows/FreeBun.exe`; the extracted exe icon was checked.
+- Export presets now exclude `tmp/*,build/*,*.patch,feature_profiles/*` so local
+  scratch harnesses never ship inside the pck.
+- README rewritten around a one-click Windows download (GitHub Release asset
+  `FreeBun-windows-x64.zip`, portable `FreeBun/FreeBun.exe` + `README.txt`),
+  with updated features, eight nights, monster cast, controls and new captures.
+- Screenshots refreshed in `assets/screenshots/` (`menu`, `storage`,
+  `storage_pad`, `pyramid`, `archive`, `greenhouse` JPGs, 1280x720) and map
+  previews refreshed as 400x225 `assets/previews/map_1..8.png`.
+- `.gitignore` now covers `tmp/`, `*.patch`, `__pycache__/`, `*.pyc` and
+  `vibe_images/`; compiled `make_audio` cache was dropped from the index.
+- Probe fixes kept in the tree: `monster_tension_probe.gd` clears the cast and
+  the wave queue before the listener check (a released Collector was polluting
+  the sense test); `guide_probe.gd` seeds beat timers instead of racing wall
+  clock; windowed capture harnesses force a 1280x720 window and unpause before
+  capture.
+- Verified on the final tree: `--import` zero errors; `monster_tension_probe`
+  RESULT OK; `guide_probe` RESULT OK (0 failures); 2400-frame headless run zero
+  script errors (only the known benign exit leak); Windows release export boots
+  headless clean; exported exe icon extracted and checked. Feel of the new
+  look, audio and pacing still needs a human playtest.

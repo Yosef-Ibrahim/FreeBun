@@ -1,12 +1,39 @@
 extends CharacterBody3D
 
-enum Role { WATCHER, LISTENER, COLLECTOR, STALKER, PATROLLER }
+## One body, many ways to be hunted.
+##
+## Every role below senses the world through a different channel and answers a
+## different player behaviour. The point of the cast is that no single habit keeps
+## you alive all night: the listener punishes movement, the stalker punishes the
+## carry, the brute punishes noise, the swarm punishes open ground and the mimic
+## punishes trusting a crewmate. Each one telegraphs before it commits, and each
+## one can be beaten by a specific thing the player does on purpose.
+##
+##   WATCHER   sight. Break line of sight, crouch behind cover, or hide.
+##   LISTENER  sound only, blind. Stand still and it walks past you.
+##   COLLECTOR loot. Cage the cart, or keep everything in your hands.
+##   STALKER   the smell of carried value. Drop it, or bank it.
+##   PATROLLER sight on a fixed lamp circuit. Time the route.
+##   BRUTE     blind, deaf to quiet things, charges the last loud noise.
+##             Throw something, then step out of the lane.
+##   SWARM     short sight, shared alarm, fast. Break the sightline, funnel it.
+##   MIMIC     a crew silhouette that does not answer orders. Regroup and watch.
+
+enum Role { WATCHER, LISTENER, COLLECTOR, STALKER, PATROLLER, BRUTE, SWARM, MIMIC }
 enum Look { DEFAULT, EGYPTIAN }
 ## Stalker only: what it is doing about the smell of your loot.
 enum Hunt { IDLE, ALERT, HUNT, LOST }
+## Listener only: what it is doing about the last thing it heard.
+enum Ear { IDLE, TRACKING, LOST }
+## Brute only: the wind-up, the lunge, and the wall it did not see.
+enum Brute { IDLE, WINDUP, CHARGE, RECOVER }
+## Mimic only: standing there being somebody's friend, then not.
+enum Double { WAIT, REVEALED }
 
 signal interest_started(monster, what: String)
 signal interest_lost(monster)
+## The moment a monster commits to an attack, for the HUD, the crew and probes.
+signal tell(monster, kind: String)
 
 @export var role: Role = Role.WATCHER
 @export var look: Look = Look.DEFAULT
@@ -26,8 +53,8 @@ signal interest_lost(monster)
 @export var touch_range := 1.7
 @export var stun_duration := 4.0
 @export var stun_hit_speed := 6.0
-@export var dance_chance := 0.25
-@export var trip_chance := 0.35
+@export var dance_chance := 0.0
+@export var trip_chance := 0.0
 @export var taunt_interval := 5.0
 @export var turn_speed := 7.0
 @export var crouch_sight_mult := 0.55
@@ -46,10 +73,42 @@ signal interest_lost(monster)
 ## How long it keeps sniffing after the loot is banked or dropped.
 @export var interest_lost_after := 1.4
 @export var sniff_damage := 16.0
+## Mass that also wakes it, even when the piece is cheap: it wants the weight.
+@export var scent_mass := 18.0
 
 # --- patroller (Role.PATROLLER) -------------------------------------------
 @export var patrol_speed := 2.0
 @export var patrol_pause := 1.6
+
+# --- listener (Role.LISTENER) ---------------------------------------------
+## How long it keeps walking to the last noise before it gives up.
+@export var quiet_forget := 3.0
+@export var track_speed := 2.5
+@export var track_damage := 22.0
+## It only swings at a noise it heard this recently, so a player who freezes
+## while it is on top of them is not hit.
+@export var strike_window := 0.9
+
+# --- brute (Role.BRUTE) ---------------------------------------------------
+## Loudness it reacts to at all. Footsteps under a sprint do not reach it.
+@export var charge_min_loudness := 18.0
+@export var windup_time := 0.85
+@export var charge_time := 1.15
+@export var charge_speed := 7.6
+@export var recover_time := 1.9
+@export var charge_damage := 30.0
+@export var charge_reach := 2.1
+
+# --- swarm (Role.SWARM) ---------------------------------------------------
+@export var lose_sight_after := 1.6
+@export var nibble_damage := 8.0
+@export var pack_alarm_range := 18.0
+
+# --- mimic (Role.MIMIC) ---------------------------------------------------
+@export var lure_range := 15.0
+@export var strike_range := 2.2
+@export var strike_damage := 34.0
+@export var call_interval := 6.5
 
 var player
 var daze_timer := 0.0
@@ -67,6 +126,7 @@ var bounce_time := 0.0
 var was_chasing := false
 var base_mesh_y := 1.1
 var emote_label: Label3D
+var name_tag: Label3D
 var chase_stuck := 0.0
 var sidestep_time := 0.0
 var sidestep_dir := Vector3.ZERO
@@ -93,6 +153,31 @@ var patrol_index := 0
 var patrol_wait := 0.0
 var patrol_lamp: SpotLight3D = null
 
+var ear_state := Ear.IDLE
+var quiet_timer := 0.0
+var heard_pos := Vector3.ZERO
+var heard_loudness := 0.0
+var last_heard_at := -99.0
+
+var brute_state := Brute.IDLE
+var brute_timer := 0.0
+var charge_dir := Vector3.ZERO
+var charge_landed := false
+var chest_glow: OmniLight3D = null
+
+var swarm_alarm_pos := Vector3.ZERO
+var swarm_alarm_timer := 0.0
+var swarm_alarm_cooldown := 0.0
+var swarm_lost_timer := 0.0
+
+var double_state := Double.WAIT
+var call_timer := 0.0
+var revealed := false
+
+## Evidence hook: the last tell this body gave, and when.
+var last_tell := ""
+var last_tell_at := -1.0
+
 @onready var ray: RayCast3D = $Eye/Ray
 @onready var hitbox: Area3D = $Hitbox
 @onready var body_mesh: MeshInstance3D = $Mesh
@@ -106,56 +191,68 @@ var voice: MonsterVoice
 var anim_time := 0.0
 var walk_phase := 0.0
 var chomp_timer := 0.0
+var clock := 0.0
 
 func _ready() -> void:
 	voice = MonsterVoice.new()
 	voice.name = "Voice"
 	add_child(voice)
-	voice.setup(int(display_name.hash() & 0x7fffffff))
+	voice.setup(int(display_name.hash() & 0x7fffffff), int(role))
 	home = global_position
 	collector_nest = home
 	wander_target = home
 	base_mesh_y = body_mesh.position.y
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = body_color
-	mat.roughness = 0.95
-	body_mesh.material_override = mat
+	_apply_body_material()
 	_build_look()
 	hitbox.body_entered.connect(_on_hitbox_body_entered)
-	_build_emote()
-	_build_name_tag()
 	NoiseBus.noise_made.connect(_on_noise_made)
 
-func _build_emote() -> void:
-	emote_label = Label3D.new()
-	emote_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	emote_label.no_depth_test = true
-	emote_label.font_size = 96
-	emote_label.pixel_size = 0.006
-	emote_label.outline_size = 18
-	emote_label.modulate = Color(1.0, 0.92, 0.3)
-	emote_label.position = Vector3(0.0, 2.85, 0.0)
-	emote_label.text = ""
-	emote_label.visible = false
-	add_child(emote_label)
+func _apply_body_material() -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = _dim(body_color)
+	mat.roughness = 1.0
+	mat.metallic = 0.0
+	body_mesh.material_override = mat
 
-func _build_name_tag() -> void:
-	var tag := Label3D.new()
-	tag.text = display_name
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.no_depth_test = true
-	tag.font_size = 56
-	tag.pixel_size = 0.004
-	tag.outline_size = 12
-	tag.modulate = body_color.lightened(0.45)
-	tag.position = Vector3(0.0, 2.6, 0.0)
-	add_child(tag)
+## Monsters are not lit like props. Everything is pushed down towards the room's
+## own darkness, so what you see at range is a shape and one or two dull lights.
+func _dim(colour: Color) -> Color:
+	var flat := Color(0.11, 0.10, 0.095)
+	return flat.lerp(colour.darkened(0.45), 0.34)
 
 func _build_look() -> void:
-	rig = ClayKit.build_monster(body_mesh, role != Role.LISTENER, body_color,
-		look == Look.EGYPTIAN)
+	rig = ClayKit.build_monster(body_mesh, _kind(), body_color, look == Look.EGYPTIAN)
 	if role == Role.COLLECTOR:
 		_build_sack()
+
+## Which silhouette this role wears.
+func _kind() -> int:
+	match role:
+		Role.LISTENER:
+			return ClayKit.Kind.LISTENER
+		Role.BRUTE:
+			return ClayKit.Kind.BRUTE
+		Role.SWARM:
+			return ClayKit.Kind.SWARM
+		Role.MIMIC:
+			return ClayKit.Kind.MIMIC
+		_:
+			return ClayKit.Kind.WATCHER
+
+## Tear the body down and build the silhouette the new job needs. Run at run
+## start from `assign_role`, never from the scene load: a rebuild is cheap, but
+## only if it happens once and not while the level is still being built.
+func _rebuild_look() -> void:
+	for child in body_mesh.get_children():
+		body_mesh.remove_child(child)
+		child.queue_free()
+	body_mesh.mesh = null
+	body_mesh.scale = Vector3.ONE
+	body_mesh.rotation = Vector3.ZERO
+	body_mesh.position.y = base_mesh_y
+	rig.clear()
+	_apply_body_material()
+	_build_look()
 
 # A loot sack + gold strap so the Collector reads instantly on the map.
 func _build_sack() -> void:
@@ -167,7 +264,7 @@ func _build_sack() -> void:
 	sphere.rings = 6
 	sack.mesh = sphere
 	var cloth := StandardMaterial3D.new()
-	cloth.albedo_color = Color(0.33, 0.23, 0.13)
+	cloth.albedo_color = Color(0.16, 0.12, 0.08)
 	cloth.roughness = 1.0
 	sack.material_override = cloth
 	sack.position = Vector3(0.0, 0.62, 0.55)
@@ -180,24 +277,13 @@ func _build_sack() -> void:
 	torus.ring_segments = 8
 	strap.mesh = torus
 	var gold := StandardMaterial3D.new()
-	gold.albedo_color = Color(0.95, 0.75, 0.25)
+	gold.albedo_color = Color(0.62, 0.48, 0.18)
 	gold.metallic = 0.6
-	gold.roughness = 0.35
+	gold.roughness = 0.5
 	strap.material_override = gold
 	strap.position = Vector3(0.0, 0.72, 0.25)
 	strap.rotation.x = deg_to_rad(78.0)
 	body_mesh.add_child(strap)
-	for i in 3:
-		var coin := MeshInstance3D.new()
-		var disc := CylinderMesh.new()
-		disc.top_radius = 0.09
-		disc.bottom_radius = 0.09
-		disc.height = 0.025
-		disc.radial_segments = 10
-		coin.mesh = disc
-		coin.material_override = gold
-		coin.position = Vector3(-0.18 + 0.18 * i, 1.02, 0.48 + 0.05 * i)
-		body_mesh.add_child(coin)
 
 # ------------------------------------------------------------ role kits
 
@@ -205,9 +291,21 @@ func _build_sack() -> void:
 ## before the waves start, so the roster stays the same monsters with a
 ## different job.
 func assign_role(new_role: int, tension_value: float) -> void:
+	var kind_changed := _kind() != _kind_for(int(new_role))
 	role = new_role
 	tension = clampf(tension_value, 0.0, 1.0)
 	match role:
+		Role.LISTENER:
+			# Blind, and it hears the room rather than seeing it.
+			sight_range = 0.0
+			hearing_range = lerpf(30.0, 42.0, tension)
+			track_speed = lerpf(2.1, 3.3, tension)
+			quiet_forget = lerpf(3.4, 2.2, tension)
+			strike_window = lerpf(1.1, 0.7, tension)
+			track_damage = lerpf(16.0, 26.0, tension)
+			move_speed = track_speed
+			wander_speed = maxf(wander_speed, 1.3)
+			_build_scent_kit(false)
 		Role.STALKER:
 			scent_threshold = lerpf(160.0, 60.0, tension)
 			scent_range = lerpf(9.0, 19.0, tension)
@@ -217,39 +315,92 @@ func assign_role(new_role: int, tension_value: float) -> void:
 			wander_speed = maxf(wander_speed, 1.5)
 			interest_lost_after = lerpf(2.2, 1.1, tension)
 			sniff_damage = lerpf(10.0, 18.0, tension)
-			_build_scent_kit()
+			scent_mass = lerpf(26.0, 12.0, tension)
+			_build_scent_kit(true)
 		Role.PATROLLER:
 			patrol_speed = lerpf(2.0, 2.9, tension)
 			move_speed = maxf(move_speed, patrol_speed)
 			_build_patrol_kit()
+		Role.BRUTE:
+			# Blind, so hearing is the only channel it has. Loud things carry
+			# across a room; a crouched step does not reach it at all.
+			hearing_range = lerpf(26.0, 36.0, tension)
+			sight_range = 0.0
+			charge_min_loudness = lerpf(20.0, 15.0, tension)
+			windup_time = lerpf(1.05, 0.7, tension)
+			charge_speed = lerpf(6.6, 8.6, tension)
+			recover_time = lerpf(2.4, 1.4, tension)
+			charge_damage = lerpf(26.0, 34.0, tension)
+			move_speed = lerpf(2.0, 2.5, tension)
+			wander_speed = maxf(wander_speed, 1.0)
+			_build_chest_glow()
+		Role.SWARM:
+			sight_range = lerpf(7.5, 10.0, tension)
+			move_speed = lerpf(3.9, 4.6, tension)
+			wander_speed = 2.6
+			lose_sight_after = lerpf(2.0, 1.3, tension)
+			nibble_damage = lerpf(6.0, 10.0, tension)
+			# A pack is not a room-wide hive: it calls the ones sharing its
+			# corridor, which is what makes a doorway a funnel.
+			pack_alarm_range = lerpf(22.0, 26.0, tension)
+			roam_max_distance = 14.0
+			touch_range = 1.25
+			_build_scent_kit(false)
+		Role.MIMIC:
+			sight_range = 0.0
+			hearing_range = 0.0
+			lure_range = lerpf(12.0, 18.0, tension)
+			strike_damage = lerpf(26.0, 38.0, tension)
+			move_speed = lerpf(3.0, 3.8, tension)
+			call_interval = lerpf(8.0, 5.0, tension)
+	if kind_changed:
+		_rebuild_look()
+	if voice != null:
+		voice.setup(int(display_name.hash() & 0x7fffffff), int(role))
 
-# A gold sniff-glow and two lit eyes: the light is the telegraph, so a player
-# who is not looking at the monster still sees something turn its way.
-func _build_scent_kit() -> void:
-	if sniff_glow != null:
+func _kind_for(new_role: int) -> int:
+	match new_role:
+		Role.LISTENER:
+			return ClayKit.Kind.LISTENER
+		Role.BRUTE:
+			return ClayKit.Kind.BRUTE
+		Role.SWARM:
+			return ClayKit.Kind.SWARM
+		Role.MIMIC:
+			return ClayKit.Kind.MIMIC
+		_:
+			return ClayKit.Kind.WATCHER
+
+# A pair of lit eyes: the tell for anything that hunts by ear rather than by
+# sight, because a player looking at it still sees something turn their way.
+func _build_scent_kit(with_glow: bool) -> void:
+	if sniff_glow != null and with_glow:
 		return
-	sniff_glow = OmniLight3D.new()
-	sniff_glow.name = "ScentGlow"
-	sniff_glow.light_color = Color(1.0, 0.78, 0.32)
-	sniff_glow.light_energy = 0.0
-	sniff_glow.omni_range = 5.5
-	sniff_glow.position = Vector3(0.0, 2.15, 0.0)
-	add_child(sniff_glow)
+	if with_glow and sniff_glow == null:
+		sniff_glow = OmniLight3D.new()
+		sniff_glow.name = "ScentGlow"
+		sniff_glow.light_color = Color(1.0, 0.62, 0.24)
+		sniff_glow.light_energy = 0.0
+		sniff_glow.omni_range = 4.5
+		sniff_glow.position = Vector3(0.0, 2.15, 0.0)
+		add_child(sniff_glow)
+	if not sniff_eyes.is_empty():
+		return
 	for side in [-1.0, 1.0]:
 		var eye := MeshInstance3D.new()
 		var sphere := SphereMesh.new()
-		sphere.radius = 0.075
-		sphere.height = 0.15
+		sphere.radius = 0.055
+		sphere.height = 0.11
 		sphere.radial_segments = 8
 		sphere.rings = 4
 		eye.mesh = sphere
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(1.0, 0.86, 0.42)
+		mat.albedo_color = Color(0.45, 0.22, 0.08)
 		mat.emission_enabled = true
-		mat.emission = Color(1.0, 0.74, 0.26)
+		mat.emission = Color(1.0, 0.58, 0.22)
 		mat.emission_energy_multiplier = 0.0
 		eye.material_override = mat
-		eye.position = Vector3(0.17 * side, 1.72, -0.52)
+		eye.position = Vector3(0.15 * side, 1.72, -0.50)
 		body_mesh.add_child(eye)
 		sniff_eyes.append(eye)
 
@@ -258,10 +409,10 @@ func _build_patrol_kit() -> void:
 		return
 	patrol_lamp = SpotLight3D.new()
 	patrol_lamp.name = "PatrolLamp"
-	patrol_lamp.light_color = Color(1.0, 0.92, 0.78)
-	patrol_lamp.light_energy = 2.2
-	patrol_lamp.spot_range = 14.0
-	patrol_lamp.spot_angle = 26.0
+	patrol_lamp.light_color = Color(1.0, 0.90, 0.74)
+	patrol_lamp.light_energy = 2.4
+	patrol_lamp.spot_range = 15.0
+	patrol_lamp.spot_angle = 24.0
 	patrol_lamp.spot_attenuation = 1.1
 	patrol_lamp.position = Vector3(0.0, 1.9, -0.4)
 	patrol_lamp.rotation.x = deg_to_rad(-12.0)
@@ -280,31 +431,71 @@ func _build_patrol_route() -> void:
 	patrol_index = 0
 	patrol_wait = 0.0
 
+## The chest cavity on a brute: it lights up through the wind-up and flares on
+## the lunge, so the charge is announced even from behind.
+func _build_chest_glow() -> void:
+	if chest_glow != null:
+		return
+	chest_glow = OmniLight3D.new()
+	chest_glow.name = "ChestGlow"
+	chest_glow.light_color = Color(1.0, 0.22, 0.08)
+	chest_glow.light_energy = 0.0
+	chest_glow.omni_range = 4.0
+	chest_glow.position = Vector3(0.0, 1.15, -0.45)
+	add_child(chest_glow)
+
+# ------------------------------------------------------------- noise
+
 func _on_noise_made(position: Vector3, loudness: float, source: Node) -> void:
-	if role != Role.LISTENER or source == self:
+	if source == self or daze_timer > 0.0:
 		return
-	if daze_timer > 0.0:
-		return
-	var heard_range := minf(hearing_range, loudness)
-	if global_position.distance_to(position) > heard_range:
-		return
-	investigate_pos = position
-	investigate_timer = investigate_duration
-	sniffed = false
-	if not was_chasing:
-		_emote("I HEAR YOU!", 1.6)
-		Sfx.play("honk", 1.5, -16.0)
+	var d := global_position.distance_to(position)
+	match role:
+		Role.LISTENER:
+			if d > minf(hearing_range, loudness):
+				return
+			heard_pos = position
+			heard_loudness = loudness
+			quiet_timer = 0.0
+			last_heard_at = clock
+			if ear_state != Ear.TRACKING:
+				ear_state = Ear.TRACKING
+				_tell("listening")
+				if voice != null:
+					voice.interest(0.7)
+		Role.BRUTE:
+			if loudness < charge_min_loudness:
+				return
+			if d > minf(hearing_range, loudness):
+				return
+			if brute_state != Brute.IDLE:
+				return
+			heard_pos = position
+			heard_loudness = loudness
+			last_heard_at = clock
+			_begin_windup(position)
+		Role.SWARM:
+			# The small ones do not hear; they are told.
+			if d <= pack_alarm_range and swarm_alarm_timer <= 0.0:
+				swarm_alarm_pos = position
+				swarm_alarm_timer = 1.4
+		_:
+			pass
+
+func _tell(kind: String) -> void:
+	last_tell = kind
+	last_tell_at = clock
+	tell.emit(self, kind)
+
+# ------------------------------------------------------------- main loop
 
 func _physics_process(delta: float) -> void:
+	clock += delta
 	touch_cooldown = maxf(touch_cooldown - delta, 0.0)
 	trip_cooldown = maxf(trip_cooldown - delta, 0.0)
 	spot_cooldown = maxf(spot_cooldown - delta, 0.0)
 	investigate_timer = maxf(investigate_timer - delta, 0.0)
-
-	if emote_timer > 0.0:
-		emote_timer -= delta
-		if emote_timer <= 0.0:
-			emote_label.visible = false
+	emote_timer = maxf(emote_timer - delta, 0.0)
 
 	if player == null:
 		return
@@ -316,6 +507,10 @@ func _physics_process(delta: float) -> void:
 		if daze_timer <= 0.0:
 			body_mesh.scale = Vector3.ONE
 			body_mesh.rotation.z = 0.0
+			body_mesh.position.y = base_mesh_y
+			if brute_state == Brute.RECOVER:
+				brute_state = Brute.IDLE
+		_animate_rig(delta)
 		return
 
 	if dance_timer > 0.0:
@@ -323,7 +518,6 @@ func _physics_process(delta: float) -> void:
 		bounce_time += delta
 		velocity = Vector3.ZERO
 		body_mesh.position.y = base_mesh_y + absf(sin(bounce_time * 9.0)) * 0.3
-		rotation.y += delta * 5.0
 		move_and_slide()
 		if dance_timer <= 0.0:
 			body_mesh.position.y = base_mesh_y
@@ -333,23 +527,31 @@ func _physics_process(delta: float) -> void:
 		sulk_timer -= delta
 		velocity = Vector3.ZERO
 		move_and_slide()
-		return
-
-	if role == Role.COLLECTOR:
-		_collector_process(delta)
 		_animate_rig(delta)
 		return
 
-	if role == Role.STALKER:
-		_stalker_process(delta)
-		_animate_rig(delta)
-		return
+	match role:
+		Role.COLLECTOR:
+			_collector_process(delta)
+		Role.STALKER:
+			_stalker_process(delta)
+		Role.PATROLLER:
+			_patroller_process(delta)
+		Role.LISTENER:
+			_listener_process(delta)
+		Role.BRUTE:
+			_brute_process(delta)
+		Role.SWARM:
+			_swarm_process(delta)
+		Role.MIMIC:
+			_mimic_process(delta)
+		_:
+			_watcher_process(delta)
+	_animate_rig(delta)
 
-	if role == Role.PATROLLER:
-		_patroller_process(delta)
-		_animate_rig(delta)
-		return
+# ------------------------------------------------------------- watcher
 
+func _watcher_process(delta: float) -> void:
 	var to_player: Vector3 = player.global_position - global_position
 	to_player.y = 0.0
 	var distance: float = to_player.length()
@@ -361,8 +563,6 @@ func _physics_process(delta: float) -> void:
 		if taunt_timer <= 0.0:
 			taunt_timer = taunt_interval
 			chomp_timer = 0.7
-			_emote("NOM NOM", 0.9)
-			Sfx.play("honk", randf_range(1.15, 1.35), -14.0)
 		if sidestep_time > 0.0:
 			sidestep_time -= delta
 			velocity = sidestep_dir * move_speed
@@ -377,8 +577,7 @@ func _physics_process(delta: float) -> void:
 					chase_stuck = 0.0
 					sidestep_time = 0.6
 					sidestep_dir = _slide_dir(to_player)
-					_emote("BONK!", 0.8)
-					Sfx.play("trip", 1.2, -12.0)
+					_tell("blocked")
 			else:
 				chase_stuck = maxf(chase_stuck - delta, 0.0)
 		if distance <= touch_range and touch_cooldown <= 0.0:
@@ -390,15 +589,15 @@ func _physics_process(delta: float) -> void:
 			_start_sulk()
 			return
 		if investigate_timer > 0.0:
-			# Listeners reach this from noise; watchers only when a buddy lures them.
+			# Watchers only reach this when a buddy lures them.
 			_investigate(delta)
-			_animate_rig(delta)
 			return
 		_wander(delta)
-	_animate_rig(delta)
 
 func _can_see_player() -> bool:
 	if player == null or player.hidden:
+		return false
+	if sight_range <= 0.1:
 		return false
 	var to_player: Vector3 = player.global_position - global_position
 	to_player.y = 0.0
@@ -417,10 +616,7 @@ func _investigate(delta: float) -> void:
 	else:
 		velocity = Vector3.ZERO
 		move_and_slide()
-		if not sniffed:
-			sniffed = true
-			_emote("SNIFF SNIFF", 1.8)
-			Sfx.play("honk", 1.6, -16.0)
+		sniffed = true
 	_face_velocity()
 
 # Buddy distraction: walk toward this point for a few seconds instead of the
@@ -429,6 +625,237 @@ func lure_to(position: Vector3, seconds := 5.0) -> void:
 	investigate_pos = position
 	investigate_timer = maxf(investigate_timer, seconds)
 	sniffed = false
+
+# ------------------------------------------------------------- listener
+
+## Blind. It only ever knows the last place a sound came from, and it only swings
+## at a sound it heard within `strike_window`. Freeze next to it and it stands
+## there listening, then walks away.
+func _listener_process(delta: float) -> void:
+	quiet_timer += delta
+	match ear_state:
+		Ear.TRACKING:
+			if quiet_timer >= quiet_forget:
+				_give_up()
+				return
+			var to_point: Vector3 = heard_pos - global_position
+			to_point.y = 0.0
+			if to_point.length() > 0.8:
+				_move_to(heard_pos, track_speed, delta)
+				_face_velocity()
+			else:
+				velocity = Vector3.ZERO
+				move_and_slide()
+				_face_point(player.global_position)
+			if voice != null:
+				voice.interest(clampf(1.0 - quiet_timer / maxf(quiet_forget, 0.1), 0.2, 1.0))
+			var near: float = global_position.distance_to(player.global_position)
+			if near <= touch_range and touch_cooldown <= 0.0 and not bool(player.hidden):
+				if quiet_timer <= strike_window:
+					touch_cooldown = 1.4
+					player.take_damage(track_damage)
+					_tell("strike")
+				else:
+					# Standing still under it: it can hear that you are there but
+					# not where, so it does nothing. This is the whole counter.
+					_tell("sniffing")
+		Ear.LOST:
+			lost_timer -= delta
+			velocity = Vector3.ZERO
+			move_and_slide()
+			_face_point(player.global_position)
+			if lost_timer <= 0.0:
+				ear_state = Ear.IDLE
+				if voice != null:
+					voice.interest(0.0)
+		_:
+			_wander(delta)
+
+func _give_up() -> void:
+	ear_state = Ear.LOST
+	lost_timer = 1.4
+	_tell("lost")
+	if voice != null:
+		voice.interest(0.0)
+
+# ------------------------------------------------------------- brute
+
+func _begin_windup(target: Vector3) -> void:
+	brute_state = Brute.WINDUP
+	brute_timer = windup_time
+	heard_pos = target
+	charge_dir = target - global_position
+	charge_dir.y = 0.0
+	charge_dir = charge_dir.normalized() if charge_dir.length() > 0.1 else -global_transform.basis.z
+	charge_landed = false
+	_tell("windup")
+	if voice != null:
+		voice.alert()
+
+## Blind, deaf to quiet things, and it commits: the lunge is a straight line at
+## a fixed heading that it cannot correct. Step out of the lane, or make the
+## noise somewhere you are not.
+func _brute_process(delta: float) -> void:
+	match brute_state:
+		Brute.WINDUP:
+			brute_timer -= delta
+			velocity = Vector3.ZERO
+			move_and_slide()
+			_face_point(global_position + charge_dir)
+			if chest_glow != null:
+				chest_glow.light_energy = lerpf(0.2, 2.6, 1.0 - brute_timer / maxf(windup_time, 0.01))
+			if brute_timer <= 0.0:
+				brute_state = Brute.CHARGE
+				brute_timer = charge_time
+				_tell("charge")
+				if voice != null:
+					voice.charge()
+		Brute.CHARGE:
+			brute_timer -= delta
+			if chest_glow != null:
+				chest_glow.light_energy = 3.4
+			velocity = charge_dir * charge_speed
+			move_and_slide()
+			_face_point(global_position + charge_dir)
+			if not charge_landed and global_position.distance_to(player.global_position) <= charge_reach:
+				charge_landed = true
+				player.take_damage(charge_damage)
+				_tell("hit")
+			if brute_timer <= 0.0:
+				brute_state = Brute.RECOVER
+				brute_timer = recover_time * 0.6
+			for i in get_slide_collision_count():
+				var collision := get_slide_collision(i)
+				if collision != null and absf(collision.get_normal().y) < 0.5:
+					# It ran into a wall it could not see. That is the reward for
+					# baiting it, so it hurts itself and stops being a threat.
+					brute_state = Brute.RECOVER
+					brute_timer = recover_time
+					_tell("wall")
+					_daze(recover_time, "stunned")
+					if chest_glow != null:
+						chest_glow.light_energy = 0.0
+					return
+		Brute.RECOVER:
+			brute_timer -= delta
+			velocity = Vector3.ZERO
+			move_and_slide()
+			if chest_glow != null:
+				chest_glow.light_energy = maxf(chest_glow.light_energy - delta * 3.0, 0.0)
+			if brute_timer <= 0.0:
+				brute_state = Brute.IDLE
+				if voice != null:
+					voice.interest(0.0)
+		_:
+			if chest_glow != null:
+				chest_glow.light_energy = maxf(chest_glow.light_energy - delta * 2.0, 0.0)
+			_wander(delta)
+
+# ------------------------------------------------------------- swarm
+
+## Short sight, but it shares what it sees: one crawler finding you in the open
+## brings the whole pack. Break the sightline and it loses you in a second or two.
+func _swarm_process(delta: float) -> void:
+	swarm_alarm_timer = maxf(swarm_alarm_timer - delta, 0.0)
+	swarm_alarm_cooldown = maxf(swarm_alarm_cooldown - delta, 0.0)
+	var target := Vector3.ZERO
+	var has_target := false
+	if _can_see_player():
+		swarm_lost_timer = 0.0
+		target = player.global_position
+		has_target = true
+		if swarm_alarm_cooldown <= 0.0:
+			swarm_alarm_cooldown = 0.5
+			_alarm_pack(target)
+	else:
+		swarm_lost_timer += delta
+		if swarm_alarm_timer > 0.0:
+			target = swarm_alarm_pos
+			has_target = true
+		elif swarm_lost_timer < lose_sight_after:
+			target = player.global_position
+			has_target = true
+	if has_target:
+		var to_target: Vector3 = target - global_position
+		to_target.y = 0.0
+		if to_target.length() > 0.9:
+			_move_to(target, move_speed, delta)
+			_face_velocity()
+			if voice != null:
+				voice.interest(0.9)
+		else:
+			velocity = Vector3.ZERO
+			move_and_slide()
+		if global_position.distance_to(player.global_position) <= touch_range and touch_cooldown <= 0.0 and not bool(player.hidden):
+			touch_cooldown = 1.3
+			player.take_damage(nibble_damage)
+			_tell("bite")
+		return
+	if voice != null:
+		voice.interest(0.0)
+	_wander(delta)
+
+func _alarm_pack(at: Vector3) -> void:
+	for other in get_tree().get_nodes_in_group("monster"):
+		if other == self or not is_instance_valid(other):
+			continue
+		if int(other.get("role")) != Role.SWARM:
+			continue
+		if global_position.distance_to(other.global_position) > pack_alarm_range:
+			continue
+		other.set("swarm_alarm_pos", at)
+		other.set("swarm_alarm_timer", 1.6)
+
+# ------------------------------------------------------------- mimic
+
+## It stands where you can see it, in a crew droid's shape, and calls out in a
+## voice that is almost right. It never moves before it strikes, and it never
+## answers an order: that is the test. Walk up to it and it is not a buddy.
+func _mimic_process(delta: float) -> void:
+	if double_state == Double.WAIT:
+		velocity = Vector3.ZERO
+		move_and_slide()
+		var d: float = global_position.distance_to(player.global_position)
+		if d <= lure_range:
+			_face_point(player.global_position)
+			if voice != null:
+				voice.interest(clampf(1.0 - d / maxf(lure_range, 0.1), 0.15, 1.0))
+			call_timer -= delta
+			if call_timer <= 0.0:
+				call_timer = call_interval
+				if voice != null:
+					voice.call_out()
+				_tell("call")
+		if d <= strike_range and not bool(player.hidden):
+			_reveal()
+		return
+	# Revealed: now it is just a fast thing with your shape.
+	if _can_see_player() or global_position.distance_to(player.global_position) < 14.0:
+		_move_to(player.global_position, move_speed, delta)
+		_face_velocity()
+		if global_position.distance_to(player.global_position) <= touch_range and touch_cooldown <= 0.0:
+			touch_cooldown = 1.6
+			player.take_damage(strike_damage)
+			_tell("strike")
+	else:
+		_wander(delta)
+
+func _reveal() -> void:
+	double_state = Double.REVEALED
+	revealed = true
+	touch_cooldown = 1.6
+	player.take_damage(strike_damage)
+	_tell("reveal")
+	if voice != null:
+		voice.alert()
+	body_mesh.scale = Vector3(1.25, 1.35, 1.25)
+	var tw := create_tween()
+	tw.tween_property(body_mesh, "scale", Vector3(1.0, 1.05, 1.0), 0.5)
+	sight_range = 12.0
+	NoiseBus.emit_noise(global_position, 20.0, self)
+
+func is_revealed() -> bool:
+	return revealed
 
 # ---------------------------------------------------------------- collector
 
@@ -445,7 +872,7 @@ func _collector_process(delta: float) -> void:
 	var loot = _find_steal_target()
 	if loot != null:
 		collector_target = loot
-		_emote("SHINY!", 1.4)
+		_tell("target")
 
 func _collector_seek(delta: float) -> void:
 	if not is_instance_valid(collector_target):
@@ -484,8 +911,8 @@ func _steal(loot) -> void:
 	loot.set("carrier", null)
 	collector_target = null
 	collector_cd = 4.0
-	_emote("MINE MINE MINE", 1.8)
-	Sfx.play("honk", 0.85, -5.0)
+	_tell("steal")
+	Sfx.play("drop_heavy", 0.8, -8.0)
 	NoiseBus.emit_noise(nest, 18.0, self)
 
 func _find_steal_target():
@@ -528,6 +955,8 @@ func _loot_caged(item) -> bool:
 			return true
 	return false
 
+# ------------------------------------------------------------- movement
+
 func _wander(delta: float) -> void:
 	if idle_timer > 0.0:
 		idle_timer -= delta
@@ -569,11 +998,6 @@ func _pick_wander_target() -> void:
 	idle_timer = 0.0
 	wander_target = _choose_wander_target()
 	roam_speed_now = clampf(wander_speed * randf_range(0.85, 1.5), 0.8, 2.6)
-	if randf() < dance_chance:
-		dance_timer = 1.4
-		bounce_time = 0.0
-		_emote("LA LA LA", 1.2)
-		Sfx.play("dance", 1.0, -12.0)
 
 func _choose_wander_target() -> Vector3:
 	if roam_whole_map and _nav_ready():
@@ -665,38 +1089,38 @@ func _on_spot() -> void:
 		return
 	spot_cooldown = 8.0
 	chomp_timer = 0.55
-	_emote("HONK!", 1.0)
-	Sfx.play("honk", randf_range(0.9, 1.1), -8.0)
+	_tell("spot")
 	var tw := create_tween()
 	tw.tween_property(body_mesh, "rotation:z", 0.35, 0.08)
 	tw.tween_property(body_mesh, "rotation:z", -0.35, 0.12)
 	tw.tween_property(body_mesh, "rotation:z", 0.0, 0.08)
 
 func _start_sulk() -> void:
-	sulk_timer = 1.4
+	sulk_timer = 1.0
 	rotation.y += PI
-	_emote("hmph", 1.2)
-	Sfx.play("sulk", 1.0, -10.0)
+	_tell("lost")
+	Sfx.play("sulk", 1.0, -18.0)
 
 func _bonk() -> void:
 	wander_target = _choose_wander_target()
 	roam_speed_now = wander_speed * randf_range(0.9, 1.4)
 	wall_timer = 0.0
-	_daze(1.2, "??", "trip")
+	_daze(1.2, "stunned")
 
-func _daze(duration: float, text: String, sound: String) -> void:
+func _daze(duration: float, kind: String) -> void:
 	daze_timer = maxf(daze_timer, duration)
 	dance_timer = 0.0
 	sulk_timer = 0.0
 	body_mesh.position.y = base_mesh_y
-	body_mesh.scale = Vector3(1.35, 0.45, 1.35)
-	_emote(text, duration)
-	Sfx.play(sound, randf_range(0.9, 1.1), -8.0)
+	body_mesh.scale = Vector3(1.25, 0.5, 1.25)
+	_tell(kind)
+	Sfx.play("trip", randf_range(0.9, 1.1), -12.0)
 
-func _emote(text: String, seconds := 1.2) -> void:
-	emote_label.text = text
-	emote_label.visible = true
-	emote_timer = seconds
+## Monsters no longer talk. A threat that says "hmph" in 96 pt yellow text is a
+## character, not a threat; the tell is sound, light and pose. Kept as a hook so
+## callers and probes can still see what a body just did.
+func _emote(text: String, _seconds := 1.2) -> void:
+	last_tell = text
 
 func _on_hitbox_body_entered(body: Node3D) -> void:
 	if not body is RigidBody3D:
@@ -706,24 +1130,35 @@ func _on_hitbox_body_entered(body: Node3D) -> void:
 		_stun()
 	elif trip_cooldown <= 0.0 and daze_timer <= 0.0 and randf() < trip_chance:
 		trip_cooldown = 4.0
-		_daze(1.4, "OW!", "trip")
+		_daze(1.4, "stunned")
 
 func _stun() -> void:
 	if daze_timer > 0.0:
 		return
-	_daze(stun_duration, "BONK!", "boing")
+	_daze(stun_duration, "stunned")
 
 func is_chasing() -> bool:
-	if role == Role.STALKER:
-		return hunt_state == Hunt.HUNT or hunt_state == Hunt.ALERT
-	return was_chasing and daze_timer <= 0.0 and sulk_timer <= 0.0
+	match role:
+		Role.STALKER:
+			return hunt_state == Hunt.HUNT or hunt_state == Hunt.ALERT
+		Role.LISTENER:
+			return ear_state == Ear.TRACKING
+		Role.BRUTE:
+			return brute_state == Brute.WINDUP or brute_state == Brute.CHARGE
+		Role.SWARM:
+			return swarm_alarm_timer > 0.0 or swarm_lost_timer < lose_sight_after
+		Role.MIMIC:
+			return revealed
+		_:
+			return was_chasing and daze_timer <= 0.0 and sulk_timer <= 0.0
 
 # ---------------------------------------------------------- value hunter
 
-## What the crew is carrying right now, the richest holder wins.
-func _scent_of(who) -> int:
+## What the crew is carrying right now: the richest holder wins, and a heavy
+## piece counts even when it is cheap.
+func _carried_load(who) -> Dictionary:
 	if who == null or not is_instance_valid(who):
-		return 0
+		return {"value": 0, "mass": 0.0}
 	var held = null
 	var grabber = who.get("grabber")
 	if grabber != null:
@@ -731,28 +1166,29 @@ func _scent_of(who) -> int:
 	if held == null:
 		held = who.get("held")
 	if held == null or not is_instance_valid(held):
-		return 0
-	if not held.has_method("get_value"):
-		return 0
-	return int(held.call("get_value"))
+		return {"value": 0, "mass": 0.0}
+	var value := 0
+	if held.has_method("get_value"):
+		value = int(held.call("get_value"))
+	var mass := float(held.get("mass")) if held.get("mass") != null else 0.0
+	return {"value": value, "mass": mass}
 
-## The player is the one it follows. A buddy carrying something rich gets a
-## warning from the crew instead: a buddy that is hunted just runs, which reads
-## as broken AI rather than as pressure.
 func _richest_carrier() -> Dictionary:
-	var best := {"node": null, "value": 0, "dist": 999.0}
+	var best := {"node": null, "value": 0, "mass": 0.0, "dist": 999.0}
 	var carriers: Array = []
 	if player != null and is_instance_valid(player):
 		carriers.append(player)
 	for who in carriers:
-		var value := _scent_of(who)
-		if value <= 0:
+		var load := _carried_load(who)
+		var value := int(load["value"])
+		var mass := float(load["mass"])
+		if value <= 0 and mass <= 0.0:
 			continue
 		var d: float = global_position.distance_to(who.global_position)
 		if d > scent_range:
 			continue
-		if value > int(best["value"]):
-			best = {"node": who, "value": value, "dist": d}
+		if value > int(best["value"]) or (value == int(best["value"]) and mass > float(best["mass"])):
+			best = {"node": who, "value": value, "mass": mass, "dist": d}
 	return best
 
 ## The rule that turns a carry into a decision: this body follows whoever
@@ -762,6 +1198,8 @@ func _stalker_process(delta: float) -> void:
 	scent_target = richest["node"]
 	scent_value = int(richest["value"])
 	var rich := scent_value > 0 and scent_value >= int(scent_threshold)
+	if not rich and float(richest["mass"]) >= scent_mass:
+		rich = true
 
 	if hunt_state == Hunt.ALERT:
 		hunt_timer -= delta
@@ -775,8 +1213,8 @@ func _stalker_process(delta: float) -> void:
 			_start_lost()
 		elif hunt_timer <= 0.0:
 			hunt_state = Hunt.HUNT
-			_emote("MINE!", 1.2)
-			Sfx.play("honk", 0.8, -6.0)
+			_tell("hunt")
+			Sfx.play("brute_snort", 1.4, -10.0)
 			NoiseBus.emit_noise(global_position, 10.0, self)
 		return
 
@@ -823,12 +1261,12 @@ func _begin_alert() -> void:
 	lost_timer = 0.0
 	was_chasing = true
 	chomp_timer = 0.6
-	_emote("SNIFF...", 1.1)
+	_tell("alert")
 	if voice != null:
 		voice.alert()
 		voice.interest(1.0)
 	AudioDirector.duck(1.8)
-	Sfx.play("honk", randf_range(1.15, 1.3), -9.0)
+	Sfx.play("brute_snort", randf_range(1.2, 1.35), -14.0)
 	interest_started.emit(self, "loot")
 
 func _start_lost() -> void:
@@ -838,16 +1276,15 @@ func _start_lost() -> void:
 	_set_glow(0.0)
 	if voice != null:
 		voice.interest(0.0)
-	_emote("hmph", 1.4)
-	Sfx.play("sulk", 1.1, -12.0)
+	_tell("lost")
 	interest_lost.emit(self)
 
 ## It does not eat you: it knocks the loot out of your hands. That is the cost
 ## of the carry, and dropping it on purpose is a real answer.
 func _sniff_hit(who) -> void:
 	chomp_timer = 0.7
-	_emote("MINE!", 1.4)
-	Sfx.play("honk", 0.75, -4.0)
+	_tell("hit")
+	Sfx.play("drop_heavy", 0.7, -6.0)
 	if who.has_method("take_damage"):
 		who.call("take_damage", sniff_damage)
 	var grabber = who.get("grabber")
@@ -862,7 +1299,7 @@ func _set_glow(energy: float) -> void:
 		sniff_glow.light_energy = energy
 	for eye in sniff_eyes:
 		if is_instance_valid(eye) and eye.material_override is StandardMaterial3D:
-			(eye.material_override as StandardMaterial3D).emission_energy_multiplier = 1.6 if energy > 0.0 else 0.0
+			(eye.material_override as StandardMaterial3D).emission_energy_multiplier = 1.4 if energy > 0.0 else 0.0
 
 func _face_point(point: Vector3) -> void:
 	var to_point: Vector3 = point - global_position
@@ -909,6 +1346,8 @@ func _patroller_process(delta: float) -> void:
 	_move_to(goal, patrol_speed, delta)
 	_face_velocity()
 
+# ------------------------------------------------------------- animation
+
 func _animate_rig(delta: float) -> void:
 	if rig.is_empty():
 		return
@@ -918,7 +1357,7 @@ func _animate_rig(delta: float) -> void:
 	var moving := spd > 0.2
 	if moving:
 		walk_phase += delta * spd * 2.2
-	var stride := sin(walk_phase) * (0.72 if was_chasing else 0.48) if moving else 0.0
+	var stride := sin(walk_phase) * (0.72 if is_chasing() else 0.48) if moving else 0.0
 
 	if daze_timer <= 0.0 and dance_timer <= 0.0:
 		body_mesh.position.y = base_mesh_y + (absf(sin(walk_phase)) * 0.09 if moving else sin(anim_time * 2.0) * 0.025)
@@ -932,17 +1371,19 @@ func _animate_rig(delta: float) -> void:
 
 	var left_arm: Node3D = rig.get("left_arm")
 	var right_arm: Node3D = rig.get("right_arm")
-	var reach := 1.15 if was_chasing else 0.0
-	var arm_sway := sin(walk_phase * (1.3 if was_chasing else 1.0)) * 0.55
+	var reach := 1.15 if is_chasing() else 0.0
+	var arm_sway := sin(walk_phase * (1.3 if is_chasing() else 1.0)) * 0.55
 	if left_arm != null:
-		left_arm.rotation.x = lerpf(left_arm.rotation.x, reach - arm_sway * (0.5 if was_chasing else 0.8), minf(delta * 8.0, 1.0))
+		left_arm.rotation.x = lerpf(left_arm.rotation.x, reach - arm_sway * (0.5 if is_chasing() else 0.8), minf(delta * 8.0, 1.0))
 	if right_arm != null:
-		right_arm.rotation.x = lerpf(right_arm.rotation.x, reach + arm_sway * (0.5 if was_chasing else 0.8), minf(delta * 8.0, 1.0))
+		right_arm.rotation.x = lerpf(right_arm.rotation.x, reach + arm_sway * (0.5 if is_chasing() else 0.8), minf(delta * 8.0, 1.0))
 
+	# Ears: they swing toward a sound, which is the listener's pose tell.
+	var listening := role == Role.LISTENER and ear_state == Ear.TRACKING
 	var left_ear: Node3D = rig.get("left_ear")
 	var right_ear: Node3D = rig.get("right_ear")
-	var ear_perk := 0.32 if investigate_timer > 0.0 else 0.0
-	var ear_flap := sin(anim_time * (9.0 if investigate_timer > 0.0 else 3.2)) * (0.18 if investigate_timer > 0.0 or moving else 0.06)
+	var ear_perk := 0.34 if listening else 0.0
+	var ear_flap := sin(anim_time * (8.0 if listening else 3.2)) * (0.20 if listening or moving else 0.06)
 	if left_ear != null:
 		left_ear.rotation.z = ear_perk + ear_flap
 	if right_ear != null:
@@ -950,15 +1391,21 @@ func _animate_rig(delta: float) -> void:
 
 	var eyelid: Node3D = rig.get("eyelid")
 	if eyelid != null:
-		eyelid.position.y = 0.45 if was_chasing else (0.42 if sulk_timer > 0.0 else 0.54)
-		eyelid.rotation.z = 0.14 if was_chasing else 0.0
+		eyelid.position.y = 0.45 if is_chasing() else (0.42 if sulk_timer > 0.0 else 0.54)
+		eyelid.rotation.z = 0.14 if is_chasing() else 0.0
 
 	var eye_pupil: Node3D = rig.get("eye_pupil")
 	if eye_pupil != null:
-		eye_pupil.position.x = sin(anim_time * 3.1) * (0.015 if was_chasing else 0.045)
+		eye_pupil.position.x = sin(anim_time * 3.1) * (0.015 if is_chasing() else 0.045)
 
 	var jaw: Node3D = rig.get("jaw")
 	if jaw != null:
-		var chomp := absf(sin(anim_time * 18.0)) * 0.55 if chomp_timer > 0.0 else (0.18 if was_chasing else 0.04)
+		var chomp := absf(sin(anim_time * 18.0)) * 0.55 if chomp_timer > 0.0 else (0.18 if is_chasing() else 0.04)
 		jaw.scale.y = 1.0 + chomp
 		jaw.position.y = -0.05 - chomp * 0.04
+
+	# A brute paws the floor through the wind-up: the pose before the charge.
+	if role == Role.BRUTE and brute_state == Brute.WINDUP and left_arm != null and right_arm != null:
+		var paw := sin(anim_time * 22.0) * 0.35
+		left_arm.rotation.x = 0.55 + paw
+		right_arm.rotation.x = 0.55 - paw

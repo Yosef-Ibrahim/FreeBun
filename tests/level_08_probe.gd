@@ -291,7 +291,7 @@ func _card() -> void:
 	print("CARD  %s" % joined)
 	_ok(joined.contains("The Greenhouse"), "card shows its own name", "")
 	_ok(joined.contains("Glass and vines"), "card shows its description", "")
-	_ok(joined.contains("17 loot") and joined.contains("3 monsters"), "card shows the loot/monster line", "")
+	_ok(joined.contains("17 loot") and joined.contains("5 monsters"), "card shows the loot/monster line", "")
 	_ok(joined.contains("Time 10:00"), "card shows its time", "")
 	_ok(joined.contains("Rule: Wilting Harvest"), "card shows its rule line", "")
 	# Not clipped: the card sits inside the scroll viewport, and every label

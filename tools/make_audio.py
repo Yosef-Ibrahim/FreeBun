@@ -313,6 +313,169 @@ def growl(seed):
     return b, rate
 
 
+def listener_click(seed=1, dur=3.2):
+    """Dry tongue clicks and a wet inhale: the ear that hunts by sound."""
+    rate = LOW_RATE
+    b = buf(dur, rate)
+    rng = random.Random(seed)
+    for k in range(6):
+        at = 0.18 + k * (dur - 0.5) / 6.0
+        click = buf(0.05, rate)
+        noise(click, rate, 1.0, rng, lowpass=0.85)
+        highpass(click, rate, 1600.0 + 400.0 * (k % 2))
+        env_ad(click, rate, 0.001, 0.045, 3.0)
+        mix(b, click, 0.55)
+        off = int(at * rate)
+        for i in range(min(len(click), len(b) - off)):
+            b[off + i] += click[i] * 0.7
+    wet = buf(dur, rate)
+    noise(wet, rate, 0.30, rng, lowpass=0.30)
+    lowpass(wet, rate, 620.0)
+    for i in range(len(wet)):
+        phase = ((i / rate) / 1.1) % 1.0
+        wet[i] *= math.sin(math.pi * phase) ** 2.4
+    mix(b, wet, 0.35)
+    return loopify(b, rate, 0.4), rate
+
+
+def brute_stomp(seed=7, dur=4.0):
+    """Slow, heavy footfalls with grit: a body too big to hurry."""
+    rate = LOW_RATE
+    b = buf(dur, rate)
+    rng = random.Random(seed)
+    for k in range(3):
+        at = 0.25 + k * 1.25
+        thud = buf(0.45, rate)
+        sine(thud, rate, 44.0, 1.0)
+        sine(thud, rate, 66.0, 0.35)
+        env_ad(thud, rate, 0.006, 0.42, 2.6)
+        grit = buf(0.3, rate)
+        noise(grit, rate, 0.6, rng, lowpass=0.6)
+        lowpass(grit, rate, 340.0)
+        env_ad(grit, rate, 0.004, 0.28, 2.2)
+        mix(thud, grit, 0.5)
+        off = int(at * rate)
+        for i in range(min(len(thud), len(b) - off)):
+            b[off + i] += thud[i] * 0.85
+    drag = buf(dur, rate)
+    noise(drag, rate, 0.22, rng, lowpass=0.12)
+    lowpass(drag, rate, 180.0)
+    mix(b, drag, 0.5)
+    return loopify(b, rate, 0.3), rate
+
+
+def brute_snort(seed=3):
+    """The wind-up: it stops, paws the floor and pulls in air through a nose."""
+    rate = RATE
+    dur = 1.4
+    b = buf(dur, rate)
+    rng = random.Random(seed)
+    air = buf(0.85, rate)
+    noise(air, rate, 1.0, rng, lowpass=0.55)
+    lowpass(air, rate, 900.0)
+    highpass(air, rate, 120.0)
+    for i in range(len(air)):
+        t = i / rate
+        air[i] *= math.sin(math.pi * t / 0.85) ** 1.3 * (0.5 + 0.5 * (t / 0.85))
+    mix(b, air, 0.75)
+    low = buf(dur, rate)
+    sine(low, rate, 58.0, 0.35)
+    sine(low, rate, 87.0, 0.14)
+    env_ar(low, rate, 0.1, 0.5)
+    mix(b, low, 0.6)
+    return b, rate
+
+
+def brute_charge(seed=4):
+    """The lunge itself: a rising roar with the floor coming apart under it."""
+    rate = RATE
+    dur = 1.7
+    b = buf(dur, rate)
+    rng = random.Random(seed)
+    phase = 0.0
+    for i in range(len(b)):
+        t = i / rate
+        freq = 48.0 + 90.0 * (t / dur) ** 1.6
+        phase += 2 * math.pi * freq / rate
+        b[i] += 0.75 * math.sin(phase) * min(1.0, t / 0.25)
+    roar = buf(dur, rate)
+    noise(roar, rate, 0.9, rng, lowpass=0.7)
+    lowpass(roar, rate, 1500.0)
+    env_ar(roar, rate, 0.08, 0.5)
+    mix(b, roar, 0.45)
+    env_ad(b, rate, 0.05, 1.5, 1.4)
+    return b, rate
+
+
+def swarm_skitter(seed=11, dur=2.2):
+    """Many small feet on tile, always just off the edge of the light."""
+    rate = LOW_RATE
+    b = buf(dur, rate)
+    rng = random.Random(seed)
+    for k in range(46):
+        at = rng.uniform(0.0, dur - 0.05)
+        tick = buf(0.035, rate)
+        noise(tick, rate, 1.0, rng, lowpass=0.9)
+        highpass(tick, rate, 2200.0)
+        env_ad(tick, rate, 0.0008, 0.03, 3.0)
+        off = int(at * rate)
+        gain = rng.uniform(0.25, 0.7)
+        for i in range(min(len(tick), len(b) - off)):
+            b[off + i] += tick[i] * gain
+    return loopify(b, rate, 0.25), rate
+
+
+def swarm_chitter(seed=12):
+    """One of them finds you and the rest answer."""
+    rate = RATE
+    dur = 0.9
+    b = buf(dur, rate)
+    for k in range(7):
+        at = 0.02 + k * 0.11
+        chirp = buf(0.07, rate)
+        sine(chirp, rate, 1500.0 + 180.0 * (k % 3), 0.7)
+        sine(chirp, rate, 2900.0, 0.2)
+        env_ad(chirp, rate, 0.002, 0.06, 2.4)
+        off = int(at * rate)
+        for i in range(min(len(chirp), len(b) - off)):
+            b[off + i] += chirp[i]
+    return b, rate
+
+
+def mimic_hum(seed=21, dur=4.0):
+    """A servo whine that is almost the crew's, detuned just enough to notice."""
+    rate = LOW_RATE
+    b = buf(dur, rate)
+    for detune in (0.0, 6.5, -9.0):
+        sine(b, rate, 172.0 + detune, 0.30)
+        sine(b, rate, 344.0 + detune * 2.0, 0.12)
+    for i in range(len(b)):
+        t = i / rate
+        b[i] *= 0.72 + 0.28 * math.sin(2 * math.pi * 0.37 * t)
+    return loopify(b, rate, 0.4), rate
+
+
+def mimic_call(seed=22):
+    """It says the word a buddy says. The pitch is wrong by a hair."""
+    rate = RATE
+    dur = 1.25
+    b = buf(dur, rate)
+    formants = ((700.0, 0.9), (1220.0, 0.5), (2600.0, 0.22))
+    base = 118.0
+    for i in range(len(b)):
+        t = i / rate
+        vib = 1.0 + 0.02 * math.sin(2 * math.pi * 5.5 * t)
+        src = 0.0
+        for k in range(1, 12):
+            src += math.sin(2 * math.pi * base * k * vib * t) / k
+        shaped = 0.0
+        for freq, gain in formants:
+            shaped += math.sin(2 * math.pi * freq * t) * gain * 0.10
+        b[i] += (src * 0.35 + shaped) * (0.5 + 0.5 * math.sin(math.pi * t / dur))
+    env_ar(b, rate, 0.12, 0.45)
+    return b, rate
+
+
 def sting_start():
     rate = RATE
     b = buf(2.6, rate)
@@ -459,6 +622,12 @@ def build():
     for i in (1, 2):
         s, r = growl(i)
         out.append(write_wav(os.path.join(sfx, "growl_%d.wav" % i), s, r, 0.85))
+    for name, fn in (("listener_click", listener_click), ("brute_stomp", brute_stomp),
+                     ("brute_snort", brute_snort), ("brute_charge", brute_charge),
+                     ("swarm_skitter", swarm_skitter), ("swarm_chitter", swarm_chitter),
+                     ("mimic_hum", mimic_hum), ("mimic_call", mimic_call)):
+        s, r = fn()
+        out.append(write_wav(os.path.join(sfx, name + ".wav"), s, r, 0.8))
     for name, fn in (("sting_start", sting_start), ("sting_success", sting_success),
                      ("sting_fail", sting_fail), ("sting_final_minute", sting_final_minute),
                      ("ui_hover", ui_hover),

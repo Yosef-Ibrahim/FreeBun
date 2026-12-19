@@ -67,6 +67,7 @@ var progress_anchor := Vector3.ZERO
 var sidestep_dir := Vector3.ZERO
 var stuck_cycles := 0
 var fear_cd := 0.0
+var double_warn_cd := 0.0
 var flee_timer := 0.0
 var flee_from = null
 var flee_return: int = State.FOLLOW
@@ -345,6 +346,7 @@ func _physics_process(delta: float) -> void:
 	if player == null:
 		return
 	fear_cd = maxf(fear_cd - delta, 0.0)
+	double_warn_cd = maxf(double_warn_cd - delta, 0.0)
 	gift_timer = maxf(gift_timer - delta, 0.0)
 	energy = minf(energy + energy_regen * regen_mult * delta, max_energy)
 	talk_timer -= delta
@@ -693,6 +695,24 @@ func _check_fear() -> void:
 	var threat = _nearest_monster(fear_radius)
 	if threat != null:
 		_get_scared(threat)
+		return
+	_warn_about_double()
+
+## A buddy walking past the mimic says the one thing that gives it away: it is
+## standing still, and it is not one of them.
+func _warn_about_double() -> void:
+	if double_warn_cd > 0.0:
+		return
+	for node in get_tree().get_nodes_in_group("monster"):
+		if not is_instance_valid(node) or int(node.get("role")) != 7:
+			continue
+		if bool(node.call("is_revealed")):
+			continue
+		if global_position.distance_to(node.global_position) > 9.0:
+			continue
+		double_warn_cd = 20.0
+		_say("%s: Boss... that one hasn't moved once. Is that you?" % buddy_name)
+		return
 
 func _nearest_monster(radius: float):
 	var best = null
@@ -707,6 +727,10 @@ func _nearest_monster(radius: float):
 		# just makes the buddy run away from the job for no reason.
 		var node_role := int(node.get("role"))
 		if node_role == 2 or node_role == 3:
+			continue
+		# The double is not feared while it is still wearing a crew shell: the
+		# crew walks past it, which is the warning the player gets for free.
+		if node_role == 7 and not bool(node.call("is_revealed")):
 			continue
 		var daze = node.get("daze_timer")
 		if daze != null and float(daze) > 0.0:

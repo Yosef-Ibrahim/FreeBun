@@ -69,6 +69,10 @@ func add_carrier(node: Node, anchor: Node3D, follow: float, damping: float, max_
 	if not can_add_carrier():
 		return false
 	carriers.append(node)
+	# Generated pieces are frozen in place until something touches them; a carried
+	# piece has to be live or the follow force does nothing.
+	freeze = false
+	sleeping = false
 	carrier = node
 	claimed_by = null
 	_carry_anchors[node] = anchor

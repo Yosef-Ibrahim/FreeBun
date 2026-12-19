@@ -17,6 +17,9 @@ const SFX_NAMES := [
 	"deposit_low", "deposit_mid", "deposit_high", "deposit_huge",
 	"heart_1", "heart_2", "breath_1", "breath_2", "breath_3", "growl_1", "growl_2",
 	"sting_start", "sting_success", "sting_fail", "sting_final_minute",
+	# Monster signatures: every role is identifiable by ear before it is visible.
+	"listener_click", "brute_stomp", "brute_snort", "brute_charge",
+	"swarm_skitter", "swarm_chitter", "mimic_hum", "mimic_call",
 ]
 
 var streams: Dictionary = {}

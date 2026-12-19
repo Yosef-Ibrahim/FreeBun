@@ -1,12 +1,22 @@
 extends Node
 
-## Night 7 monster-tension probe.
+## Monster-tension probe.
 ##
-## Proves the value hunter's rule on the real scene: it ignores an empty-handed
-## player, telegraphs before it moves when a statue is being carried, hunts while
-## the statue is carried, and loses interest once the loot is banked.
+## Part 1 (night 7) proves the value hunter's rule on the real scene: it ignores
+## an empty-handed player, telegraphs before it moves when a statue is being
+## carried, hunts while the statue is carried, and loses interest once the loot is
+## banked.
 ##
-## Prints PASS/FAIL lines and a timestamped state trace.
+## Part 2 proves the new cast senses different things. Each body is spawned into
+## the real level and measured, not asserted from its exports:
+##   listener  a standing player is never acquired, a walking one is, and it gives
+##             up once the footsteps stop
+##   brute     charges a noise behind a wall it cannot see, ignores a quiet one,
+##             and hurts itself on the wall it ran into
+##   swarm     one crawler's sight wakes the rest of the pack, hiding breaks it
+##   mimic     never moves before it strikes, and never answers a regroup order
+##
+## Prints PASS/FAIL lines, the numbers each check used, and a state trace.
 
 var main
 var hunter
@@ -28,6 +38,7 @@ func _ready() -> void:
 	await _carrying()
 	await _banked()
 	await _night_scaling()
+	await _senses()
 	_report()
 	get_tree().quit(0 if fails.is_empty() else 1)
 
@@ -286,6 +297,221 @@ func _shot(name: String) -> void:
 	var img := get_viewport().get_texture().get_image()
 	img.save_png("%s/%s.png" % [shots_dir, name])
 	print("SHOT  %s/%s.png" % [shots_dir, name])
+
+
+# ------------------------------------------------------- the new cast
+
+## Every check below spawns a real body from the real scene into the loaded
+## level and drives it with real noise, real sight and real orders.
+func _spawn(role_id: int, pos: Vector3, tension := 0.75):
+	var m = load("res://scenes/monster/monster.tscn").instantiate()
+	var level = main.zone.get_parent()
+	level.add_child(m)
+	m.global_position = pos
+	m.set("display_name", "PROBE_%d" % role_id)
+	m.set("body_color", Color(0.30, 0.20, 0.18))
+	m.call("assign_role", role_id, tension)
+	m.set("player", main.player)
+	m.set("home", pos)
+	m.set("collector_nest", pos)
+	m.set("wander_target", pos)
+	m.set("nav_ok", false)
+	m.process_mode = Node.PROCESS_MODE_INHERIT
+	return m
+
+func _park_player(pos: Vector3) -> void:
+	var player = main.player
+	player.global_position = pos
+	player.velocity = Vector3.ZERO
+	player.hp = player.max_hp
+	player.hidden = false
+	player.crouching = false
+
+func _park_buddies(pos: Vector3) -> void:
+	for b in main.buddies:
+		if is_instance_valid(b):
+			b.global_position = pos
+			b.velocity = Vector3.ZERO
+			b.process_mode = Node.PROCESS_MODE_DISABLED
+
+func _senses() -> void:
+	print("\n--- the cast senses different things ---")
+	# The end of part 1 can trip a pressure stage and drop the Collector into the
+	# level; its steal noise would be measured as a "footstep". Keep only the
+	# probe bodies: clear the room and disarm the wave director for this part.
+	for m in get_tree().get_nodes_in_group("monster"):
+		m.queue_free()
+	main._monster_queue.clear()
+	main._collector_spawned = true
+	await _frames(6)
+	await _listener_test()
+	await _brute_test()
+	await _swarm_test()
+	await _mimic_test()
+
+# --- listener: sound only --------------------------------------------------
+
+func _listener_test() -> void:
+	var ear = _spawn(1, Vector3(-8.0, 0.1, 9.0), 0.75)
+	_park_player(Vector3(0.0, 0.1, 9.0))
+	_park_buddies(Vector3(-20.0, 0.1, -15.0))
+	var player = main.player
+	await _frames(20)
+	var start_d: float = ear.global_position.distance_to(player.global_position)
+
+	# 1. A player who does not move makes no noise at all.
+	var quiet_frames := 150
+	for i in quiet_frames:
+		await _frames(1)
+	var quiet_state := int(ear.get("ear_state"))
+	var quiet_d: float = ear.global_position.distance_to(player.global_position)
+	print("LISTENER standing still 3 s: state=%s closed=%.2f m (from %.2f)" % [
+		["IDLE", "TRACKING", "LOST"][quiet_state], start_d - quiet_d, start_d])
+	_ok(quiet_state == 0, "the listener does not acquire a player who stands still",
+		"state %s, moved %.2f m" % [["IDLE", "TRACKING", "LOST"][quiet_state], start_d - quiet_d])
+
+	# 2. Footsteps do reach it, and it walks the noise down.
+	var walked := 0
+	var tracking_at := -1.0
+	for i in 300:
+		await _frames(1)
+		walked += 1
+		if walked % 12 == 0:
+			NoiseBus.emit_noise(player.global_position, player.step_noise_walk, player)
+		if int(ear.get("ear_state")) == 1 and tracking_at < 0.0:
+			tracking_at = clock
+	var heard_d: float = ear.global_position.distance_to(player.global_position)
+	print("LISTENER walking 5 s:     state=%s closed=%.2f m, tracking at t=%.2f" % [
+		["IDLE", "TRACKING", "LOST"][int(ear.get("ear_state"))], start_d - heard_d, tracking_at])
+	_ok(tracking_at > 0.0, "a walking player is heard", "tracking from t=%.2f" % tracking_at)
+	_ok(heard_d < start_d - 1.5, "and it closes on the sound",
+		"%.2f m -> %.2f m" % [start_d, heard_d])
+
+	# 3. Stop moving and it loses you: that is the counterplay.
+	var forget: float = float(ear.get("quiet_forget"))
+	var lost_at := -1.0
+	for i in int(forget * 60.0) + 60:
+		await _frames(1)
+		if int(ear.get("ear_state")) == 2 and lost_at < 0.0:
+			lost_at = clock
+	print("LISTENER then standing still: state=%s lost after %.2f s (quiet_forget %.2f)" % [
+		["IDLE", "TRACKING", "LOST"][int(ear.get("ear_state"))], lost_at - tracking_at if lost_at > 0.0 else -1.0, forget])
+	_ok(lost_at > 0.0, "it gives up when the footsteps stop",
+		"lost at t=%.2f, %.2f s after it locked on" % [lost_at, lost_at - tracking_at])
+	ear.queue_free()
+
+# --- brute: blind, charges the last loud noise -----------------------------
+
+func _brute_test() -> void:
+	var brute = _spawn(5, Vector3(-8.0, 0.1, 12.0), 0.75)
+	_park_player(Vector3(-8.0, 0.1, 16.0))
+	await _frames(10)
+	_ok(float(brute.get("sight_range")) == 0.0, "the brute is blind",
+		"sight_range %.1f m, hearing %.1f m" % [float(brute.get("sight_range")), float(brute.get("hearing_range"))])
+	# A quiet noise (a crouched step) is below its threshold.
+	NoiseBus.emit_noise(Vector3(0.0, 0.1, 12.0), 10.0, main.player)
+	await _frames(20)
+	var quiet_state := int(brute.get("brute_state"))
+	print("BRUTE quiet noise (10): state=%s" % ["IDLE", "WINDUP", "CHARGE", "RECOVER"][quiet_state])
+	_ok(quiet_state == 0, "a quiet noise does not wake the brute",
+		"state %s" % ["IDLE", "WINDUP", "CHARGE", "RECOVER"][quiet_state])
+
+	# A loud noise on the far side of the room wall: it cannot see the source.
+	var target := Vector3(0.0, 0.1, 12.0)
+	var before: float = brute.global_position.distance_to(target)
+	NoiseBus.emit_noise(target, 26.0, main.player)
+	await _frames(6)
+	var windup_state := int(brute.get("brute_state"))
+	var windup_dir: Vector3 = brute.get("charge_dir")
+	print("BRUTE loud noise (26) at (%.1f,%.1f): state=%s dir=(%.2f,%.2f)" % [
+		target.x, target.z, ["IDLE", "WINDUP", "CHARGE", "RECOVER"][windup_state], windup_dir.x, windup_dir.z])
+	_ok(windup_state == 1, "a loud noise starts the wind-up",
+		"state %s" % ["IDLE", "WINDUP", "CHARGE", "RECOVER"][windup_state])
+	var charged := false
+	var closest := 999.0
+	for i in 150:
+		await _frames(1)
+		if int(brute.get("brute_state")) == 2:
+			charged = true
+		closest = minf(closest, brute.global_position.distance_to(target))
+	var after: float = brute.global_position.distance_to(target)
+	print("BRUTE charge:            %.2f m -> %.2f m (closest %.2f), state=%s, tell=%s" % [
+		before, after, closest, ["IDLE", "WINDUP", "CHARGE", "RECOVER"][int(brute.get("brute_state"))],
+		str(brute.get("last_tell"))])
+	_ok(charged, "then it charges", "state reached CHARGE")
+	_ok(closest < before - 3.0, "and it lunges at the noise it cannot see",
+		"closed %.2f m on the sound" % (before - closest))
+
+	# Now the wall it did not see: a noise beyond a wall it is standing against.
+	brute.set("brute_state", 0)
+	brute.global_position = Vector3(0.0, 0.1, 15.6)
+	await _frames(6)
+	NoiseBus.emit_noise(Vector3(0.0, 0.1, 21.0), 26.0, main.player)
+	await _frames(150)
+	print("BRUTE charging a wall:   state=%s tell=%s daze=%.2f" % [
+		["IDLE", "WINDUP", "CHARGE", "RECOVER"][int(brute.get("brute_state"))],
+		str(brute.get("last_tell")), float(brute.get("daze_timer"))])
+	_ok(int(brute.get("brute_state")) == 3 or str(brute.get("last_tell")) == "wall",
+		"running into the wall costs it the turn", str(brute.get("last_tell")))
+	brute.queue_free()
+
+# --- swarm: short sight, shared alarm -------------------------------------
+
+func _swarm_test() -> void:
+	var near = _spawn(6, Vector3(0.0, 0.1, 3.0), 0.75)
+	var far = _spawn(6, Vector3(14.0, 0.1, -10.0), 0.75)
+	_park_player(Vector3(0.0, 0.1, 8.0))
+	await _frames(30)
+	var far_alarm: float = float(far.get("swarm_alarm_timer"))
+	var near_sees: bool = bool(near.call("is_chasing"))
+	print("SWARM one sees you:      near chasing=%s, far alarm=%.2f s, far dist=%.1f m" % [
+		str(near_sees), far_alarm, far.global_position.distance_to(main.player.global_position)])
+	_ok(near_sees, "a crawler in the open sees you", str(near_sees))
+	_ok(far_alarm > 0.0, "and the rest of the pack is told", "alarm %.2f s" % far_alarm)
+
+	# Break the sightline: hide. Nothing in the pack should keep hunting.
+	main.player.hidden = true
+	await _frames(int(float(near.get("lose_sight_after")) * 60.0) + 30)
+	var still_hunting: bool = bool(near.call("is_chasing"))
+	print("SWARM after hiding:      near chasing=%s" % str(still_hunting))
+	_ok(not still_hunting, "hiding breaks the pack's pursuit", str(still_hunting))
+	main.player.hidden = false
+	near.queue_free()
+	far.queue_free()
+
+# --- mimic: the crew silhouette that never answers ------------------------
+
+func _mimic_test() -> void:
+	var double = _spawn(7, Vector3(0.0, 0.1, 3.0), 0.75)
+	_park_player(Vector3(0.0, 0.1, 12.0))
+	await _frames(20)
+	var start: Vector3 = double.global_position
+	# The crew is told to regroup. Real buddies walk over; this one does not.
+	var buddy = main.buddies[0]
+	if is_instance_valid(buddy):
+		buddy.process_mode = Node.PROCESS_MODE_INHERIT
+		buddy.global_position = Vector3(12.0, 0.1, 12.0)
+		buddy.call("command_regroup")
+	var buddy_from: Vector3 = buddy.global_position if is_instance_valid(buddy) else Vector3.ZERO
+	await _frames(150)
+	var moved: float = double.global_position.distance_to(start)
+	var buddy_moved: float = buddy_from.distance_to(buddy.global_position) if is_instance_valid(buddy) else 0.0
+	print("MIMIC regroup order:     double moved %.2f m, real buddy moved %.2f m (state %d)" % [
+		moved, buddy_moved, int(buddy.get("state")) if is_instance_valid(buddy) else -1])
+	_ok(moved < 0.25, "the double does not answer a regroup order", "moved %.2f m" % moved)
+	_ok(not main.buddies.has(double), "and it is not on the crew panel",
+		"%d crew, double listed: %s" % [main.buddies.size(), str(main.buddies.has(double))])
+
+	# And walking up to it is the mistake.
+	var hp_before: float = main.player.hp
+	main.player.global_position = double.global_position + Vector3(0.0, 0.1, 1.2)
+	await _frames(20)
+	print("MIMIC walking into it:   hp %.0f -> %.0f, revealed=%s" % [
+		hp_before, main.player.hp, str(double.call("is_revealed"))])
+	_ok(main.player.hp < hp_before, "walking into the double costs health",
+		"%.0f -> %.0f hp" % [hp_before, main.player.hp])
+	_ok(bool(double.call("is_revealed")), "and it stops pretending", str(double.call("is_revealed")))
+	double.queue_free()
 
 func _report() -> void:
 	if fails.is_empty():

@@ -12,6 +12,8 @@ signal hub_requested
 signal endless_requested
 signal settings_requested
 signal quit_requested
+## The opening story, asked for on purpose from the help sheet.
+signal story_requested
 
 var _last: Dictionary = {}
 ## The footer hint as authored, restored every time the menu reopens.
@@ -35,7 +37,10 @@ var _default_hint := ""
 @onready var settings_button: Button = $Panel/Margin/Root/Body/Right/Actions/Settings
 @onready var help_button: Button = $Panel/Margin/Root/Body/Right/Actions/Help
 @onready var quit_button: Button = $Panel/Margin/Root/Body/Right/Quit
-@onready var close_help_button: Button = $HelpPanel/Margin/VBox/CloseHelp
+@onready var close_help_button: Button = $HelpPanel/Margin/VBox/Footer/CloseHelp
+## The help sheet's footer: the two extra buttons are added here at runtime, so
+## nothing a player reads can ever end up under a button.
+@onready var help_footer: HBoxContainer = $HelpPanel/Margin/VBox/Footer
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -73,6 +78,7 @@ func _ready() -> void:
 	help_button.pressed.connect(_on_help_pressed)
 	close_help_button.pressed.connect(_on_close_help_pressed)
 	_add_replay_tutorial_button()
+	_add_story_button()
 	quit_button.pressed.connect(func() -> void:
 		quit_requested.emit()
 	)
@@ -152,7 +158,7 @@ func _add_replay_tutorial_button() -> void:
 		replay.text = "Tutorial will show on the next run"
 		Sfx.play("ui_click", 1.05, -10.0)
 	)
-	var box := $HelpPanel/Margin/VBox
+	var box := help_footer
 	box.add_child(replay)
 	box.move_child(replay, close_help_button.get_index())
 
@@ -160,6 +166,24 @@ func _on_help_pressed() -> void:
 	Sfx.play("ui_click", 1.0, -10.0)
 	main_panel.visible = false
 	help_panel.visible = true
+
+## The opening is replayable on purpose, from the same sheet that explains the
+## game, so the reason the player is here is never only in their memory.
+func _add_story_button() -> void:
+	var watch := Button.new()
+	watch.text = "Watch the Opening Again"
+	watch.theme_type_variation = "GhostButton"
+	watch.custom_minimum_size = Vector2(0, 40)
+	watch.add_theme_font_size_override("font_size", 14)
+	watch.pressed.connect(func() -> void:
+		Sfx.play("ui_click", 1.05, -10.0)
+		help_panel.visible = false
+		main_panel.visible = true
+		story_requested.emit()
+	)
+	var box := help_footer
+	box.add_child(watch)
+	box.move_child(watch, close_help_button.get_index())
 
 func _on_close_help_pressed() -> void:
 	Sfx.play("ui_click", 0.95, -10.0)

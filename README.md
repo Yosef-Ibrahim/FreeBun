@@ -5,21 +5,33 @@ two robot buddies, carry fragile valuables to the green extraction pad, hit the
 quota, and try not to get flattened by very silly monsters.
 
 FreeBun is open source (MIT, code and assets), single player, and fully offline.
-It is **in development**: there is no store page and no ready-to-run download
-yet. See [Play it](#play-it) for the two honest options today.
 
 ![FreeBun main menu](assets/screenshots/menu.jpg)
 
-## Play it
+## Download and play
 
-**Option 1: from source (works today, about 10 minutes).**
+### Windows (easiest: no install, no Godot)
+
+1. Go to the [Releases page](https://github.com/Yosef-Ibrahim/FreeBun/releases/latest)
+   and download **`FreeBun-windows-x64.zip`**
+   ([direct link to the latest build](https://github.com/Yosef-Ibrahim/FreeBun/releases/latest/download/FreeBun-windows-x64.zip)).
+2. Unzip it anywhere (for example `D:\FreeBun`).
+3. Run **`FreeBun.exe`** inside the `FreeBun` folder.
+4. Click the game window to catch the mouse. **Esc** opens the pause menu.
+
+The build is portable, single file, offline, and needs no installer. It is not
+code-signed yet, so Windows SmartScreen may say "Windows protected your PC":
+click **More info → Run anyway**. It saves to
+`%APPDATA%\Godot\app_userdata\FreeBun\save.cfg`.
+
+### From source (Windows, Linux, or to poke at the code)
+
 You need Godot, the free game engine, and nothing else.
 
-1. Download the project: open
-   [github.com/Yosef-Ibrahim/FreeBun](https://github.com/Yosef-Ibrahim/FreeBun)
+1. Open [github.com/Yosef-Ibrahim/FreeBun](https://github.com/Yosef-Ibrahim/FreeBun)
    and click **Code → Download ZIP**, then unzip it (for example to
-   `D:\FreeBun`). If you have Git, `git clone https://github.com/Yosef-Ibrahim/FreeBun.git`
-   does the same.
+   `D:\FreeBun`). If you have Git,
+   `git clone https://github.com/Yosef-Ibrahim/FreeBun.git` does the same.
 2. Install **Godot 4.7.2, Standard build** (not the .NET build) from
    <https://godotengine.org/download/windows/>. It is one `.exe` file, no
    installer. Put it anywhere.
@@ -30,15 +42,11 @@ You need Godot, the free game engine, and nothing else.
 
 Use Godot **4.7.2**. Other 4.x versions may refuse the project files.
 
-**Option 2: a ready-to-run Windows build.** Not available yet. The first
-release is planned with a portable `.zip` that needs no Godot; it is not built
-or published at the time of writing, so no download link is offered here.
-
 ### Platforms
 
 | Platform | State |
 |---|---|
-| Windows 10/11 | Runs from source. This is where it is developed and tested |
+| Windows 10/11 x64 | Ready-to-run build in Releases, and runs from source |
 | Linux | Should run from source; never tested on a Linux machine |
 | Android | A debug APK builds, but there are no touch controls yet, so it is not playable on a phone |
 | macOS / iOS | Not started |
@@ -48,33 +56,44 @@ or published at the time of writing, so no download link is offered here.
 
 | | |
 |---|---|
-| ![Storage room](assets/screenshots/storage.jpg) | ![Shelves and loot](assets/screenshots/storage_pad.jpg) |
-| ![The Pyramid](assets/screenshots/pyramid.jpg) | |
+| ![Main menu](assets/screenshots/menu.jpg) | ![Storage room](assets/screenshots/storage.jpg) |
+| ![Shelves and loot](assets/screenshots/storage_pad.jpg) | ![The Pyramid](assets/screenshots/pyramid.jpg) |
+| ![The Flooded Archive](assets/screenshots/archive.jpg) | ![The Greenhouse](assets/screenshots/greenhouse.jpg) |
 
 These are real in-game screenshots of the current build, taken at 1280x720.
 Not a mockup, not a render.
 
 ## What is in it
 
-- **Physics looting.** Grab, carry, throw and drop. Heavy items slow you down
-  and hard impacts knock value off them.
+- **Physics looting.** Grab, carry, throw and drop. Heavy items need two
+  carriers, and hard impacts knock value off them.
 - **Two AI buddies, Bolt and Rusty.** They pick up loot on their own, carry it
-  to the pad, and take orders: fetch, stay, distract a monster, regroup. They
-  also give you a spark of their own energy when you ask.
-- **Team lifts.** A few items are too heavy for one person. Grab one and a
-  buddy runs over to take the other side.
-- **A towable cart** that follows your path through doorways, and unloads onto
-  the pad when you get it there.
-- **Six maps**: Storage, Cold Storage, The Vault, The Boiler Room, The Toy Attic
-  and the huge Pyramid. Each has its own palette, loot mix and monsters.
-- **Monsters with jobs.** One sees you, one hears you, and The Collector steals
-  loose loot and hides it.
+  to the pad, take orders (fetch, stay, distract a monster, regroup), and share
+  their own energy when you ask. They can also be chatted with when the run is
+  paused.
+- **A towable cart** that follows your path through doorways, unloads onto the
+  pad when you get it there, and can be upgraded with better wheels, a cargo
+  cage and a headlamp.
+- **Eight nights, each with its own rule:** Storage, Cold Storage, The Vault,
+  The Boiler Room, The Toy Attic, The Pyramid, The Flooded Archive and The
+  Greenhouse. Expect brittle loot, ringing pads, steam vents, faster monsters
+  and long carries. Clear Night 8 to unlock **Endless Mode**, a run of
+  generated floors that keeps going until you clock out.
+- **Eight monster roles with different senses.** A Watcher sees, a Listener
+  hears your footsteps, a Stalker smells carried loot, a Brute charges loud
+  noises, a Patroller sweeps a lamp route, a Swarm shares an alarm, a Collector
+  steals loose valuables, and a Mimic pretends to be one of your buddies.
+- **A horror look with readable loot.** Dim lamps, cold fog, grime and dressed
+  rooms, with the pad beacon, loot and monster eyes kept bright on purpose.
+- **Generated loot.** Every run re-arranges sizes, colours, wear and values
+  from a seed, with the same named anchor pieces so contracts stay fair.
 - **Crouching and hiding.** Low cover breaks line of sight, and crates let you
   wait out a monster.
-- **A run shop and a museum** that keeps every item you ever extracted.
+- **Between-run prep.** A prep hub with supplies, buddies and a contract board,
+  a permanent upgrade shop, an opening story, a first-night guide, and a
+  walkable museum that keeps every item you ever extracted.
 - **Three difficulty modes** with an optional, bounded help mode after two
   failed runs in a row.
-- **Six to fifteen minutes per run**, so shuttling loot is a plan, not a race.
 
 ## Controls
 
@@ -120,8 +139,9 @@ place to talk for now.
 ## Roadmap
 
 `plan.md` is the design source of truth and holds the milestones and status log.
-The near-term order is: a runnable Windows build, touch controls for Android,
-then a first public release. Nothing is promised before it is tested.
+The near-term order is: a runnable Windows build (done, see Releases), touch
+controls for Android, then the first public release. Nothing is promised before
+it is tested.
 
 ## Build from source (for developers)
 
@@ -134,6 +154,9 @@ godot --path . -e
 
 # or run the game directly
 godot --path .
+
+# build the portable Windows exe (needs export templates)
+godot --headless --path . --export-release "Windows Desktop" "build/windows/FreeBun.exe"
 ```
 
 Headless checks used before any claim (they prove the code runs, not that it

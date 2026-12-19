@@ -1,0 +1,142 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/opening_story.gd" id="1_story"]
+
+[sub_resource type="Gradient" id="vignette_gradient"]
+offsets = PackedFloat32Array(0, 0.42, 1)
+colors = PackedColorArray(0, 0, 0, 0, 0, 0, 0, 0.42, 0, 0, 0, 0.92)
+
+[sub_resource type="GradientTexture2D" id="vignette_texture"]
+gradient = SubResource("vignette_gradient")
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="StyleBoxFlat" id="card_style"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.043, 0.055, 0.063, 0.95)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 0.1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[node name="OpeningStory" type="CanvasLayer"]
+process_mode = 3
+layer = 7
+script = ExtResource("1_story")
+
+[node name="Overlay" type="ColorRect" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.016, 0.02, 0.024, 0.86)
+
+[node name="Vignette" type="TextureRect" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = SubResource("vignette_texture")
+expand_mode = 1
+stretch_mode = 1
+
+[node name="FloorLine" type="ColorRect" parent="."]
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -5.0
+mouse_filter = 2
+color = Color(0.396, 0.647, 0.549, 0.28)
+
+[node name="Center" type="CenterContainer" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Card" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(880, 340)
+theme_override_styles/panel = SubResource("card_style")
+
+[node name="Margin" type="MarginContainer" parent="Center/Card"]
+theme_override_constants/margin_left = 46
+theme_override_constants/margin_top = 34
+theme_override_constants/margin_right = 46
+theme_override_constants/margin_bottom = 28
+
+[node name="VBox" type="VBoxContainer" parent="Center/Card/Margin"]
+theme_override_constants/separation = 16
+
+[node name="Top" type="HBoxContainer" parent="Center/Card/Margin/VBox"]
+theme_override_constants/separation = 12
+
+[node name="Kicker" type="Label" parent="Center/Card/Margin/VBox/Top"]
+layout_mode = 2
+theme_type_variation = "Micro"
+text = "THE BUILDING"
+
+[node name="Spacer" type="Control" parent="Center/Card/Margin/VBox/Top"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Counter" type="Label" parent="Center/Card/Margin/VBox/Top"]
+layout_mode = 2
+theme_type_variation = "MonoSmall"
+text = "1 / 6"
+
+[node name="Rule" type="ColorRect" parent="Center/Card/Margin/VBox"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+color = Color(0.784, 0.627, 0.353, 0.45)
+
+[node name="Ar1" type="Label" parent="Center/Card/Margin/VBox"]
+layout_mode = 2
+text = "نص"
+autowrap_mode = 3
+
+[node name="Ar2" type="Label" parent="Center/Card/Margin/VBox"]
+layout_mode = 2
+text = "نص"
+autowrap_mode = 3
+
+[node name="En" type="Label" parent="Center/Card/Margin/VBox"]
+layout_mode = 2
+theme_type_variation = "Muted"
+text = "English line"
+autowrap_mode = 3
+
+[node name="Progress" type="ProgressBar" parent="Center/Card/Margin/VBox"]
+custom_minimum_size = Vector2(0, 3)
+layout_mode = 2
+theme_type_variation = "BrassBar"
+max_value = 100.0
+step = 0.0
+value = 0.0
+show_percentage = false
+
+[node name="Buttons" type="HBoxContainer" parent="Center/Card/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Skip" type="Button" parent="Center/Card/Margin/VBox/Buttons"]
+layout_mode = 2
+theme_type_variation = "GhostButton"
+text = "تخطي · Skip"
+
+[node name="Spacer2" type="Control" parent="Center/Card/Margin/VBox/Buttons"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Next" type="Button" parent="Center/Card/Margin/VBox/Buttons"]
+custom_minimum_size = Vector2(220, 44)
+layout_mode = 2
+theme_type_variation = "AccentButton"
+text = "التالي · Next"

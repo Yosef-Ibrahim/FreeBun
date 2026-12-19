@@ -1,0 +1,75 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/first_run_guide.gd" id="1_guide"]
+
+[sub_resource type="StyleBoxFlat" id="sheet_style"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.043, 0.055, 0.063, 0.98)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.784, 0.627, 0.353, 0.35)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="FirstRunGuide" type="CanvasLayer"]
+process_mode = 3
+layer = 6
+script = ExtResource("1_guide")
+
+[node name="Card" type="PanelContainer" parent="."]
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -312.0
+offset_top = 140.0
+offset_right = -24.0
+offset_bottom = 140.0
+grow_horizontal = 0
+grow_vertical = 1
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sheet_style")
+
+[node name="Margin" type="MarginContainer" parent="Card"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 12
+
+[node name="VBox" type="VBoxContainer" parent="Card/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Kicker" type="Label" parent="Card/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = "Micro"
+text = "THE PAD"
+
+[node name="Ar" type="Label" parent="Card/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+text = "نص"
+autowrap_mode = 3
+
+[node name="En" type="Label" parent="Card/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = "Muted"
+text = "line"
+autowrap_mode = 3
+
+[node name="Dismiss" type="Label" parent="Card/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = "MonoSmall"
+text = "[TAB] hide all tips"
+horizontal_alignment = 2

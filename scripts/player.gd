@@ -17,6 +17,13 @@ signal energy_changed(energy: float, max_energy: float)
 @export var respawn_delay := 3.0
 @export var debris_count := 6
 @export var talk_noise_radius := 26.0
+## How loud a footstep is to anything hunting by ear. Walking is under the
+## brute's threshold, a sprint is over it, and crouching is nearly silent: this
+## is the whole decision the sound monsters are built around.
+@export var step_noise_walk := 15.0
+@export var step_noise_sprint := 24.0
+@export var step_noise_crouch := 6.0
+@export var step_noise_carry_bonus := 4.0
 @export var talk_cooldown := 2.5
 @export var hide_crouch := 0.85
 @export var step_distance := 2.2
@@ -71,6 +78,7 @@ func _ready() -> void:
 	steps.walk_volume_db = -18.0
 	steps.crouch_volume_db = -28.0
 	steps.sprint_volume_db = -14.0
+	steps.stepped.connect(_on_step_noise)
 	add_child(steps)
 	# The hands are authored at real scale, then pulled in a little so they sit
 	# in the bottom corners instead of eating the middle of the screen.
@@ -229,6 +237,24 @@ func _update_camera_fx(_delta: float) -> void:
 		var mag := shake_strength * (shake_timer / 0.35)
 		cam_offset += Vector3(randf_range(-mag, mag), randf_range(-mag, mag), 0.0)
 	camera.position = cam_offset
+
+## Every step is a noise event, so a monster that hunts by sound can be beaten by
+## standing still. Crouching is quiet, a sprint carries, and a heavy load on your
+## hands makes even a walk audible.
+func _on_step_noise(was_crouching: bool, carried_mass: float, speed: float) -> void:
+	var loudness := step_noise_walk
+	if was_crouching:
+		loudness = step_noise_crouch
+	elif speed > 6.0:
+		loudness = step_noise_sprint
+	if carried_mass >= 8.0:
+		loudness += step_noise_carry_bonus
+	NoiseBus.emit_noise(global_position, loudness, self)
+
+## A one-off camera shake for something enormous landing nearby.
+func shake(amount: float) -> void:
+	shake_timer = maxf(shake_timer, 0.35)
+	shake_strength = maxf(shake_strength, amount)
 
 func _play_footsteps(delta: float) -> void:
 	if steps == null:

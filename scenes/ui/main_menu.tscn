@@ -337,6 +337,7 @@ theme_type_variation = "H1"
 text = "HOW TO PLAY"
 
 [node name="Scroll" type="ScrollContainer" parent="HelpPanel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 300)
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
@@ -355,27 +356,37 @@ theme_override_colors/font_color = Color(0.906, 0.89, 0.855, 0.88)
 theme_override_constants/line_spacing = 4
 theme_override_font_sizes/font_size = 14
 autowrap_mode = 3
-text = "• WASD: Move    |    Shift: Sprint    |    Ctrl (hold): Crouch low
-• E / Right-Click: Grab or release loot    |    Q: Drop gently
-• Left-Click (while holding): Throw loot (fast throws STUN monsters!)
-• E (aiming at a crate): Hide inside! Monsters cannot see you.
-• Crouch behind cover (Ctrl): monsters lose sight of your head — stay low and quiet.
-• F: Toggle Flashlight    |    T: Talk (attracts EARS monsters!)
-• G (on green pad): Extract early if below quota    |    Esc: Pause
+text = "THE JOB
+This building keeps what it takes. You carry valuables out to the green pad, the pad weighs them, and the number it has to reach is tonight's quota. Whoever is still inside when the clock hits zero does not come out.
 
-BUDDY ORDERS
-• Z: send a buddy to the item you are aiming at
-• X: both buddies guard this spot    |    V: both buddies regroup on you
-• C: both buddies distract the nearest monster (they may get scared!)
-Buddies also panic and drop cargo when a monster gets close.
+THE PAD AND THE CLOCK
+Bring loot onto the green pad: its value is what counts, and the bar on the HUD fills as it rises. Reach the quota and step on the pad to leave. G extracts early below the quota, for less. The arrow on the HUD points at the pad.
 
-Monsters arrive in waves; THE COLLECTOR sneaks in with the first wave and drags
-loose loot to its nest (cage your cart to stop it!). One box per map is a MIMIC
-that bites when carried. Fill the MUSEUM from the main menu with extracted
-treasure. Bring loot onto the glowing green Extraction Pad — once its value hits
-the quota, step onto the pad to extract!"
+LIGHT
+F toggles your lamp. It shows you the room, and it shows them where you are.
 
-[node name="CloseHelp" type="Button" parent="HelpPanel/Margin/VBox"]
+WEIGHT
+Carrying slows you down, and hard knocks take value off what you carry. Heavy pieces (a safe, a sarcophagus) need two hands: grab one and a buddy takes the other side. The cart carries more, and unloads itself when you get it to the pad.
+
+YOUR BUDDIES
+Bolt and Rusty fetch on their own. Z sends the nearest buddy to what you aim at, X holds them where they are, V calls them back, C sends one to distract a monster. H asks a close buddy for a spark of energy.
+
+WHAT LIVES HERE
+One of them sees you (break line of sight, crouch behind cover). One hears you (running, talking, dropped loot). One steals what you leave on the floor. Crates with an opening are hiding spots: aim at one and press E, and nothing can see you. Monsters arrive in waves; the HUD counter says how many are loose.
+
+CONTROLS
+WASD move  |  Shift sprint  |  Ctrl crouch  |  E or right-click grab, hide, tow
+Q drop  |  Left-click throw  |  F lamp  |  T talk  |  R med kit or battery
+G extract early  |  Enter buddy chat  |  Esc pause
+
+THE BOARD AND THE HALL
+The contract board in the prep hub pays extra for a side job. Every night you clear fills a shelf in the museum hall, and that is what you keep."
+
+[node name="Footer" type="HBoxContainer" parent="HelpPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="CloseHelp" type="Button" parent="HelpPanel/Margin/VBox/Footer"]
 custom_minimum_size = Vector2(200, 46)
 layout_mode = 2
 size_flags_horizontal = 8
