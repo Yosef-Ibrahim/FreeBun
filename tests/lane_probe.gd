@@ -264,28 +264,31 @@ func _full_lane(strip_monsters: bool) -> void:
 	get_tree().paused = false
 	await _frames(20)
 	# "Trapped" means a buddy cannot get to you, not that one is mid-route when
-	# the run ends. Measure whether he closes the distance over two seconds.
-	var first: Array = []
-	for b in main.buddies:
-		if is_instance_valid(b):
-			first.append(_flat(b.global_position).distance_to(_flat(player.global_position)))
-	await _frames(120)
+	# the run ends. Stepping on the pad ends the run immediately, so two more
+	# seconds of walking measures the post-run idle rather than the lane. Ask
+	# the baked navmesh whether the buddy can reach the player at all, and how
+	# much longer that walk is than a straight line.
 	var far := 0
 	var buddy_report: Array = []
-	var index := 0
 	for b in main.buddies:
-		if is_instance_valid(b):
-			var d: float = _flat(b.global_position).distance_to(_flat(player.global_position))
-			var gained: float = (float(first[index]) - d) if index < first.size() else 0.0
-			index += 1
-			buddy_report.append("%s=%.1fm at=(%.1f,%.1f) state=%s dest=(%.1f,%.1f) held=%s gained=%.1fm" % [
-				str(b.name), d, b.global_position.x, b.global_position.z, str(b.get("state")),
-				float(b.get("active_destination").x) if b.get("active_destination") != null else 0.0,
-				float(b.get("active_destination").z) if b.get("active_destination") != null else 0.0,
-				str(b.get("held") != null), gained])
-			if d > 14.0 and gained < 1.5:
-				far += 1
-	_ok(far == 0, "both buddies followed instead of being trapped", " ".join(buddy_report))
+		if not is_instance_valid(b):
+			continue
+		var here: Vector3 = _flat(b.global_position)
+		var there: Vector3 = _flat(player.global_position)
+		var straight := here.distance_to(there)
+		var path := _nav_path(b.global_position, player.global_position)
+		var walked := 0.0
+		var prev := here
+		for p in path:
+			walked += prev.distance_to(_flat(p))
+			prev = _flat(p)
+		var reachable := not path.is_empty() and walked <= maxf(straight * 2.5, straight + 8.0)
+		buddy_report.append("%s=%.1fm path=%.1fm reachable=%s state=%s held=%s" % [
+			str(b.name), straight, walked, str(reachable), str(b.get("state")),
+			str(b.get("held") != null)])
+		if not reachable:
+			far += 1
+	_ok(far == 0, "both buddies can still reach the player", " ".join(buddy_report))
 	await _shot("night7_safe_lane_%d" % phase)
 
 ## What is actually in the way where the blind west line stops.
