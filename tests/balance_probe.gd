@@ -29,7 +29,10 @@ var trips: Array = []
 ## Value the pad actually took, summed as it arrived (items can be nudged off
 ## the pad again, and the run total only ever counts what is still on it).
 var _banked := 0
+var _banked_before_trip := 0
+var _counted: Dictionary = {}
 var _misses: Dictionary = {}
+var _banned: Dictionary = {}
 var _pad_before := 0
 var deaths := 0
 var _last_alive := true
@@ -91,10 +94,18 @@ func _loot_free() -> Array:
 			continue
 		if bool(body.get("delivered")):
 			continue
+		if _banned.has(body.get_instance_id()):
+			continue
 		if body.get("carriers") != null and int(body.get("carriers").size()) > 0:
 			continue
-		if body.get("claimed_by") != null:
-			continue
+		var claim = body.get("claimed_by")
+		if claim != null:
+			# A stale claim (a buddy that is not actually holding it) must not
+			# hide loot from the measurement.
+			if not is_instance_valid(claim) or claim.get("held") == null:
+				body.set("claimed_by", null)
+			else:
+				continue
 		# One pair of hands: heavy pieces need a second carrier, which the
 		# probe does not drive. They stay in the map and are reported apart.
 		if int(body.get("required_carriers")) > 1:
@@ -217,8 +228,8 @@ func _run() -> void:
 	print("NIGHT %d  %s  rule=%s" % [night_index + 1, Levels.title(night_index),
 		main.night.rule_name()])
 	print("MAP   loot=%d  on-map value=$%d  (heavy pieces $%d)" % [all_loot, all_value, heavy_value])
-	print("QUOTA ladder-derived=$%d  difficulty-mode=$%s  run_length=%.0fs" % [
-		ladder_quota, Difficulty.name_of(main.difficulty_mode), main.time_left])
+	print("QUOTA ladder-derived=$%d  game run_quota=$%d  difficulty-mode=$%s  run_length=%.0fs" % [
+		ladder_quota, int(main.run_quota), Difficulty.name_of(main.difficulty_mode), main.time_left])
 	if not keep_monsters:
 		for m in get_tree().get_nodes_in_group("monster"):
 			m.queue_free()
@@ -233,14 +244,33 @@ func _run() -> void:
 		if is_instance_valid(b) and b.has_method("command_stay"):
 			b.command_stay()
 	print("CREW  buddies told to stay: the probe measures the player's own haul")
+	# The pad pays out on what is lying on it, and a dropped body can bounce off
+	# again. Count the value at the instant it lands, after the night rule has
+	# had its say (game_manager applies the wilt before this handler runs).
+	main.zone.loot_entered.connect(_on_delivered)
 
 	var pad := _flat(main.zone.global_position)
 	var trip := 0
 	while trip < max_trips and main.time_left > 2.0 and not get_tree().paused:
 		var target = _pick_target()
 		if target == null:
-			var total := get_tree().get_nodes_in_group("loot").size()
-			print("LOOT  nothing left a single carrier can take (of %d on the map)" % total)
+			var total := 0
+			var delivered := 0
+			var carried := 0
+			var claimed := 0
+			var heavy := 0
+			for b in get_tree().get_nodes_in_group("loot"):
+				total += 1
+				if bool(b.get("delivered")):
+					delivered += 1
+				elif b.get("carriers") != null and int(b.get("carriers").size()) > 0:
+					carried += 1
+				elif b.get("claimed_by") != null:
+					claimed += 1
+				elif int(b.get("required_carriers")) > 1:
+					heavy += 1
+			print("LOOT  nothing left: %d on map, %d delivered, %d carried, %d claimed, %d heavy" % [
+				total, delivered, carried, claimed, heavy])
 			break
 		trip += 1
 		var t0: float = main.time_left
@@ -256,7 +286,7 @@ func _run() -> void:
 			print("TRIP %d  could not reach %s at (%.1f,%.1f) miss=%d" % [
 				trip, name, near.x, near.z, misses])
 			if misses >= 2:
-				target.set("claimed_by", self)
+				_banned[target.get_instance_id()] = true
 			continue
 		var grabbed: bool = await _grab(target)
 		if not grabbed:
@@ -265,7 +295,7 @@ func _run() -> void:
 			_misses[gkey] = gmiss
 			print("TRIP %d  grab failed on %s miss=%d" % [trip, name, gmiss])
 			if gmiss >= 2:
-				target.set("claimed_by", self)
+				_banned[target.get_instance_id()] = true
 			continue
 		var dir: Vector3 = (pad - near).normalized()
 		await _walk_leg(pad + dir * 2.0, "t%d carry" % trip, 60.0)
@@ -276,9 +306,8 @@ func _run() -> void:
 			Input.action_release("drop")
 			await _frames(16)
 		var pad_value: int = int(main.zone.get_total_value())
-		var gained: int = maxi(pad_value - _pad_before, 0)
-		_banked += gained
-		_pad_before = pad_value
+		var gained: int = _banked - _banked_before_trip
+		_banked_before_trip = _banked
 		var spent: float = t0 - main.time_left
 		trips.append({"trip": trip, "item": name, "worth": worth, "pad": pad_value,
 			"spent": spent, "left": main.time_left})
@@ -304,6 +333,19 @@ func _run() -> void:
 			heavy_delivered += 1
 	print("NOTE     heavy pieces delivered by the probe: %d" % heavy_delivered)
 	await _shot("balance_night%02d" % (night_index + 1))
+
+## A body landed on the pad. Count it once, at the value it landed with.
+func _on_delivered(body: Node3D) -> void:
+	if body == null or not is_instance_valid(body):
+		return
+	var id := body.get_instance_id()
+	if _counted.has(id):
+		return
+	_counted[id] = true
+	var worth: int = int(body.get_value())
+	_banked += worth
+	print("LAND  %-22s $%-4d  clock_left=%.0fs  banked=$%d" % [
+		str(body.get("display_name")), worth, main.time_left, _banked])
 
 func _shot(name: String) -> void:
 	await RenderingServer.frame_post_draw

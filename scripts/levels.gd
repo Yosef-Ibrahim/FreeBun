@@ -131,6 +131,11 @@ const DEFS := [
 			"text": "Long carry, fragile loot, and the water pays 25% over the odds.",
 			"break": 1.15,
 			"payout": 1.25,
+			# Measured, not guessed: tests/balance_probe.gd banks $1,094 of the
+			# map's $1,170 in 127 s of the 600 s clock, so the old ladder quota
+			# ($483) left a 127% headroom cakewalk. 1.75 puts the night at $845,
+			# which is 29% headroom on the same measurement.
+			"quota": 1.75,
 		},
 		"contract": {"kind": "statue", "count": 2, "bonus": 150,
 			"text": "2 statues on the pad"},

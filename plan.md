@@ -1679,6 +1679,31 @@ Two problems found and fixed during the first attempt:
    It is now on in `project.godot` (imports ETC2/ASTC variants for every
    texture; desktop is unaffected at runtime).
 
+### Night rewards and the night 7 balance pass
+
+`scripts/unlocks.gd` gives every night one permanent reward on its first clear:
+a unique museum exhibit plus one extra (a prep-hub perk, a shop item, or a new
+night modifier). `tests/unlock_probe.gd` clears night 1 with real input and
+checks the run summary names the unlock, the museum and shop show it, the
+`[unlocks]` section is in `save.cfg`, and a reload of `main.tscn` brings the
+perk back without granting it twice.
+
+`tests/balance_probe.gd` measures what a competent run can bank: real movement,
+real grab, best value per metre, extraction disabled so the run cannot end
+early. It counts value as each body lands (after the night rule's wilt), which
+is what the pad pays.
+
+| night | measured capacity | clock used | old quota | headroom | new quota | headroom |
+|---|---|---|---|---|---|---|
+| 7 The Flooded Archive | $1,094 (20 of 21 bodies) | 127 s of 598 s | $483 | 127% | $845 (`quota` 1.75) | 29% |
+| 8 The Greenhouse | $824 (17 bodies, wilt applied) | 288 s of 600 s | $627 | 28% | $627 (unchanged) | 28% |
+
+Both runs were measured with monsters stripped, so these are capacity ceilings
+for the haul loop; monster pressure is the unmeasured part and eats into the
+headroom. Night 8's wilt does the job it was written for: banking early pays
+~$824, while hoarding everything to the last minute pays ~60% of that (~$494),
+which misses $627. Nothing else was retuned.
+
 ### Verified
 
 - `apksigner verify --verbose`: the APK verifies with signature schemes v2 and v3.
@@ -1811,6 +1836,31 @@ Geometry friction from `tests/lane_probe.gd`:
 `tests/lane_probe.gd`'s buddy check now measures whether a buddy closes the
 distance over two seconds instead of its distance at the instant the run ends:
 a buddy carrying loot to the pad is late, not trapped.
+
+### Night rewards and the night 7 balance pass
+
+`scripts/unlocks.gd` gives every night one permanent reward on its first clear:
+a unique museum exhibit plus one extra (a prep-hub perk, a shop item, or a new
+night modifier). `tests/unlock_probe.gd` clears night 1 with real input and
+checks the run summary names the unlock, the museum and shop show it, the
+`[unlocks]` section is in `save.cfg`, and a reload of `main.tscn` brings the
+perk back without granting it twice.
+
+`tests/balance_probe.gd` measures what a competent run can bank: real movement,
+real grab, best value per metre, extraction disabled so the run cannot end
+early. It counts value as each body lands (after the night rule's wilt), which
+is what the pad pays.
+
+| night | measured capacity | clock used | old quota | headroom | new quota | headroom |
+|---|---|---|---|---|---|---|
+| 7 The Flooded Archive | $1,094 (20 of 21 bodies) | 127 s of 598 s | $483 | 127% | $845 (`quota` 1.75) | 29% |
+| 8 The Greenhouse | $824 (17 bodies, wilt applied) | 288 s of 600 s | $627 | 28% | $627 (unchanged) | 28% |
+
+Both runs were measured with monsters stripped, so these are capacity ceilings
+for the haul loop; monster pressure is the unmeasured part and eats into the
+headroom. Night 8's wilt does the job it was written for: banking early pays
+~$824, while hoarding everything to the last minute pays ~60% of that (~$494),
+which misses $627. Nothing else was retuned.
 
 ### Verified
 

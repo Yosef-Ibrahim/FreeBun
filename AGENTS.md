@@ -201,6 +201,7 @@ FreeBun/
     run_end.gd             # result screen, retry/quit, Shop/Maps/MainMenu buttons
     shop.gd                # upgrade shop UI + purchase/start/back signals
     upgrades.gd            # global class Upgrades: catalog + cost curve
+    unlocks.gd             # global class Unlocks: the permanent reward each night hands over
     clay_kit.gd            # global class ClayKit: articulated clay-toy builders
     extraction_zone.gd     # pad Area3D, player_arrived/left, loot_entered, value/count
 ```
@@ -275,6 +276,25 @@ Layer numbers in `project.godot` names:
 - Extraction pad Area3D: mask 6 (player + loot) as set in level scene.
 
 ## 7. Gameplay scripts
+
+### Night rewards (unlocks.gd)
+
+A first clear of a night is worth something the player can point at, and the
+whole catalogue lives in `scripts/unlocks.gd` as one row per night:
+
+| field | meaning |
+|---|---|
+| `id` | the unlock key written to `save.cfg` under `[unlocks]` |
+| `exhibit` / `exhibit_note` | the museum plinth this night alone can fill |
+| `kind` | `prep` (perk every run), `shop` (a new item), `modifier` (a new night) |
+| `name` / `text` | the run-summary card, in the game's own words |
+
+`game_manager._grant_unlock(night)` runs once per night on the first success
+only, `_apply_unlocks()` applies the perks right after `_apply_upgrades()`, and
+the run summary prints the card at the moment it happens. Shop items that are
+earned carry `requires` + `requires_text` in `Upgrades.DEFS`, and the shop row
+stays `LOCKED` with the night named until the unlock is in the save. Keep this
+list short: one row per night, no trees, no tiers.
 
 ### player.gd
 - `CharacterBody3D`; capsule; `Head` (y 1.55) with `Camera3D` (fov 75), `HoldPoint`
