@@ -1,10 +1,11 @@
 extends Node3D
 
 const SAVE_PATH := "user://save.cfg"
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 const DEFAULT_RUN_TIME := 480.0
 const BASE_QUOTA := 100
 const NAV_BAKER := preload("res://scripts/nav_baker.gd")
+const ENDLESS_LEVEL := preload("res://scripts/endless_level.gd")
 const CART_SCENE := preload("res://scenes/cart.tscn")
 const MIMIC_SCENE := preload("res://scenes/loot/loot_mimic.tscn")
 const COLLECTOR_SCENE := preload("res://scenes/monster/monster.tscn")
@@ -56,6 +57,15 @@ var upgrades: Dictionary = {}
 var museum: Dictionary = {}
 ## Permanent night rewards (see unlocks.gd): unlock id -> true.
 var unlocks: Dictionary = {}
+## Earned crew experience, per buddy id. The level is derived from this, so a
+## save can never hold a level and an experience total that disagree.
+var crew_xp: Dictionary = {"bolt": 0, "rusty": 0}
+## True once an old save has been handed its conservative retro grant.
+var crew_migrated := false
+## Levels earned during the run being played, for the run summary.
+var _crew_levelups: Array = []
+## What the last summary printed about the crew.
+var last_crew: Dictionary = {}
 ## Hub supplies: consumables used in a run + one-run preparation items.
 var inventory: Dictionary = Supplies.empty_inventory()
 var time_left := DEFAULT_RUN_TIME
@@ -86,6 +96,7 @@ var pause_menu
 var main_menu
 var settings_menu
 var museum_ui
+var contract_board
 var hub
 var chat_box
 var _hub_source := "run_end"
@@ -96,6 +107,25 @@ var _map_source := "run_end"
 var _shop_source := "run_end"
 var _settings_source := "pause"
 var _museum_source := "menu"
+## The board contract this run is playing (empty when none was taken).
+var _run_contract: Dictionary = {}
+## The contract's tail for the night chip, rebuilt only when the job moves -
+## the per-frame path in _process must stay allocation-free.
+var _contract_chip := ""
+## What the last run actually paid and what the board contract settled as. Kept
+## so the summary and the probes read the same numbers the wallet got.
+var last_payout: Dictionary = {}
+var last_contract: Dictionary = {}
+## Loot census per level index, built once per level and reused.
+var _census_cache: Dictionary = {}
+## Where the player was standing before they walked into the contract room.
+var _board_return: Dictionary = {}
+var _board_in := false
+var _board_hub_source := "run_end"
+## Where the player was standing before they walked into the museum.
+var _museum_return: Dictionary = {}
+var _museum_in := false
+var _museum_hub_source := "menu"
 var _chase_check_timer := 0.0
 var _menu_cam_angle := 0.0
 var _wave_timer := 0.0
@@ -110,10 +140,36 @@ var _collector_spawned := false
 var night: NightDirector
 var _night_chip := ""
 
+# --- endless mode ---------------------------------------------------------
+## True for the whole life of a generated floor. The autoload carries it across
+## the scene reload that starts a run and the reload between cycles; nothing
+## about an endless run is written into the ladder's save keys.
+var endless_mode := false
+var endless_depth := 1
+## The generated floor for this cycle, built in _spawn_level from this data.
+var _endless_layout: Dictionary = {}
+## This cycle's numbers: quota, clock, monster count and sharpness.
+var endless_plan: Dictionary = {}
+## Set while a cleared cycle is being banked, so the pad cannot fire twice.
+var _cycle_closing := false
+## True while the summary of an endless run is on screen, so every way back into
+## a run from there starts a fresh descent instead of the ladder.
+var _endless_summary := false
+
 func _ready() -> void:
 	for id in Upgrades.DEFS:
 		upgrades[id] = 0
 	_load_save()
+	# Endless mode survives the scene reload through the autoload, the same way
+	# the ladder survives it through the save. The generated floor is built in
+	# _spawn_level and only there, so a ladder run pays nothing for the mode.
+	endless_mode = Endless.active
+	if endless_mode:
+		endless_depth = Endless.depth
+		_endless_layout = Endless.layout_for(endless_depth)
+	# The card taken at the board belongs to this run and to nothing after it.
+	# An endless run never spends the ladder's board.
+	_run_contract = {} if endless_mode else Contracts.take_for_run(level_index)
 	modifier = _today_modifier()
 	difficulty_mode = clampi(Settings.difficulty, 0, Difficulty.count() - 1)
 	_prepare_run_plan()
@@ -129,6 +185,9 @@ func _ready() -> void:
 	main_menu = $MainMenu
 	settings_menu = $SettingsMenu
 	museum_ui = $Museum
+	museum_ui.setup(player, buddies)
+	contract_board = $ContractBoard
+	contract_board.setup(player, buddies)
 	hub = $Hub
 	chat_box = $ChatBox
 
@@ -147,6 +206,7 @@ func _ready() -> void:
 		b.player = player
 		b.pad_position = zone.global_position
 		b.comment.connect(hud.show_subtitle)
+		_wire_buddy(b)
 	_prepare_monster_waves()
 
 	player.health_changed.connect(hud.set_hp)
@@ -166,6 +226,7 @@ func _ready() -> void:
 	run_end.museum_requested.connect(_on_run_end_museum_requested)
 	run_end.main_menu_requested.connect(_on_return_to_main_menu)
 	run_end.hub_requested.connect(_on_run_end_hub_requested)
+	run_end.endless_requested.connect(_on_run_end_endless)
 
 	hub.buy_requested.connect(_on_hub_buy)
 	hub.start_requested.connect(_on_hub_start)
@@ -174,6 +235,9 @@ func _ready() -> void:
 	hub.settings_requested.connect(_on_hub_settings)
 	hub.chat_requested.connect(func(index: int) -> void: _open_chat(index, "hub"))
 	hub.back_requested.connect(_on_hub_back)
+	hub.museum_requested.connect(_on_hub_museum)
+	hub.contracts_requested.connect(_on_hub_contracts)
+	hub.endless_requested.connect(_on_hub_endless)
 
 	chat_box.command_submitted.connect(_on_chat_command)
 	chat_box.closed.connect(_on_chat_closed)
@@ -197,10 +261,12 @@ func _ready() -> void:
 	main_menu.shop_requested.connect(_on_menu_shop)
 	main_menu.museum_requested.connect(_on_menu_museum)
 	main_menu.hub_requested.connect(func() -> void: _open_hub("menu"))
+	main_menu.endless_requested.connect(_on_menu_endless)
 	main_menu.settings_requested.connect(_on_menu_settings)
 	main_menu.quit_requested.connect(_on_pause_quit)
 
 	museum_ui.back_requested.connect(_on_museum_back)
+	contract_board.back_requested.connect(_on_contract_board_back)
 
 	settings_menu.back_requested.connect(_on_settings_back)
 	settings_menu.progress_reset.connect(_on_progress_reset)
@@ -249,18 +315,34 @@ func _start_run() -> void:
 	var adapt_note := ""
 	if bool(_run_plan.get("adapted", false)):
 		adapt_note = "  (help mode: a little extra time)"
-	hud.set_objective("NIGHT %d/%d - %s  ·  %s  ·  %s. Bring $%d to the green pad.%s%s" % [
-		level_index + 1, LEVEL_SCENES.size(), Levels.title(level_index),
-		Levels.rule_name(level_index), Difficulty.name_of(difficulty_mode),
-		run_quota, night_note, adapt_note
-	])
-	if night != null:
+	if endless_mode:
+		hud.set_objective("CYCLE %d — %s   ·   %s   ·   Bring $%d to the green pad.   %d monsters, %d:%02d on the clock.%s" % [
+			endless_depth, str(endless_plan.get("name", "")).to_upper(),
+			Difficulty.name_of(difficulty_mode), run_quota,
+			int(endless_plan.get("monsters", 0)), int(time_left) / 60, int(time_left) % 60,
+			adapt_note
+		])
+		hud.show_subtitle("A floor you have never walked. The pad is the green light: haul, extract, go deeper.")
+	else:
+		hud.set_objective("NIGHT %d/%d - %s  ·  %s  ·  %s. Bring $%d to the green pad.%s%s" % [
+			level_index + 1, LEVEL_SCENES.size(), Levels.title(level_index),
+			Levels.rule_name(level_index), Difficulty.name_of(difficulty_mode),
+			run_quota, night_note, adapt_note
+		])
+	if endless_mode:
+		_refresh_chip()
+	elif night != null:
 		hud.show_subtitle("%s: %s" % [night.rule_name(), night.rule_text()])
-		_night_chip = night.chip_text(LEVEL_SCENES.size())
-		hud.set_night(_night_chip)
-		var job := Levels.contract(level_index)
-		if not job.is_empty():
-			hud.show_item("CONTRACT: %s  (+$%d)" % [str(job.get("text", "")), int(job.get("bonus", 0))])
+		_refresh_chip()
+		if not _run_contract.is_empty():
+			# The objective line, the chip and this popup are the three places
+			# the job shows during a run; nothing else is added to the HUD.
+			hud.show_item("CONTRACT: %s  (+$%d when met)" % [
+				str(_run_contract.get("title", "")), int(_run_contract.get("bonus", 0))])
+		else:
+			var job := Levels.contract(level_index)
+			if not job.is_empty():
+				hud.show_item("CONTRACT: %s  (+$%d)" % [str(job.get("text", "")), int(job.get("bonus", 0))])
 	hud.show_subtitle("Buddies: [Z] Fetch aim  ·  [X] Stay  ·  [C] Distract  ·  [V] Regroup")
 	_begin_tutorial()
 
@@ -312,6 +394,9 @@ func _finish_tutorial() -> void:
 	hud.show_subtitle("Tutorial done. Esc opens the pause menu, settings and help.")
 
 func _spawn_level() -> void:
+	if endless_mode:
+		_spawn_endless_level()
+		return
 	var level_scene: PackedScene = LEVEL_SCENES[clampi(level_index, 0, LEVEL_SCENES.size() - 1)]
 	var level := level_scene.instantiate()
 	$LevelRoot.add_child(level)
@@ -326,17 +411,56 @@ func _spawn_level() -> void:
 	_apply_modifier_to_level(level)
 	_place_mimic(level)
 
+## Builds the generated floor for this cycle. Everything here happens on the
+## frame an endless run starts: no geometry exists at boot, in the menu, or in a
+## ladder run.
+func _spawn_endless_level() -> void:
+	var level = ENDLESS_LEVEL.new()
+	$LevelRoot.add_child(level)
+	level.build(_endless_layout, endless_plan)
+	var cart := CART_SCENE.instantiate()
+	level.add_child(cart)
+	var spawn: Vector3 = _endless_layout["spawn"]
+	cart.global_position = spawn + Vector3(2.4, 0.05, -2.0)
+	cart.apply_upgrades(int(upgrades.get("cart", 0)), int(upgrades.get("cage", 0)) > 0,
+		int(upgrades.get("lamp", 0)) > 0)
+	var baker := NAV_BAKER.new()
+	baker.name = "NavBaker"
+	level.add_child(baker)
+	_apply_modifier_to_level(level)
+	_place_mimic(level)
+	# The player and the crew start on the generated spawn point, facing in.
+	player.global_position = spawn
+	player.rotation.y = float(_endless_layout.get("spawn_yaw", 0.0))
+	player.velocity = Vector3.ZERO
+	for i in buddies.size():
+		var buddy = buddies[i]
+		if not is_instance_valid(buddy):
+			continue
+		buddy.global_position = spawn + Vector3(-2.0 + 4.0 * float(i), 0.1, 1.8)
+		buddy.velocity = Vector3.ZERO
+
 func _apply_modifier_to_level(level: Node) -> void:
 	# Daily modifier and difficulty compose multiplicatively; both are bounded.
-	var night_rule := Levels.rule(level_index)
-	_wave_first_delay = maxf(8.0, WAVE_FIRST_DELAY
-		+ float(modifier.get("first_delay", 0.0))
-		+ float(_run_plan.get("first_delay", 0.0))
-		+ float(night_rule.get("first_delay", 0.0)))
-	_wave_gap = maxf(0.4, float(modifier.get("gap", 1.0))
-		* float(_run_plan.get("wave_gap", 1.0))
-		* float(night_rule.get("wave", 1.0)))
-	_monster_sight_mult = float(modifier.get("sight", 1.0)) * float(_run_plan.get("sight", 1.0))
+	if endless_mode:
+		# A generated floor has no ladder rule; its pacing is the cycle's plan,
+		# with the day's modifier composing on top exactly as it does elsewhere.
+		_wave_first_delay = maxf(8.0, float(endless_plan.get("first_delay", WAVE_FIRST_DELAY))
+			+ float(modifier.get("first_delay", 0.0)))
+		_wave_gap = maxf(0.4, float(modifier.get("gap", 1.0))
+			* float(endless_plan.get("wave_gap", 1.0)))
+		_monster_sight_mult = float(modifier.get("sight", 1.0)) \
+			* float(endless_plan.get("sight", 1.0))
+	else:
+		var night_rule := Levels.rule(level_index)
+		_wave_first_delay = maxf(8.0, WAVE_FIRST_DELAY
+			+ float(modifier.get("first_delay", 0.0))
+			+ float(_run_plan.get("first_delay", 0.0))
+			+ float(night_rule.get("first_delay", 0.0)))
+		_wave_gap = maxf(0.4, float(modifier.get("gap", 1.0))
+			* float(_run_plan.get("wave_gap", 1.0))
+			* float(night_rule.get("wave", 1.0)))
+		_monster_sight_mult = float(modifier.get("sight", 1.0)) * float(_run_plan.get("sight", 1.0))
 	var fog_add := float(modifier.get("fog", 0.0))
 	var ambient_add := float(modifier.get("ambient", 0.0))
 	if is_zero_approx(fog_add) and is_zero_approx(ambient_add):
@@ -398,12 +522,22 @@ func _setup_night() -> void:
 	night = NightDirector.new()
 	var pad: Vector3 = zone.global_position if zone != null else Vector3.ZERO
 	night.start(level_index, run_quota, pad)
+	if endless_mode:
+		# Endless borrows the director for its pressure curve and haul chain, and
+		# nothing else: a generated floor has no ladder rule and no night job.
+		night.rule = {}
+		night.contract = {}
+		night.run_length = maxf(time_left, 1.0)
+	# A card taken at the board is this run's job; the night's own contract
+	# steps aside so nothing is counted or paid twice.
+	elif not _run_contract.is_empty():
+		night.contract = {}
+		Contracts.begin(_run_contract)
 	var level := $LevelRoot.get_child(0) if $LevelRoot.get_child_count() > 0 else null
 	night.apply_to_level(level)
 	night.stage_reached.connect(_on_night_stage)
 	night.contract_changed.connect(func(progress: int, target: int) -> void:
-		_night_chip = night.chip_text(LEVEL_SCENES.size())
-		hud.set_night(_night_chip)
+		_refresh_chip()
 		hud.show_item("Contract %d/%d" % [progress, target])
 	)
 	night.contract_complete.connect(func(text: String, bonus: int) -> void:
@@ -438,6 +572,8 @@ func _on_loot_reached_pad(body: Node3D) -> void:
 	if night != null:
 		night.apply_wilt(body)
 		night.note_loot(body)
+	Contracts.note_delivery(body)
+	_refresh_chip()
 
 ## Pulls the next queued monster in right now (or the Collector if the queue is
 ## already empty), so the midpoint of a run always raises the temperature.
@@ -486,6 +622,84 @@ func _apply_upgrades() -> void:
 		for b in buddies:
 			b.move_speed *= buddy_mult
 			b.carry_speed *= buddy_mult
+
+# ---------------------------------------------------------------- crew levels
+
+## Puts the saved level on a buddy and starts listening to what it does. The
+## level is read from the experience ledger, never stored separately.
+func _wire_buddy(buddy) -> void:
+	if buddy == null or not is_instance_valid(buddy):
+		return
+	var id := str(buddy.get("buddy_id"))
+	if not Crew.has(id):
+		return
+	if not buddy.xp_earned.is_connected(_on_buddy_xp):
+		buddy.xp_earned.connect(_on_buddy_xp)
+	var banked := int(crew_xp.get(id, 0))
+	buddy.set_progress(Crew.level_for_xp(banked), banked)
+
+func _buddy_by_id(id: String):
+	for b in buddies:
+		if is_instance_valid(b) and str(b.get("buddy_id")) == id:
+			return b
+	return null
+
+func crew_xp_of(id: String) -> int:
+	return int(crew_xp.get(id, 0))
+
+func crew_level_of(id: String) -> int:
+	return Crew.level_for_xp(crew_xp_of(id))
+
+func _on_buddy_xp(id: String, amount: int, reason: String) -> void:
+	add_crew_xp(id, amount, reason)
+
+## The one place experience is banked. A level that is crossed here is announced
+## by the buddy, shown on the HUD and carried to the run summary.
+func add_crew_xp(id: String, amount: int, reason := "") -> void:
+	if not Crew.has(id) or amount <= 0:
+		return
+	var before_level := Crew.level_for_xp(crew_xp_of(id))
+	crew_xp[id] = crew_xp_of(id) + amount
+	var after_level := Crew.level_for_xp(crew_xp_of(id))
+	var levelled := after_level > before_level
+	var buddy = _buddy_by_id(id)
+	if buddy != null:
+		# The body always carries the banked total, so the panel and the ledger
+		# can never disagree; a level that was crossed also gets announced.
+		buddy.set_progress(after_level, crew_xp_of(id), levelled)
+	if not levelled:
+		return
+	var entry := {
+		"id": id,
+		"name": Crew.name_of(id),
+		"from": before_level,
+		"to": after_level,
+		"gear": Crew.gear_line(after_level),
+		"line": Crew.level_line(id, after_level),
+	}
+	_crew_levelups.append(entry)
+	if hud != null:
+		hud.show_item("%s reached level %d" % [Crew.name_of(id), after_level])
+	_save()
+
+## The crew rows the prep hub and the probes read: one dictionary per buddy.
+func crew_state() -> Array:
+	var out: Array = []
+	for id in Crew.ROSTER:
+		var banked := crew_xp_of(id)
+		var level := Crew.level_for_xp(banked)
+		out.append({
+			"id": id,
+			"name": Crew.name_of(id),
+			"role": str(Crew.DEFS[id].get("role", "")),
+			"level": level,
+			"xp": banked,
+			"text": Crew.hud_text(banked),
+			"next": Crew.next_text(banked),
+			"line": Crew.level_line(id, mini(level + 1, Crew.MAX_LEVEL)),
+			"gear": Crew.gear_line(level),
+		})
+	return out
 
 # ---------------------------------------------------------------- night rewards
 
@@ -591,6 +805,9 @@ func _prepare_monster_waves() -> void:
 ## is forgiving and the last nights are not.
 func _assign_monster_roles() -> void:
 	var tension := clampf(float(level_index) / float(maxi(LEVEL_SCENES.size() - 2, 1)), 0.0, 1.0)
+	if endless_mode:
+		# A generated floor has no night number: depth is the pressure.
+		tension = clampf(float(endless_depth - 1) / 10.0, 0.0, 1.0)
 	tension = clampf(tension + 0.08 * float(maxi(difficulty_mode - 1, 0)), 0.0, 1.0)
 	var watchers: Array = []
 	for m in monsters:
@@ -638,9 +855,17 @@ func _deactivate_monster(m) -> void:
 func _prepare_run_plan() -> void:
 	_run_plan = Difficulty.run_plan(difficulty_mode, Settings.adaptive_assist,
 		int(run_stats.get("fail_streak", 0)), int(run_stats.get("win_streak", 0)))
-	run_quota = maxi(10, int(round(float(quota)
-		* float(_run_plan.get("quota", 1.0)) * Levels.rule_quota(level_index))))
-	time_left = _run_time()
+	if endless_mode:
+		# One plan per cycle, sized from the floor that was just generated, so
+		# the quota printed at the start is the quota the pad is measured against.
+		endless_plan = Endless.plan_for(endless_depth, _endless_layout)
+		run_quota = maxi(50, int(round(float(endless_plan["quota"])
+			* float(_run_plan.get("quota", 1.0)))))
+		time_left = float(endless_plan["clock"]) * float(_run_plan.get("time", 1.0))
+	else:
+		run_quota = maxi(10, int(round(float(quota)
+			* float(_run_plan.get("quota", 1.0)) * Levels.rule_quota(level_index))))
+		time_left = _run_time()
 	_run_finalized = false
 	if player != null:
 		player.damage_taken_multiplier = float(_run_plan.get("damage", 1.0))
@@ -745,7 +970,7 @@ func _process(delta: float) -> void:
 	hud.set_run_progress(pad_value, run_quota)
 	if night != null:
 		night.tick(delta, pad_value, player.global_position)
-		var chip: String = night.chip_text(LEVEL_SCENES.size())
+		var chip: String = _night_chip_text()
 		if chip != _night_chip:
 			_night_chip = chip
 			hud.set_night(_night_chip)
@@ -778,7 +1003,10 @@ func _process(delta: float) -> void:
 	var grabber = player.grabber
 	if zone.player_inside:
 		if pad_value >= run_quota:
-			_end_run()
+			if endless_mode:
+				_end_endless_cycle()
+			else:
+				_end_run()
 			return
 		var need := run_quota - pad_value
 		hud.set_carry(_carry_label(grabber))
@@ -787,9 +1015,15 @@ func _process(delta: float) -> void:
 			pad_hint = "  [E] Release cart."
 		elif grabber.held != null and int(grabber.held.get("required_carriers")) > 1:
 			pad_hint = "  %s." % _hold_hint(grabber)
-		hud.set_prompt("On Extraction Pad — need $%d more!%s  [G] Extract early" % [need, pad_hint])
+		if endless_mode:
+			hud.set_prompt("On Extraction Pad — need $%d more!%s  [G] Bank and end the run" % [need, pad_hint])
+		else:
+			hud.set_prompt("On Extraction Pad — need $%d more!%s  [G] Extract early" % [need, pad_hint])
 		if Input.is_action_just_pressed("extract"):
-			_end_run()
+			if endless_mode:
+				_end_endless_run(true)
+			else:
+				_end_run()
 			return
 	elif player.hidden:
 		hud.set_carry("")
@@ -812,7 +1046,10 @@ func _process(delta: float) -> void:
 			hud.set_prompt(_energy_hint() if player.energy_ratio() < 0.5 else "")
 
 	if time_left <= 0.0:
-		_end_run()
+		if endless_mode:
+			_end_endless_run(false)
+		else:
+			_end_run()
 
 # Z/X/C/V give the buddies simple orders: fetch the aimed item, guard a spot,
 # distract a monster, or regroup. Commands are ignored while they already carry.
@@ -982,8 +1219,18 @@ func _update_buddy_hud() -> void:
 	for b in buddies:
 		if not is_instance_valid(b):
 			continue
+		var bid := str(b.get("buddy_id"))
 		hud.set_buddy_status(str(b.buddy_name), str(b.status_text()), int(b.style) == 1,
-			int(b.energy_percent()))
+			int(b.energy_percent()), Crew.level_for_xp(crew_xp_of(bid)),
+			crew_xp_of(bid))
+
+## Night chip: the night, its rule, live pressure, and the job in hand.
+func _refresh_chip() -> void:
+	if hud == null or night == null:
+		return
+	_contract_chip = Contracts.chip_suffix()
+	_night_chip = night.chip_text(LEVEL_SCENES.size()) + _contract_chip
+	hud.set_night(_night_chip)
 
 ## Total number of finds in the museum (every delivered item, not just types).
 func _museum_finds() -> int:
@@ -1029,6 +1276,7 @@ func _hold_hint(grabber) -> String:
 # ---------------------------------------------------------------- hub
 
 func _on_run_end_hub_requested() -> void:
+	_endless_summary = false
 	_open_hub("run_end")
 
 func _open_hub(source: String) -> void:
@@ -1048,8 +1296,14 @@ func _hub_state() -> Dictionary:
 	var buddy_state: Array = []
 	for b in buddies:
 		if is_instance_valid(b):
-			buddy_state.append({"name": str(b.buddy_name), "energy": int(b.energy_percent()),
-				"status": str(b.status_text())})
+			var bid := str(b.get("buddy_id"))
+			buddy_state.append({"id": bid, "name": str(b.buddy_name),
+				"energy": int(b.energy_percent()),
+				"status": str(b.status_text()),
+				"level": Crew.level_for_xp(crew_xp_of(bid)),
+				"xp": crew_xp_of(bid),
+				"xp_text": Crew.hud_text(crew_xp_of(bid)),
+				"next": Crew.next_text(crew_xp_of(bid))})
 	return {
 		"map": Levels.title(level_index),
 		"difficulty": Difficulty.name_of(difficulty_mode),
@@ -1062,6 +1316,7 @@ func _hub_state() -> Dictionary:
 		"unlocks": unlock_count(),
 		"unlock_total": Unlocks.count(),
 		"buddies": buddy_state,
+		"crew": crew_state(),
 	}
 
 func _on_hub_buy(id: String) -> void:
@@ -1101,6 +1356,8 @@ func _on_hub_settings() -> void:
 	settings_menu.open()
 
 func _on_hub_back() -> void:
+	_endless_summary = false
+	Endless.finish_run()
 	hub.visible = false
 	if _hub_source == "menu":
 		_on_return_to_main_menu()
@@ -1216,13 +1473,146 @@ func _on_player_arrived_pad() -> void:
 	if not running or _run_finalized:
 		return
 	if zone.get_total_value() >= run_quota:
-		_end_run()
+		# The pad Area3D fires before _process sees the player standing on it,
+		# so both paths have to know which mode is running.
+		if endless_mode:
+			_end_endless_cycle()
+		else:
+			_end_run()
 
 func _on_player_damaged(_amount: float) -> void:
 	hud.trigger_damage_flash()
+	Contracts.note_damage()
+	_refresh_chip()
 
 func _on_player_talked() -> void:
 	hud.show_subtitle("You: (shouting) ...something heard that")
+
+# ---------------------------------------------------------------- endless run
+
+## The HUD chip during an endless run: cycle, floor name, pressure and chain.
+## The ladder's chip comes from the director; a generated floor has no night
+## number, so it gets its own line built from the same live state.
+func _night_chip_text() -> String:
+	if not endless_mode:
+		return night.chip_text(LEVEL_SCENES.size()) + _contract_chip
+	var text := "CYCLE %d  ·  %s" % [endless_depth, str(endless_plan.get("name", "")).to_upper()]
+	if night != null:
+		if night.stage >= 2:
+			text += "  ·  FINAL HAUL"
+		elif night.stage == 1:
+			text += "  ·  HOUSE AWAKE"
+		if night.chain > 1:
+			text += "  ·  CHAIN %d" % night.chain
+	return text
+
+## Cash for a banked cycle: the director's haul chain and final-haul bonus, plus
+## the shop's Bun Idol if it was bought. No ladder streak: a streak is a ladder
+## thing and endless has a record instead.
+func _endless_payout(earned: int) -> Dictionary:
+	var paid: Dictionary = night.payout(earned, 0) if night != null else {
+		"base": earned, "total": earned, "rule": 0, "chain": 0, "streak": 0,
+		"rule_percent": 0, "streak_percent": 0}
+	var total := int(paid.get("total", earned))
+	var idol_level := int(upgrades.get("idol", 0))
+	if idol_level > 0:
+		var idol := int(round(float(total) * 0.10 * float(idol_level)))
+		paid["idol"] = idol
+		total += idol
+	paid["total"] = total
+	return paid
+
+## The cycle's quota reached the pad: bank it, say so, then generate the next
+## floor. This is the "go deeper" path, so it never ends the run.
+func _end_endless_cycle() -> void:
+	if _cycle_closing or _run_finalized or not running:
+		return
+	_cycle_closing = true
+	running = false
+	Music.set_chase_intensity(false)
+	var earned: int = zone.get_total_value() if zone != null else 0
+	var paid := _endless_payout(earned)
+	money += int(paid.get("total", earned))
+	var delivered := _record_museum()
+	Endless.note_cycle(int(paid.get("total", earned)))
+	for b in buddies:
+		if is_instance_valid(b):
+			add_crew_xp(str(b.get("buddy_id")), Crew.award("run_won"), "run_won")
+	last_payout = paid.duplicate(true)
+	_release_claims()
+	_save()
+	hud.set_money(money)
+	hud.set_objective("CYCLE %d CLEARED — +$%d banked. Going deeper..." % [
+		endless_depth, int(paid.get("total", earned))], 6.0)
+	hud.show_item("CYCLE %d CLEARED   +$%d   (%d items)" % [
+		endless_depth, int(paid.get("total", earned)), delivered])
+	Sfx.play("deliver", 1.15, -5.0)
+	player.set_controls_enabled(false)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	await get_tree().create_timer(2.6).timeout
+	Endless.next_cycle()
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+## The run over: the quota was missed, the clock ran out, or he banked what was
+## on the pad with G. The record is written here and nowhere else.
+func _end_endless_run(banked: bool) -> void:
+	if not running or _run_finalized:
+		return
+	_run_finalized = true
+	running = false
+	Music.set_chase_intensity(false)
+	var earned := 0
+	var paid: Dictionary = {}
+	var delivered := 0
+	if banked:
+		earned = zone.get_total_value() if zone != null else 0
+		paid = _endless_payout(earned)
+		money += int(paid.get("total", earned))
+		delivered = _record_museum()
+	AudioDirector.end_run(banked)
+	var run_total := Endless.run_earned + int(paid.get("total", earned))
+	var reason := "run_won" if banked else "run_lost"
+	for b in buddies:
+		if is_instance_valid(b):
+			add_crew_xp(str(b.get("buddy_id")), Crew.award(reason), reason)
+	last_crew = {
+		"levels": _crew_levelups.duplicate(true),
+		"xp": crew_xp.duplicate(true),
+		"rows": crew_state(),
+	}
+	_crew_levelups.clear()
+	var record := Endless.record_run(endless_depth, run_total)
+	_endless_summary = true
+	last_payout = paid.duplicate(true)
+	_release_claims()
+	_update_buddy_hud()
+	_save()
+	run_end.show_result({
+		"earned": run_total,
+		"quota": run_quota,
+		"wallet": money,
+		"items": delivered,
+		"success": banked,
+		"difficulty": Difficulty.name_of(difficulty_mode),
+		"museum_new": 0,
+		"next_note": "",
+		"paid": paid,
+		"ladder_cleared": false,
+		"unlock": {},
+		"unlock_count": unlock_count(),
+		"unlock_total": Unlocks.count(),
+		"night_name": "",
+		"next_night": "",
+		"next_title": "",
+		"next_quota": 0,
+		"contract": {},
+		"crew": last_crew,
+		"endless": record,
+	})
+	pause_menu.can_open = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().paused = true
 
 ## Ends the run exactly once. Rewards follow the success rules; delivered items
 ## are recorded in the museum on BOTH outcomes (partial progression), but money,
@@ -1239,9 +1629,20 @@ func _end_run() -> void:
 	var success := earned >= current_quota
 	AudioDirector.end_run(success)
 	var ladder_cleared := success and level_index == LEVEL_SCENES.size() - 1
+	if ladder_cleared:
+		# The eight-night ladder is finished: endless mode opens here.
+		Endless.unlock()
 	var paid: Dictionary = night.payout(earned, int(run_stats.get("win_streak", 0))) \
 		if night != null else {"base": earned, "total": earned, "rule": 0, "chain": 0,
 			"streak": 0, "rule_percent": 0, "streak_percent": 0}
+	# The board contract settles here, before the idol and the ladder, so every
+	# multiplier downstream sees the same money the summary prints.
+	var board: Dictionary = Contracts.settle(success, time_left,
+		night.run_length if night != null else DEFAULT_RUN_TIME)
+	last_contract = board
+	if int(board.get("paid", 0)) > 0:
+		paid["board"] = int(board["paid"])
+		paid["total"] = int(paid.get("total", earned)) + int(board["paid"])
 	var idol_level: int = int(upgrades.get("idol", 0))
 	if success and idol_level > 0:
 		var idol_bonus := int(round(float(paid.get("total", earned)) * 0.10 * float(idol_level)))
@@ -1272,8 +1673,25 @@ func _end_run() -> void:
 		run_stats["win_streak"] = 0
 		Sfx.play("alert", 0.9, -6.0)
 	run_stats["runs"] = int(run_stats.get("runs", 0)) + 1
+	# A night of work is worth experience on its own, win or lose; the jobs the
+	# crew actually did were already banked as they happened.
+	var run_reason := "run_won" if success else "run_lost"
+	for b in buddies:
+		if is_instance_valid(b):
+			add_crew_xp(str(b.get("buddy_id")), Crew.award(run_reason), run_reason)
+	last_crew = {
+		"levels": _crew_levelups.duplicate(true),
+		"xp": crew_xp.duplicate(true),
+		"rows": crew_state(),
+	}
+	_crew_levelups.clear()
 
+	last_payout = paid.duplicate(true)
 	_release_claims()
+	# The run is over, so the per-frame crew refresh has stopped: bring the
+	# panel up to date here, or it would keep showing the level the buddy had
+	# before this run's experience landed, right next to a card saying otherwise.
+	_update_buddy_hud()
 	_save()
 	run_end.show_result({
 		"earned": earned,
@@ -1293,6 +1711,8 @@ func _end_run() -> void:
 		"next_night": Levels.rule_name(level_index),
 		"next_title": Levels.title(level_index),
 		"next_quota": quota,
+		"contract": board,
+		"crew": last_crew,
 	})
 	pause_menu.can_open = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1318,6 +1738,8 @@ func _record_museum() -> int:
 
 ## Text for the run-end screen about the NEXT run (assistance is next-run only).
 func _next_run_note() -> String:
+	if endless_mode:
+		return "Endless: every cycle you clear is banked. The floor is new each time."
 	var plan := Difficulty.run_plan(difficulty_mode, Settings.adaptive_assist,
 		int(run_stats.get("fail_streak", 0)), int(run_stats.get("win_streak", 0)))
 	if bool(plan.get("adapted", false)):
@@ -1355,24 +1777,213 @@ func _on_menu_shop() -> void:
 	main_menu.close()
 	shop.open(money, upgrades, unlocks, "Start Run")
 
+## Endless entry point from the title screen. Locked until the ladder is done.
+func _on_menu_endless() -> void:
+	if not Endless.unlocked:
+		hud.show_subtitle(Endless.locked_hint())
+		main_menu.show_locked_note(Endless.locked_hint())
+		return
+	main_menu.close()
+	_start_endless_run()
+
+## Endless entry point from the prep hub.
+func _on_hub_endless() -> void:
+	if not Endless.unlocked:
+		hub.show_locked_note(Endless.locked_hint())
+		return
+	hub.visible = false
+	_start_endless_run()
+
+## Starts (or restarts) an endless run at cycle 1 and reloads into it.
+func _start_endless_run() -> void:
+	_endless_summary = false
+	Endless.begin_run()
+	Settings.start_in_menu = false
+	get_tree().paused = false
+	_save()
+	get_tree().reload_current_scene()
+
+## The summary's "go again": a fresh descent from cycle 1.
+func _on_run_end_endless() -> void:
+	run_end.visible = false
+	_start_endless_run()
+
 func _on_menu_museum() -> void:
 	_museum_source = "menu"
 	main_menu.close()
-	museum_ui.open(museum, unlocks)
+	_enter_museum()
 
 func _on_run_end_museum_requested() -> void:
 	_museum_source = "run_end"
 	run_end.visible = false
 	shop.visible = false
+	_enter_museum()
+
+func _on_hub_museum() -> void:
+	_museum_source = "hub"
+	_museum_hub_source = _hub_source
+	_enter_museum()
+
+# ---------------------------------------------------------------- contract board
+
+func _on_hub_contracts() -> void:
+	_board_hub_source = _hub_source
+	_enter_contract_board()
+
+## Walking into the contract room: the real player, the real camera, no run.
+func _enter_contract_board() -> void:
+	if _board_in:
+		return
+	settings_menu.close()
+	shop.visible = false
+	_board_in = true
+	_board_return = {
+		"pos": player.global_position,
+		"yaw": player.rotation.y,
+		"can_open": pause_menu.can_open,
+		"hud": hud.visible,
+		"controls": player.controls_enabled,
+	}
+	# A run can end with the player down; the board is no place to be a corpse.
+	if not player.alive:
+		player._reset_camera()
+		player.alive = true
+		player.hp = player.max_hp
+		player.health_changed.emit(player.hp, player.max_hp)
+	for b in buddies:
+		if is_instance_valid(b):
+			b.visible = false
+	get_tree().paused = false
+	pause_menu.can_open = false
+	hud.visible = false
+	menu_camera.current = false
+	AudioDirector.stop_run()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	contract_board.open(_board_offers(), "Night %d · %s — three jobs, take one" % [
+		level_index + 1, Levels.title(level_index)])
+
+
+## The three cards for the run that is about to start. Deterministic for a
+## given night and run count, and never one the map cannot support.
+func _board_offers() -> Array:
+	return Contracts.ensure_offers(level_index, _level_census(level_index),
+		int(run_stats.get("runs", 0)), _today_index())
+
+func _today_index() -> int:
+	var date := Time.get_date_dict_from_system()
+	return int(date["year"]) * 372 + int(date["month"]) * 31 + int(date["day"])
+
+func _on_contract_board_back() -> void:
+	contract_board.close()
+	_board_in = false
+	var back := _board_return
+	_board_return = {}
+	if not back.is_empty():
+		player.global_position = back.get("pos", player.global_position)
+		player.rotation.y = float(back.get("yaw", 0.0))
+		player.velocity = Vector3.ZERO
+		hud.visible = bool(back.get("hud", true))
+		pause_menu.can_open = bool(back.get("can_open", false))
+		player.set_controls_enabled(bool(back.get("controls", true)))
+	for b in buddies:
+		if is_instance_valid(b):
+			b.visible = true
+	player.camera.current = false
+	menu_camera.current = true
+	_open_hub(_board_hub_source)
+
+## Counts what a night's level actually holds, so an offer can never ask for
+## more statues (or heavy pieces) than the map has. Built once per level.
+func _level_census(index: int) -> Dictionary:
+	if _census_cache.has(index):
+		return _census_cache[index]
+	var census := {"total": 0, "value": 0, "heavy": 0, "counts": {}}
+	var scene: PackedScene = LEVEL_SCENES[clampi(index, 0, LEVEL_SCENES.size() - 1)]
+	var level := scene.instantiate()
+	for node in level.find_children("*", "", true, false):
+		if not node.has_method("get_value"):
+			continue
+		var key := str(node.get("display_name"))
+		var counts: Dictionary = census["counts"]
+		counts[key] = int(counts.get(key, 0)) + 1
+		census["total"] = int(census["total"]) + 1
+		census["value"] = int(census["value"]) + int(node.get_value())
+		if int(node.get("required_carriers")) > 1:
+			census["heavy"] = int(census["heavy"]) + 1
+	level.free()
+	_census_cache[index] = census
+	return census
+
+## Walking into the museum: the real player, the real camera, and no run
+## underneath it. Everything the room needs to be a place rather than a screen
+## is set up here, and `_museum_return` is how we walk back out.
+func _enter_museum() -> void:
+	if _museum_in:
+		return
+	settings_menu.close()
+	shop.visible = false
+	_museum_in = true
+	_museum_return = {
+		"pos": player.global_position,
+		"yaw": player.rotation.y,
+		"can_open": pause_menu.can_open,
+		"hud": hud.visible,
+		"controls": player.controls_enabled,
+	}
+	# A run can end with the player down; the museum is no place to be a corpse.
+	if not player.alive:
+		player._reset_camera()
+		player.alive = true
+		player.hp = player.max_hp
+		player.health_changed.emit(player.hp, player.max_hp)
+	for b in buddies:
+		if is_instance_valid(b):
+			b.visible = false
+	get_tree().paused = false
+	pause_menu.can_open = false
+	hud.visible = false
+	menu_camera.current = false
+	AudioDirector.stop_run()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	museum_ui.open(museum, unlocks)
 
 func _on_museum_back() -> void:
-	museum_ui.visible = false
+	if not _museum_in:
+		museum_ui.visible = false
+		return
+	museum_ui.close()
+	_museum_in = false
+	var back := _museum_return
+	_museum_return = {}
+	if not back.is_empty():
+		player.global_position = back.get("pos", player.global_position)
+		player.rotation.y = float(back.get("yaw", 0.0))
+		player.velocity = Vector3.ZERO
+		hud.visible = bool(back.get("hud", true))
+		pause_menu.can_open = bool(back.get("can_open", false))
+		player.set_controls_enabled(bool(back.get("controls", true)))
+	for b in buddies:
+		if is_instance_valid(b):
+			b.visible = true
 	if _museum_source == "menu":
+		player.camera.current = false
+		menu_camera.current = true
+		get_tree().paused = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		Music.play_menu()
 		main_menu.open(level_index, run_quota, money, _menu_info())
+	elif _museum_source == "hub":
+		player.camera.current = false
+		menu_camera.current = true
+		_open_hub(_museum_hub_source)
 	else:
+		player.camera.current = true
+		menu_camera.current = false
+		get_tree().paused = true
+		Music.play_menu()
 		run_end.visible = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		run_end.unlock()
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _on_menu_settings() -> void:
 	_settings_source = "menu"
@@ -1380,6 +1991,8 @@ func _on_menu_settings() -> void:
 	settings_menu.open()
 
 func _on_return_to_main_menu() -> void:
+	_endless_summary = false
+	Endless.finish_run()
 	Settings.start_in_menu = true
 	get_tree().paused = false
 	get_tree().reload_current_scene()
@@ -1422,11 +2035,17 @@ func _on_shop_back() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _on_shop_start() -> void:
+	if _endless_summary:
+		# Bought something between descents: go again from cycle 1.
+		_start_endless_run()
+		return
 	Settings.start_in_menu = false
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
 func _on_run_end_map_requested() -> void:
+	if endless_mode:
+		return
 	_map_source = "run_end"
 	run_end.visible = false
 	shop.visible = false
@@ -1463,6 +2082,9 @@ func _on_pause_restart() -> void:
 	get_tree().reload_current_scene()
 
 func _on_pause_maps() -> void:
+	if endless_mode:
+		hud.show_subtitle("Endless floors are generated: there is no map to pick.")
+		return
 	_map_source = "pause"
 	pause_menu.is_open = false
 	pause_menu.can_open = false
@@ -1538,6 +2160,29 @@ func _load_save() -> void:
 		for id in Supplies.DEFS:
 			raw[id] = int(cfg.get_value("items", id, 0))
 		inventory = Supplies.sanitize(raw)
+	# Crew levels: the save stores experience only, so a level can never drift
+	# away from the work that earned it.
+	for id in Crew.ROSTER:
+		crew_xp[id] = Crew.sanitize(cfg.get_value("crew", id, 0))
+	crew_migrated = bool(cfg.get_value("crew", "migrated", false))
+	if not crew_migrated:
+		_migrate_crew()
+	Endless.load_from(cfg)
+	# A save from before the mode has no [endless] section. The Night 8 reward
+	# is the only honest evidence the ladder was finished, so the unlock is
+	# derived from it once and the record is left empty.
+	Endless.migrate(has_unlock("harvest_crown"))
+
+## An older save has money, museum, unlocks and a ladder position but no crew
+## section at all. Give it a conservative grant for the nights it already
+## cleared - never a level it did not earn on screen - and mark it done so it
+## can never be paid twice.
+func _migrate_crew() -> void:
+	var grant := Crew.retro_xp(run_stats, museum.size())
+	for id in Crew.ROSTER:
+		if crew_xp_of(id) <= 0 and grant > 0:
+			crew_xp[id] = grant
+	crew_migrated = true
 
 func _reset_run_stats() -> void:
 	run_stats = {
@@ -1566,6 +2211,10 @@ func _save() -> void:
 		cfg.set_value("stats", key, maxi(0, int(run_stats[key])))
 	for id in Supplies.DEFS:
 		cfg.set_value("items", id, clampi(int(inventory.get(id, 0)), 0, Supplies.max_stack(id)))
+	for id in Crew.ROSTER:
+		cfg.set_value("crew", id, maxi(0, crew_xp_of(id)))
+	cfg.set_value("crew", "migrated", crew_migrated)
+	Endless.write_to(cfg)
 	var err := cfg.save(SAVE_PATH)
 	if err != OK:
 		push_warning("FreeBun: could not write save (error %d)." % err)

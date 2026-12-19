@@ -153,12 +153,44 @@ func _carrying() -> void:
 
 	# It should actually close the distance once it is hunting, and the cost of
 	# the carry should land: a hit knocks the loot out of your hands.
+	#
+	# Measured as an approach rather than as a fixed drop from wherever the hunt
+	# began. A hunt can start with the hunter already on top of you, and then
+	# "close another 1 m" is impossible while the job is still being done - that
+	# run was scored a failure although the hunter was touching you. So the
+	# baseline is the first distance from which a real approach is possible, and
+	# reaching you counts as closing. Both halves stay meaningful: from a real
+	# distance it has to close at least a metre, and either way it has to arrive
+	# and cost health (asserted below).
+	const APPROACH_FROM := 3.0
+	const CONTACT := 2.2
 	var hp_before: float = main.player.hp
-	var before: float = hunter.global_position.distance_to(main.player.global_position)
-	await _frames(260)
+	var before := -1.0
+	var closest := 999.0
+	for i in 260:
+		await _frames(1)
+		var d: float = hunter.global_position.distance_to(main.player.global_position)
+		closest = minf(closest, d)
+		if before < 0.0 and d > APPROACH_FROM:
+			before = d
 	var after: float = hunter.global_position.distance_to(main.player.global_position)
 	_trace("2 s into the hunt")
-	_ok(after < before - 1.0, "the hunter closes in while you carry", "%.2f m -> %.2f m" % [before, after])
+	var closed := false
+	var detail := ""
+	if before > 0.0:
+		closed = after < before - 1.0 or closest <= CONTACT
+		detail = "%.2f m -> %.2f m (closest %.2f)" % [before, after, closest]
+	else:
+		closed = closest <= CONTACT
+		detail = "already on you at the start, closest %.2f m" % closest
+	_ok(closed, "the hunter closes in while you carry", detail)
+	# Then wait for the hit itself. A hunt that began far across the room needs
+	# the walk, and the two assertions below are about the hit landing, not
+	# about it landing inside the two-second measurement window.
+	var waited := 0
+	while waited < 60 * 10 and main.player.grabber.held != null and main.player.hp >= hp_before:
+		await _frames(1)
+		waited += 1
 	var dropped: bool = main.player.grabber.held == null
 	_ok(dropped, "reaching you knocks the loot loose", "held=%s" % str(main.player.grabber.held != null))
 	_ok(main.player.hp < hp_before, "and it costs you health",

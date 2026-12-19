@@ -38,6 +38,9 @@ extends CanvasLayer
 ## code so the HUD scene keeps its current node list.
 var night_chip: Label
 var night_panel: PanelContainer
+## One experience bar under each crew line, built in code so the HUD scene
+## keeps its node list.
+var _crew_bars: Dictionary = {}
 
 var subtitle_timer := 0.0
 var objective_timer := 0.0
@@ -52,6 +55,7 @@ func _ready() -> void:
 	_apply_settings()
 	Settings.settings_changed.connect(_apply_settings)
 	_build_night_chip()
+	_build_crew_bars()
 
 func _build_night_chip() -> void:
 	# A dark chip, not bare text: the strip sits over bright walls and lights.
@@ -130,15 +134,80 @@ func on_pad_value_changed(value: int, note := "") -> void:
 		delivery_timer = 1.8
 	_last_pad_value = value
 
+## A thin bar under each crew line, with the numbers beside it: how far that
+## buddy is from the next level, readable at a glance mid-run.
+func _build_crew_bars() -> void:
+	if not _crew_bars.is_empty():
+		return
+	var panel: PanelContainer = $BuddyPanel
+	# Two bar rows need a little more room; the panel grows upward, away from HP.
+	panel.offset_top -= 40.0
+	var box: VBoxContainer = $BuddyPanel/VBox
+	for row in [["bolt", bolt_label, Color(0.45, 0.78, 1.0)],
+			["rusty", rusty_label, Color(1.0, 0.72, 0.35)]]:
+		var id := str(row[0])
+		var label: Label = row[1]
+		var tint: Color = row[2]
+		var line := HBoxContainer.new()
+		line.name = "%sXP" % id.capitalize()
+		line.add_theme_constant_override("separation", 6)
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(0, 5)
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.show_percentage = false
+		bar.max_value = 1.0
+		bar.value = 0.0
+		var back := StyleBoxFlat.new()
+		back.bg_color = Color(1, 1, 1, 0.10)
+		back.set_corner_radius_all(3)
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = tint
+		fill.set_corner_radius_all(3)
+		bar.add_theme_stylebox_override("background", back)
+		bar.add_theme_stylebox_override("fill", fill)
+		line.add_child(bar)
+		var count := Label.new()
+		count.add_theme_font_size_override("font_size", 11)
+		count.add_theme_color_override("font_color", Color(0.72, 0.78, 0.86))
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		count.custom_minimum_size = Vector2(44, 0)
+		count.text = ""
+		line.add_child(count)
+		box.add_child(line)
+		box.move_child(line, label.get_index() + 1)
+		_crew_bars[id] = {"bar": bar, "count": count}
+
+## `level` and `xp` are the buddy's earned progress; -1 hides the level text so
+## an older caller still reads exactly as it used to.
 func set_buddy_status(name_text: String, status_text: String, warm: bool,
-		energy_percent := -1) -> void:
-	var line := "%s  ·  %s" % [name_text, status_text]
+		energy_percent := -1, level := -1, xp := 0) -> void:
+	var line := name_text
+	if level > 0:
+		line += " · L%d" % level
+	line += " · %s" % status_text
 	if energy_percent >= 0:
-		line += "   %d%%" % energy_percent
+		line += "  %d%%" % energy_percent
 	if warm:
 		rusty_label.text = line
 	else:
 		bolt_label.text = line
+	var key := "rusty" if warm else "bolt"
+	var row: Dictionary = _crew_bars.get(key, {})
+	if row.is_empty() or level <= 0:
+		return
+	var progress := Crew.xp_progress(xp)
+	var bar: ProgressBar = row["bar"]
+	var count: Label = row["count"]
+	var span := int(progress["span"])
+	if span <= 0:
+		bar.max_value = 1.0
+		bar.value = 1.0
+		count.text = "MAX"
+	else:
+		bar.max_value = float(span)
+		bar.value = float(int(progress["into"]))
+		count.text = "%d/%d" % [int(progress["into"]), span]
 
 func set_energy(energy: float, max_energy: float) -> void:
 	energy_bar.max_value = maxf(max_energy, 1.0)

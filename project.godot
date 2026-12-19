@@ -20,6 +20,8 @@ Music="*res://scripts/music.gd"
 AudioDirector="*res://scripts/audio_director.gd"
 UITheme="*res://scripts/ui_theme.gd"
 Voice="*res://scripts/voice.gd"
+Contracts="*res://scripts/contracts.gd"
+Endless="*res://scripts/endless.gd"
 
 [display]
 

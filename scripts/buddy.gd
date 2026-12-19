@@ -1,11 +1,16 @@
 extends CharacterBody3D
 
 signal comment(text: String)
+## Experience from doing the job. The game manager owns the ledger and the save;
+## the buddy only says what it just did.
+signal xp_earned(id: String, amount: int, reason: String)
 
 enum State { FOLLOW, FETCH, CARRY, ASSIST, ASSIST_CARRY, STAY, DISTRACT, FLEE }
 enum Style { BOLT, RUSTY }
 
 @export var buddy_name := "Bolt"
+## Which row of Crew.DEFS this body answers to: "bolt" or "rusty".
+@export var buddy_id := "bolt"
 @export var style: Style = Style.BOLT
 @export var body_color := Color(0.25, 0.55, 0.95, 1)
 @export var follow_distance := 3.0
@@ -27,8 +32,16 @@ enum Style { BOLT, RUSTY }
 @export var energy_regen := 5.0
 @export var gift_cooldown := 14.0
 @export var gift_range := 4.5
+## How close a loose item has to be before he grabs it. A level raises it.
+@export var pickup_reach := 1.8
 
 var state: int = State.FOLLOW
+## Earned progress. Level 1 is exactly the buddy the game shipped with.
+var level := 1
+var xp := 0
+## The nodes a level added to the model, so a level change can re-dress cleanly.
+var _gear: Array = []
+var _distract_awarded := false
 var player
 var target_loot = null
 var held = null
@@ -78,6 +91,17 @@ var lines := [
 @onready var nav_agent: NavigationAgent3D = $NavAgent
 @onready var name_label: Label3D = $NameLabel
 
+## The name plate ("Rusty - Lv 3"). It is the tag you read across a room, so it
+## keeps its full size until it is close; from there it shrinks in step with the
+## distance, which caps how big it can get on screen instead of letting a buddy
+## standing next to the camera swallow the view with it. Then it fades out and
+## hides before he is near enough to put a letter over the HUD.
+const PLATE_FULL_DISTANCE := 4.0
+const PLATE_MIN_SCALE := 0.30
+const PLATE_FADE_FROM := 3.6
+const PLATE_GONE_AT := 2.2
+const PLATE_ALPHA := 0.9
+
 func _ready() -> void:
 	add_to_group("buddy")
 	progress_anchor = global_position
@@ -94,13 +118,120 @@ func _ready() -> void:
 	mat.roughness = 0.95
 	mesh.material_override = mat
 	_build_look()
-	name_label.text = buddy_name
+	_refresh_name()
 	var zones := get_tree().get_nodes_in_group("extraction")
 	if zones.size() > 0:
 		pad_position = zones[0].global_position
 
 func _build_look() -> void:
 	rig = ClayKit.build_buddy(mesh, style == Style.RUSTY, body_color)
+	_dress()
+
+## Puts the earned gear on the body. Level 1 wears nothing extra, so a fresh
+## save looks exactly like the game did before levels existed.
+func _dress() -> void:
+	for node in _gear:
+		if is_instance_valid(node):
+			node.queue_free()
+	_gear.clear()
+	_gear = ClayKit.dress_buddy(mesh, rig, level, style == Style.RUSTY, body_color)
+
+## Places the name plate for this frame: full size at conversation distance,
+## smaller as he closes in, gone once he is beside the camera. Runs every physics
+## frame, so it also holds while the body is moved by a test.
+func _update_name_plate() -> void:
+	if name_label == null:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		name_label.visible = true
+		name_label.modulate.a = PLATE_ALPHA
+		name_label.scale = Vector3.ONE
+		return
+	var dist := cam.global_position.distance_to(name_label.global_position)
+	# Cap the size on screen: past PLATE_FULL_DISTANCE the plate is at full size,
+	# and inside it the plate shrinks with the distance, so the angle it takes up
+	# stops growing instead of blowing up.
+	name_label.scale = Vector3.ONE * clampf(dist / PLATE_FULL_DISTANCE, PLATE_MIN_SCALE, 1.0)
+	# Fade on the way in, and hide completely before it can reach the HUD.
+	var near := clampf((dist - PLATE_GONE_AT) / maxf(PLATE_FADE_FROM - PLATE_GONE_AT, 0.01), 0.0, 1.0)
+	name_label.modulate.a = PLATE_ALPHA * near
+	name_label.visible = near > 0.01
+
+
+func _refresh_name() -> void:
+	if name_label == null:
+		return
+	if level <= 1:
+		name_label.text = buddy_name
+	else:
+		name_label.text = "%s · Lv %d" % [buddy_name, level]
+
+## Applies a saved (or just earned) level. Stats move by the difference between
+## the two levels, never by re-scaling from scratch, so shop upgrades and night
+## perks already applied to this body stay applied.
+func set_progress(new_level: int, new_xp: int, announce := false) -> void:
+	var target := clampi(new_level, 1, Crew.MAX_LEVEL)
+	var old := level
+	level = target
+	xp = maxi(0, new_xp)
+	if level != old:
+		_apply_level_delta(old, level)
+		_dress()
+		_refresh_name()
+		if announce:
+			_say("%s: Level %d! Got %s, boss." % [buddy_name, level, Crew.gear_line(level)])
+			Sfx.play("deposit_high", 1.35, -6.0)
+
+func _apply_level_delta(old_level: int, new_level: int) -> void:
+	var before := Crew.deltas(buddy_id, old_level)
+	var after := Crew.deltas(buddy_id, new_level)
+	var energy_before := float(before.get("max_energy", 0.0))
+	var energy_after := float(after.get("max_energy", 0.0))
+	for key in after:
+		var delta := float(after[key]) - float(before.get(key, 0.0))
+		if is_zero_approx(delta):
+			continue
+		match key:
+			"move_speed":
+				move_speed = maxf(0.5, move_speed + delta)
+			"carry_speed":
+				carry_speed = maxf(0.5, carry_speed + delta)
+			"max_carry_force":
+				max_carry_force = maxf(200.0, max_carry_force + delta)
+			"search_radius":
+				search_radius = maxf(4.0, search_radius + delta)
+			"pickup_reach":
+				pickup_reach = clampf(pickup_reach + delta, 0.8, 4.0)
+			"max_energy":
+				max_energy = maxf(20.0, max_energy + delta)
+			"energy_gift":
+				energy_gift = maxf(5.0, energy_gift + delta)
+			"energy_gift_cost":
+				energy_gift_cost = maxf(5.0, energy_gift_cost + delta)
+			"gift_cooldown":
+				gift_cooldown = maxf(2.0, gift_cooldown + delta)
+			"regen_mult":
+				regen_mult = maxf(0.2, regen_mult + delta)
+			"fear_radius":
+				fear_radius = maxf(1.5, fear_radius + delta)
+			"fear_cooldown":
+				fear_cooldown = maxf(2.0, fear_cooldown + delta)
+			"distract_noise_radius":
+				distract_noise_radius = maxf(5.0, distract_noise_radius + delta)
+			"distract_range":
+				distract_range = maxf(2.0, distract_range + delta)
+			"assist_radius":
+				assist_radius = maxf(4.0, assist_radius + delta)
+	# A bigger tank arrives full: the level should feel like a gift, not a drain.
+	if not is_zero_approx(energy_after - energy_before):
+		energy = clampf(energy + (energy_after - energy_before), 0.0, max_energy)
+
+## Says what the buddy just did, for the ledger in the game manager.
+func _award(reason: String) -> void:
+	var amount := Crew.award(reason)
+	if amount > 0:
+		xp_earned.emit(buddy_id, amount, reason)
 
 ## True while a small energy hand-off must wait. Fetching, carrying light loot
 ## and following are fine: the spark is a quick gesture and the buddy keeps
@@ -133,6 +264,7 @@ func give_energy(target) -> bool:
 		line = "%s: Here, hold still. Don't fry your bolts." % buddy_name
 	_say(line)
 	_spawn_energy_arc(target)
+	_award("spark")
 	return true
 
 func _spawn_energy_arc(target) -> void:
@@ -209,6 +341,7 @@ func _exit_tree() -> void:
 	target_loot = null
 
 func _physics_process(delta: float) -> void:
+	_update_name_plate()
 	if player == null:
 		return
 	fear_cd = maxf(fear_cd - delta, 0.0)
@@ -330,7 +463,7 @@ func _state_fetch(delta: float) -> void:
 			_set_destination(heavy.global_position)
 			state = State.ASSIST
 			return
-	if global_position.distance_to(target_loot.global_position) < 1.8:
+	if global_position.distance_to(target_loot.global_position) < pickup_reach:
 		_pick_up(target_loot)
 		return
 	if player != null and global_position.distance_to(player.global_position) > 28.0:
@@ -393,6 +526,7 @@ func _deliver() -> void:
 		state = State.FOLLOW
 		Sfx.play("deliver", 1.0, -8.0)
 		_say("%s: Delivery! Pay me in batteries." % buddy_name)
+		_award("delivery")
 		var tw := create_tween()
 		tw.tween_property(self, "hop_offset", 0.38, 0.14).set_ease(Tween.EASE_OUT)
 		tw.tween_property(self, "hop_offset", 0.0, 0.18).set_ease(Tween.EASE_IN)
@@ -409,7 +543,7 @@ func _state_assist(delta: float) -> void:
 	if bool(loot.call("is_fully_carried")):
 		_abort_assist()
 		return
-	if global_position.distance_to(loot.global_position) < 1.8:
+	if global_position.distance_to(loot.global_position) < pickup_reach:
 		_attach_assist(loot)
 		return
 	route_timer -= delta
@@ -428,6 +562,7 @@ func _attach_assist(loot) -> void:
 	state = State.ASSIST_CARRY
 	Sfx.play("pickup", 1.1, -12.0)
 	_say("%s: I got the other side! Lift together!" % buddy_name)
+	_award("team_lift")
 
 func _state_assist_carry(delta: float) -> void:
 	if not is_instance_valid(held) or player == null or not player.alive:
@@ -515,6 +650,7 @@ func command_distract(monster) -> bool:
 	_drop_for_command()
 	distract_target = monster
 	distract_noise = 0.0
+	_distract_awarded = false
 	state = State.DISTRACT
 	_say("%s: Hey! Over here, big ugly!" % buddy_name)
 	return true
@@ -626,6 +762,9 @@ func _state_distract(delta: float) -> void:
 			NoiseBus.emit_noise(global_position, distract_noise_radius, self)
 			if distract_target.has_method("lure_to"):
 				distract_target.call("lure_to", global_position, 4.0)
+				if not _distract_awarded:
+					_distract_awarded = true
+					_award("distraction")
 		return
 	route_timer -= delta
 	if route_timer <= 0.0:

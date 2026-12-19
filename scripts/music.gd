@@ -30,6 +30,13 @@ func play_menu() -> void:
 	_chasing = false
 	_play_path(MENU_TRACK)
 
+## Silence the bed without picking a new track: the museum is its own room tone.
+func stop() -> void:
+	_chasing = false
+	_current_path = ""
+	if _player != null:
+		_player.stop()
+
 func play_theme(index: int) -> void:
 	_chasing = false
 	var path: String = TRACKS[clampi(index, 0, TRACKS.size() - 1)]

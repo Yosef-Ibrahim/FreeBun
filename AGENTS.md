@@ -136,7 +136,7 @@ FreeBun/
     audio/sfx/*.wav        # 21 foley & comedy SFX files
     previews/map_*.png     # 400x225 in-game screenshots for the map picker
   scenes/
-    main.tscn              # Main(game_manager) -> LevelRoot, MenuCamera, Player, Buddy, Buddy2, HUD, RunEnd, Shop, MapSelect, PauseMenu, MainMenu, SettingsMenu, Museum
+    main.tscn              # Main(game_manager) -> LevelRoot, MenuCamera, Player, Buddy, Buddy2, HUD, RunEnd, Shop, MapSelect, PauseMenu, MainMenu, SettingsMenu, Museum, Hub, ChatBox, ContractBoard
     cart.tscn              # shared towable hand-cart (RigidBody3D, loot bed), spawned per level
     player/player.tscn     # FPS body + animated clay-bot hands + Flashlight under Camera3D
     level/level_01.tscn    # Storage: pad NW, 13 loot, 2 monsters
@@ -183,7 +183,12 @@ FreeBun/
     cart.gd                # towable cart: PD tow force, yaw align, wheel spin, group "cart"
     monster.gd             # WATCHER/LISTENER/COLLECTOR roles, navmesh pathing, jokes, stun, clay rig
     buddy.gd               # FOLLOW/FETCH/CARRY/ASSIST/STAY/DISTRACT/FLEE AI, orders + fear
-    museum.gd              # museum screen: delivered-loot cards, swatches, totals
+    museum_hall.gd         # the walkable museum: bays, plinths, plaques, small-finds room
+    contracts.gd           # autoload Contracts: the board's offers, the run's job, settlement
+    contract_board.gd      # the contract room: three pinned cards, TAKEN/PASSED, the door out
+    endless.gd             # autoload Endless: the record, the run in progress, the depth curve
+    endless_layout.gd      # generated endless floor as data (rooms, doors, loot, spawn, pad)
+    endless_level.gd       # turns that data into the real level kit: walls, loot, monsters, pad
     nav_route.gd           # static room-graph doorway routing fallback (bots)
     nav_baker.gd           # procedural face-based NavigationMesh baker (zero GPU readback)
     hide_spot.gd           # StaticBody3D crate you can hide inside
@@ -788,12 +793,84 @@ no nodes and `game_manager` calls it.
   `map_requested`, `museum_requested`, `hub_requested`, `main_menu_requested`.
   `_lock()` disables every button on the first press so one click cannot fire twice.
 
-### museum.gd / museum.tscn
-- CanvasLayer (layer 3, `process_mode = 3`), hidden; `open(data)` takes the
-  `[museum]` dictionary (display name -> [count, value]) and builds summary
-  totals + one card per item (colour swatch hashed from the name, name,
-  "xN", "$V") in a `HFlowContainer`; shows an empty-state hint when nothing is
-  collected yet. `Back` emits `back_requested`; Esc also closes.
+### museum_hall.gd / museum_hall.tscn
+- The museum is a **room you walk through**, not a menu of tiles. A `Node3D`
+  living at `HALL_ORIGIN = (0, -200, 0)` inside `main.tscn`; built lazily on
+  first entry (`_ensure_built`), never in `_ready` - building it at load
+  starved the monster chase and broke `tests/monster_tension_probe.gd`.
+- 11 x 30 m hall, four bays a side, one per night in `Unlocks.def_for_night`
+  order. Earned = warm spotlight, relic on the plinth, plaque with the exhibit
+  name and "Night N - <map>"; sealed = cold niche, draped cloth, plaque reads
+  `Sealed`. A small-finds room through the arch at the far end; item types
+  alternate walls (even index left, odd right) so a young collection fills both
+  sides.
+- `open(data, unlocked)` takes `game_manager.museum` and `.unlocks`;
+  `back_requested` fires from the door `Area3D` or Esc. `bays[i]` is the
+  probe-readable record of each bay.
+
+### endless.gd (autoload `Endless`) + endless_layout.gd + endless_level.gd
+
+The mode after the ladder. Three files, one responsibility each.
+
+- **`endless.gd` (autoload `Endless`)** owns the record (`unlocked`,
+  `best_cycle`, `best_earned`, `runs`, `last_cycle`, `last_earned`), the run in
+  progress (`active`, `depth`, `run_seed`, `cleared`, `run_earned`) and the curve.
+  `plan_for(depth, layout)` is the only place a cycle's quota, clock, monster
+  count, sight/speed multipliers and loot value multiplier are decided, and both
+  the level builder and the HUD read that one dictionary.
+  `game_manager._save()` calls `write_to(cfg)`; `_load_save()` calls
+  `load_from(cfg)` then `migrate(has_unlock("harvest_crown"))` once.
+- **`endless_layout.gd` (`class_name EndlessLayout`)** generates a floor as data:
+  a grid of rooms (`grid_for(depth)`: 3x3, then 4x3 from cycle 3, 4x4 from cycle
+  6), doorways from a randomized spanning tree plus ~32% extra links, wall boxes
+  already split around each doorway, loot spots, hide spots, crate spots, monster
+  starts, spawn and pad. Deterministic per `(seed, depth)`; the probe compares
+  seeds by `signature`.
+- **`endless_level.gd`** is the only thing that builds geometry, and only from an
+  endless run start (`game_manager._spawn_endless_level()`). It reuses the game's
+  kit: CSG walls/floor/crates, the real loot scenes, the real monster scene, the
+  real `extraction_zone.gd` pad and the real hide crates. Loot `base_value` is
+  priced once here from the depth, so the pad, the quota and the summary cannot
+  disagree.
+
+Wiring: `main.tscn` gains **no nodes**. `game_manager` has `endless_mode`,
+`endless_depth`, `_endless_layout` and `endless_plan`; `_spawn_level()` branches
+to `_spawn_endless_level()`, `_prepare_run_plan()` sizes the run from
+`Endless.plan_for()`, `_setup_night()` keeps the director but clears its rule and
+contract, and the run ends through `_end_endless_cycle()` (quota met: bank and
+generate the next floor) or `_end_endless_run(banked)` (clock out or G on the
+pad: record and summary).
+
+Money goes into the same wallet and is banked the moment a cycle is cleared; a
+failed cycle pays nothing unless the player banks it with G. Crew experience is
+earned there like anywhere else. The ladder's `quota`/`level_index` are never
+touched, and endless grants no night rewards.
+
+### contracts.gd (autoload `Contracts`) + contract_board.gd / contract_board.tscn
+- The **contract board**: three side jobs are pinned up in the prep hub before a
+  run; the player takes one or none; it settles on the run summary. Per run and
+  in memory only - nothing about a contract is written to save.cfg.
+- `TEMPLATES`: boxes / statues / value / halftime / nodamage / heavy / scarab.
+  `legal_pool(level_index, census)` drops any template the night cannot support
+  (the census is the level's real loot, counted once per level by
+  `game_manager._level_census`), so an impossible job can never be offered.
+  `offers_for()` shuffles with a seeded RNG (night + run count + date) and takes
+  three; `ensure_offers()` keeps them stable while the board is open and
+  reshuffles for a new run.
+- `take()` stores the pick; `take_for_run()` is called once from
+  `game_manager._ready`, so a scene reload spends the pick and a retry starts
+  with no contract. `begin()` resets the run's progress; `note_delivery()` and
+  `note_damage()` are fed from `_on_loot_reached_pad` and the player's `damaged`
+  signal; `chip_suffix()` is appended to the night chip; `settle()` returns
+  met/missed and what was really paid.
+- A board contract **replaces** the night's own `Levels.contract` for that run
+  (`night.contract = {}`), so nothing is counted or paid twice. Money only moves
+  on a successful run; a met job on a failed run pays nothing.
+- The room: `ROOM_ORIGIN = (0, -300, 0)`, 9 x 7 m, three pinned cards each under
+  its own lamp, a `TAKE` rail plate per card that becomes `TAKEN`/`PASSED`, a
+  door back to the hub. Built lazily on first entry, same rule as the museum.
+  `_input` (not `_unhandled_input`) claims `grab` so E takes the card the player
+  is facing before the grabber sees it.
 
 ### extraction_zone.gd
 - `Area3D`; emits `player_arrived` when a body in group `player` enters.
@@ -918,7 +995,14 @@ no nodes and `game_manager` calls it.
 | Difficulty quota mult | Relaxed 0.80, Standard 1.00, Challenging 1.18 |
 | Difficulty sight / damage | 0.80x/0.70x, 1.00x/1.00x, 1.15x/1.20x |
 | Adaptive help step / max | +5% time, -3% quota per step, 2 steps, from 2 fails |
-| Save schema version / backup | 2 / `user://save.cfg.bak` |
+| Endless unlock | first clear of Night 8 (`Endless.unlock()`), derived from `harvest_crown` on an old save |
+| Endless grid | 3x3 at cycle 1, 4x3 from cycle 3, 4x4 from cycle 6; rooms 16 x 14 m, doorways 2.8 m |
+| Endless quota | 42% of the floor's own value at cycle 1, +2 points per cycle, capped at 62% |
+| Endless clock | 430 s at cycle 1, -12 s per cycle, floor 300 s |
+| Endless monsters | 2 + 1 per two cycles, cap 8; sight x1.0 -> x1.6, speed x1.0 -> x1.35, wave gap x0.95 per cycle (floor x0.55) |
+| Endless loot | worth x1.0 + 0.15 per cycle; heavy pieces only from cycle 4 |
+| Endless record | `[endless]` `version`, `unlocked`, `best_cycle`, `best_earned`, `runs`, `last_cycle`, `last_earned`, `migrated` |
+| Save schema version / backup | 3 / `user://save.cfg.bak` |
 | Tutorial steps / timeout | 3 / 75 s |
 | UI scale range | 0.8-1.15 |
 
@@ -1289,6 +1373,9 @@ no nodes and `game_manager` calls it.
     `game_manager.LEVEL_SCENES` and update `plan.md` + this file.
 12. Never rely on `buddy._ready()` to find the pad — `game_manager` spawns the
     level after buddies are ready, so pad injection happens there.
+13. Never build an endless floor (or anything else heavy) in `_ready`. The
+    generated level is created in `_spawn_endless_level()` and nowhere else; a
+    scene-load build is what broke `tests/monster_tension_probe.gd` before.
 
 ## 13. Troubleshooting
 

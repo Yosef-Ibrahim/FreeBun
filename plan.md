@@ -1896,3 +1896,71 @@ nothing was retuned there.
 - `tests/lane_probe.gd` phase 3: OK (safe lane reaches the pad, both buddies
   follow). Phase 0 still fails, as it did on the untouched base tree.
 - Import clean, Windows export succeeds with the 4.7.2 template.
+
+## 21. Endless mode (2026-12-19)
+
+The mode after the ladder. It opens when the eight-night ladder is finished and
+it is the last of the four features in this expansion (museum, contracts, crew,
+endless).
+
+### What it is
+
+- **A generated floor, not one of the eight.** `scripts/endless_layout.gd` builds
+  a floor as data first: a grid of rooms (3x3 at cycle 1, 4x3 from cycle 3, 4x4
+  from cycle 6), joined by doorways from a spanning tree plus a few extra links
+  so the floor has loops instead of being a maze. `scripts/endless_level.gd`
+  turns that data into the game's own kit: the same CSG blockout walls, the same
+  loot scenes, the same monster scene, the same extraction pad and hide crates.
+  Only the arrangement is new.
+- **Difficulty climbs with depth.** `Endless.plan_for()` is the single place a
+  cycle's numbers are decided; the HUD, the quota and the run summary all read
+  the same dictionary. Quota is a share of the floor's own value (42% at cycle 1,
+  +2 points per cycle, capped at 62%), the clock shrinks 12 s per cycle down to a
+  300 s floor, monsters go 2 -> 8, monster sight caps at x1.6 and speed at x1.35,
+  waves tighten to x0.55, and every piece of loot is worth 15% more per cycle.
+  Nothing in the curve is unbounded, so it gets hard without becoming a cliff.
+- **The record is the goal.** Deepest cycle reached and the best single run,
+  shown on the endless entry button in the title screen and the prep hub, and on
+  the run summary. Beating it is called out on the summary card ("NEW BEST")
+  with the gold border; a shorter run is compared against it instead ("Best:
+  cycle 3 ... Last run: cycle 2").
+- **A run ends somewhere and says so.** The run ends when a cycle's clock runs
+  out or when the player banks what is on the pad with G. The summary shows the
+  cycle reached, what the run banked, whether it beat the record, and "Go Again".
+- **The floor is built lazily.** `main.tscn` gains no nodes at all; the generated
+  level is created in `game_manager._spawn_endless_level()`, which only runs when
+  an endless run starts. A ladder run, the menu, the museum and the board pay
+  nothing for the mode.
+
+### Money and experience: the decision
+
+- **Money goes into the same wallet**, and it is banked the moment a cycle is
+  cleared rather than at the end of the run: a cleared cycle is real extraction,
+  so it is paid and saved immediately. A cycle that fails pays nothing unless the
+  player banks it with G on the pad. The Bun Idol (+10%/level) applies, as it
+  does everywhere else.
+- **Crew experience is earned in endless** the same way as in a ladder run:
+  deliveries and jobs pay as they happen, a cleared cycle pays the `run_won`
+  award, and the cycle that ends the run pays `run_lost`.
+- **No night rewards and no ladder progress.** Unlocks are tied to a night's
+  exhibit, and the ladder's quota and `level_index` are not touched, so an
+  endless run cannot skip a night or inflate the ladder's quota.
+
+### Save
+
+`[endless]` is a versioned section (`version`, `unlocked`, `best_cycle`,
+`best_earned`, `runs`, `last_cycle`, `last_earned`, `migrated`). An older save
+has no section: the one-time migration derives `unlocked` from the Night 8 reward
+(`harvest_crown`) and leaves the record empty, because he has not played a run
+yet. The migration is marked done so it can never run twice, and no existing key
+is rewritten.
+
+### Verified
+
+- `tests/endless_probe.gd`: see the run log in the change report. It covers the
+  lock, the unlock through a real Night 8 clear, generation determinism and
+  difference across seeds, room reachability, the per-cycle curve printed out,
+  a real run through three cycles on three different floors, the record being
+  written and compared, and the ladder/museum/contracts/crew still intact.
+- The full probe sweep, the import, the Windows export and the exported build
+  are re-run on the final tree (see the report for RESULT lines).

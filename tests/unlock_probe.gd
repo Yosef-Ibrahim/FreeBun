@@ -136,10 +136,14 @@ func _first_clear() -> void:
 	_ok(main.has_unlock("storage_keyring"), "the unlock is live in memory", "")
 	await _shot("run_summary_unlock")
 
+## Plaques are real 3D name plates now, so the room is read through Label3D
+## as well as the flat labels the older screens used.
 func _label_texts(node: Node, out: Array = []) -> Array:
 	for child in node.get_children():
 		if child is Label:
 			out.append(str((child as Label).text))
+		elif child is Label3D:
+			out.append(str((child as Label3D).text))
 		_label_texts(child, out)
 	return out
 

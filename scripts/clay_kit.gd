@@ -553,3 +553,77 @@ static func _torus(inner: float, outer: float, rings := 16, segments := 6) -> To
 	m.rings = rings
 	m.ring_segments = segments
 	return m
+
+# ---------------------------------------------------------------- buddy gear
+
+## What a buddy wears once he has earned it. `tier` is his level (1-5): every
+## step adds one visible piece, so two screenshots of the same buddy at
+## different levels are recognisably different people.
+##
+##   2  a gold collar round the neck
+##   3  a rank badge on the chest plate
+##   4  a service cap with a lit lamp on the front
+##   5  a field rig: two charged canisters on the back and a glow over the head
+##
+## Returns the nodes it made so the caller can strip them and dress again when a
+## level changes mid-run.
+static func dress_buddy(root: Node3D, rig: Dictionary, tier: int, rusty: bool,
+		base: Color) -> Array:
+	var made: Array = []
+	if tier < 2:
+		return made
+	var gold := Color(1.0, 0.78, 0.30)
+	var trim := Color(0.62, 0.94, 1.0) if not rusty else Color(1.0, 0.86, 0.55)
+	var dark := Color(0.14, 0.14, 0.17)
+	var steel := Color(0.52, 0.55, 0.60)
+
+	# 2 - collar: a bright ring where the neck meets the chest.
+	if tier >= 2:
+		var collar := _add(root, _torus(0.105, 0.165, 18, 6), gold,
+			Vector3(0, 0.245, 0), Vector3.ZERO, Vector3.ONE, 0.35, false, 0.35, 0.6)
+		made.append(collar)
+
+	# 3 - rank badge: a plate and a chevron on the chest plate.
+	if tier >= 3:
+		var badge := _add(root, _box(0.13, 0.10, 0.022), gold,
+			Vector3(-0.055, -0.02, -0.262), Vector3.ZERO, Vector3.ONE, 0.3, false, 0.9, 0.5)
+		made.append(badge)
+		made.append(_add(root, _box(0.095, 0.018, 0.012), Color(1.0, 0.97, 0.85),
+			Vector3(-0.055, -0.005, -0.276), Vector3.ZERO, Vector3.ONE, 0.2, false, 1.6, 0.0))
+		made.append(_add(root, _box(0.07, 0.016, 0.012), Color(1.0, 0.97, 0.85),
+			Vector3(-0.055, -0.035, -0.276), Vector3.ZERO, Vector3.ONE, 0.2, false, 1.6, 0.0))
+		# Shoulder flash on the same side, so it reads from behind too.
+		made.append(_add(root, _box(0.06, 0.02, 0.10), trim,
+			Vector3(0.275, 0.205, 0), Vector3.ZERO, Vector3.ONE, 0.4, false, 0.7))
+
+	# 4 - service cap with a lamp on the brow.
+	if tier >= 4:
+		var head: Node3D = rig.get("head", root)
+		made.append(_add(head, _cylinder(0.20, 0.185, 0.075, 18), dark,
+			Vector3(0, 0.235, 0), Vector3.ZERO, Vector3.ONE, 0.7))
+		made.append(_add(head, _cylinder(0.205, 0.205, 0.016, 18), gold,
+			Vector3(0, 0.198, 0), Vector3.ZERO, Vector3.ONE, 0.35, false, 0.4, 0.6))
+		made.append(_add(head, _box(0.30, 0.024, 0.11), dark,
+			Vector3(0, 0.196, -0.13), Vector3(-0.16, 0, 0), Vector3.ONE, 0.8, false))
+		var lamp := _add(head, _sphere(0.032, 0.064, 10, 5), Color(1.0, 0.95, 0.78),
+			Vector3(0, 0.225, -0.20), Vector3.ZERO, Vector3.ONE, 0.15, false, 2.4)
+		made.append(lamp)
+
+	# 5 - field rig: two charged canisters and a soft glow over the head.
+	if tier >= 5:
+		for side in [-1.0, 1.0]:
+			made.append(_add(root, _cylinder(0.048, 0.048, 0.27, 10), steel,
+				Vector3(side * 0.115, 0.02, 0.245), Vector3.ZERO, Vector3.ONE, 0.35, false, 0.0, 0.7))
+			made.append(_add(root, _sphere(0.032, 0.064, 8, 4), trim,
+				Vector3(side * 0.115, 0.17, 0.245), Vector3.ZERO, Vector3.ONE, 0.2, false, 2.2))
+		made.append(_add(root, _box(0.20, 0.035, 0.05), gold,
+			Vector3(0, 0.155, 0.19), Vector3.ZERO, Vector3.ONE, 0.3, false, 0.6, 0.4))
+		var halo := OmniLight3D.new()
+		halo.light_color = trim
+		halo.light_energy = 0.9
+		halo.omni_range = 2.2
+		halo.position = Vector3(0, 1.35, 0)
+		halo.name = "RankGlow"
+		root.add_child(halo)
+		made.append(halo)
+	return made

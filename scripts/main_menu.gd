@@ -9,10 +9,13 @@ signal maps_requested
 signal shop_requested
 signal museum_requested
 signal hub_requested
+signal endless_requested
 signal settings_requested
 signal quit_requested
 
 var _last: Dictionary = {}
+## The footer hint as authored, restored every time the menu reopens.
+var _default_hint := ""
 
 @onready var main_panel: PanelContainer = $Panel
 @onready var help_panel: PanelContainer = $HelpPanel
@@ -27,6 +30,8 @@ var _last: Dictionary = {}
 @onready var shop_button: Button = $Panel/Margin/Root/Body/Right/Actions/Shop
 @onready var museum_button: Button = $Panel/Margin/Root/Body/Right/Actions/Museum
 @onready var hub_button: Button = $Panel/Margin/Root/Body/Right/Actions/Hub
+@onready var endless_button: Button = $Panel/Margin/Root/Body/Right/Actions/Endless
+@onready var hint_label: Label = $Panel/Margin/Root/Footer/Hint
 @onready var settings_button: Button = $Panel/Margin/Root/Body/Right/Actions/Settings
 @onready var help_button: Button = $Panel/Margin/Root/Body/Right/Actions/Help
 @onready var quit_button: Button = $Panel/Margin/Root/Body/Right/Quit
@@ -35,6 +40,7 @@ var _last: Dictionary = {}
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
+	_default_hint = hint_label.text
 	_build_difficulty_row()
 	play_button.pressed.connect(func() -> void:
 		Sfx.play("ui_click", 1.1, -8.0)
@@ -55,6 +61,10 @@ func _ready() -> void:
 	hub_button.pressed.connect(func() -> void:
 		Sfx.play("ui_click", 1.0, -10.0)
 		hub_requested.emit()
+	)
+	endless_button.pressed.connect(func() -> void:
+		Sfx.play("ui_click", 1.0, -10.0)
+		endless_requested.emit()
 	)
 	settings_button.pressed.connect(func() -> void:
 		Sfx.play("ui_click", 1.0, -10.0)
@@ -97,6 +107,8 @@ func open(level_index: int, quota: int, wallet: int, info: Dictionary = {}) -> v
 	quota_value.text = _money(quota)
 	wallet_value.text = _money(wallet)
 	record_value.text = "%d runs · %d clears · %d finds" % [runs, wins, finds]
+	endless_button.text = Endless.entry_text()
+	hint_label.text = _default_hint
 	record_value.tooltip_text = "%d loot types collected" % types
 	main_panel.visible = true
 	help_panel.visible = false
@@ -106,6 +118,10 @@ func open(level_index: int, quota: int, wallet: int, info: Dictionary = {}) -> v
 
 func close() -> void:
 	visible = false
+
+## Says why the endless door will not open, in the footer where hints live.
+func show_locked_note(text: String) -> void:
+	hint_label.text = text
 
 ## 1240 -> "$1,240". Every money figure in the UI goes through this.
 static func _money(value: int) -> String:
