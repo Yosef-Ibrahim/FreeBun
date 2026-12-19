@@ -26,6 +26,11 @@ var keep_monsters := true
 var max_trips := 60
 
 var trips: Array = []
+## FB_TRACE=1 watches every loot body's integrity and prints who was next to it
+## when it lost value. Off by default so the measurement itself is unchanged.
+var trace_damage := false
+var _last_integrity: Dictionary = {}
+var _trace_t := 0.0
 ## Value the pad actually took, summed as it arrived (items can be nudged off
 ## the pad again, and the run total only ever counts what is still on it).
 var _banked := 0
@@ -43,6 +48,7 @@ func _ready() -> void:
 	night_index = int(_env("FB_NIGHT", "6"))
 	keep_monsters = _env("FB_MONSTERS", "1") != "0"
 	max_trips = int(_env("FB_MAXTRIP", "60"))
+	trace_damage = _env("FB_TRACE", "0") != "0"
 	seed(11)
 	_write_test_save(night_index)
 	Settings.start_in_menu = false
@@ -334,6 +340,35 @@ func _run() -> void:
 	print("NOTE     heavy pieces delivered by the probe: %d" % heavy_delivered)
 	await _shot("balance_night%02d" % (night_index + 1))
 
+## Integrity watchdog: a loot body only loses value from a physics impact, so
+## whatever is standing next to it when it drops is what broke it.
+func _process(delta: float) -> void:
+	if not trace_damage or main == null:
+		return
+	_trace_t += delta
+	if _trace_t < 0.2:
+		return
+	_trace_t = 0.0
+	for body in get_tree().get_nodes_in_group("loot"):
+		if not is_instance_valid(body):
+			continue
+		var id := body.get_instance_id()
+		var now := float(body.get("integrity"))
+		var before := float(_last_integrity.get(id, now))
+		_last_integrity[id] = now
+		if now >= before - 0.001:
+			continue
+		var near := []
+		for m in get_tree().get_nodes_in_group("monster"):
+			if not is_instance_valid(m):
+				continue
+			var d: float = m.global_position.distance_to(body.global_position)
+			if d < 3.0:
+				near.append("%s(%s,%.1fm,spd%.1f)" % [str(m.get("display_name")), str(m.get("role")), d, m.velocity.length() if m.get("velocity") != null else 0.0])
+		var pd: float = main.player.global_position.distance_to(body.global_position) if main.player != null else 99.0
+		print("DMG   %-16s integrity %.2f -> %.2f  at (%.1f,%.1f)  player=%.1fm  near=%s" % [
+			str(body.get("display_name")), before, now, body.global_position.x, body.global_position.z, pd, str(near)])
+
 ## A body landed on the pad. Count it once, at the value it landed with.
 func _on_delivered(body: Node3D) -> void:
 	if body == null or not is_instance_valid(body):
@@ -348,6 +383,10 @@ func _on_delivered(body: Node3D) -> void:
 		str(body.get("display_name")), worth, main.time_left, _banked])
 
 func _shot(name: String) -> void:
+	# Headless never emits frame_post_draw, so the await would hang the probe
+	# forever and the run would only end on the external timeout.
+	if DisplayServer.get_name() == "headless":
+		return
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png("%s/%s.png" % [shots_dir, name])
