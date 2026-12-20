@@ -21,10 +21,16 @@ signal stepped(crouching: bool, carried_mass: float, speed: float)
 ## Buddy steps are lighter, higher and positional; the player's are not.
 @export var buddy := false
 @export var spatial := false
+## The floor the body is walking on. "concrete" is the game's original step set;
+## anything else swaps in that surface's own samples (metal plate, standing
+## water, boards, stone), so the room changes under your feet as well as in the
+## mix. A set that has no samples falls back to the concrete ones.
+@export var floor_set := "concrete"
 
 const VARIANTS := 6
 const CARRY_VARIANTS := 4
 const BUDDY_VARIANTS := 3
+const FLOOR_VARIANTS := 3
 
 var _accum := 0.0
 var _last := -1
@@ -73,6 +79,9 @@ func _play(crouching: bool, carried_mass: float, speed: float) -> void:
 	elif carried_mass >= carry_mass:
 		prefix = "step_carry_"
 		count = CARRY_VARIANTS
+	elif floor_set != "" and floor_set != "concrete" and Sfx.stream("step_%s_1" % floor_set) != null:
+		prefix = "step_%s_" % floor_set
+		count = FLOOR_VARIANTS
 	var index := _pick(count)
 	var sound_name := "%s%d" % [prefix, index + 1]
 	var stream: AudioStream = Sfx.stream(sound_name)

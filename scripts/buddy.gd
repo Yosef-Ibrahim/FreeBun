@@ -12,7 +12,9 @@ enum Style { BOLT, RUSTY }
 ## Which row of Crew.DEFS this body answers to: "bolt" or "rusty".
 @export var buddy_id := "bolt"
 @export var style: Style = Style.BOLT
-@export var body_color := Color(0.25, 0.55, 0.95, 1)
+## Deep, dusty blue. Not the toy blue it shipped with: the buddy is the same
+## machine, standing in the same bad light as everything else.
+@export var body_color := Color(0.17, 0.26, 0.38, 1)
 @export var follow_distance := 3.0
 @export var move_speed := 4.2
 @export var carry_speed := 3.0
@@ -42,6 +44,16 @@ var xp := 0
 ## The nodes a level added to the model, so a level change can re-dress cleanly.
 var _gear: Array = []
 var _distract_awarded := false
+## The posture of somebody who has been on shift too long: the body never square
+## to the floor and the head carried a little low and off to one side. Set per
+## style in _ready; the idle animation sways around these, never back to zero.
+var body_tilt := 0.055
+var head_tilt_x := 0.10
+var head_tilt_z := 0.05
+## How bright the eye glint is right now, 0 in any kind of light.
+var _glint := 0.0
+var _gauge := LightGauge.new()
+var _gauge_level: Node
 var player
 var target_loot = null
 var held = null
@@ -139,6 +151,10 @@ func _ready() -> void:
 	steps.walk_volume_db = -17.0
 	add_child(steps)
 	base_mesh_y = mesh.position.y
+	if style == Style.RUSTY:
+		body_tilt = 0.075
+		head_tilt_x = 0.14
+		head_tilt_z = -0.07
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = body_color
 	mat.roughness = 0.95
@@ -152,6 +168,27 @@ func _ready() -> void:
 func _build_look() -> void:
 	rig = ClayKit.build_buddy(mesh, style == Style.RUSTY, body_color)
 	_dress()
+
+## The eye glint only exists in the dark. In any kind of light the eyes are two
+## dark points and nothing else; when the room goes, one small cold point comes
+## up on each eye, which is what makes them read as a person in the dark instead
+## of a pair of holes. The gauge counts the player's own torch, so shining a
+## light on a buddy puts his glint out.
+func _update_glint(delta: float) -> void:
+	var scene := get_tree().current_scene
+	if _gauge_level != scene:
+		_gauge_level = scene
+		_gauge.bind(scene)
+	_gauge.tick(delta)
+	var lit: float = _gauge.sample(mesh.global_position + Vector3.UP * 0.9)
+	var target := 0.85 if lit < 0.34 else 0.0
+	_glint = move_toward(_glint, target, delta * 2.2)
+	for node in (rig.get("glints", []) as Array):
+		if not is_instance_valid(node):
+			continue
+		var mat := (node as MeshInstance3D).material_override as StandardMaterial3D
+		if mat != null:
+			mat.emission_energy_multiplier = _glint
 
 ## Puts the earned gear on the body. Level 1 wears nothing extra, so a fresh
 ## save looks exactly like the game did before levels existed.
@@ -371,6 +408,7 @@ func _exit_tree() -> void:
 
 func _physics_process(delta: float) -> void:
 	_update_name_plate()
+	_update_glint(delta)
 	if player == null:
 		return
 	fear_cd = maxf(fear_cd - delta, 0.0)
@@ -1314,7 +1352,7 @@ func _animate_rig(delta: float) -> void:
 	var stride := sin(walk_phase) * 0.65 if moving else 0.0
 	var bounce := absf(sin(walk_phase)) * 0.07 if moving else sin(anim_time * 2.4) * 0.02
 	mesh.position.y = base_mesh_y + bounce + hop_offset
-	mesh.rotation.z = sin(walk_phase) * 0.05 if moving else 0.0
+	mesh.rotation.z = body_tilt + (sin(walk_phase) * 0.05 if moving else 0.0)
 
 	var left_leg: Node3D = rig.get("left_leg")
 	var right_leg: Node3D = rig.get("right_leg")
@@ -1343,8 +1381,8 @@ func _animate_rig(delta: float) -> void:
 
 	var head: Node3D = rig.get("head")
 	if head != null:
-		head.rotation.z = sin(anim_time * 1.6) * 0.04
-		head.rotation.x = 0.08 if held != null else sin(anim_time * 2.1) * 0.03
+		head.rotation.z = head_tilt_z + sin(anim_time * 1.6) * 0.04
+		head.rotation.x = head_tilt_x + (0.08 if held != null else sin(anim_time * 2.1) * 0.03)
 
 	var antenna: Node3D = rig.get("antenna")
 	if antenna != null:

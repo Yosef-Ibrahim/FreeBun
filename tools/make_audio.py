@@ -590,6 +590,178 @@ def ui_open():
     return b, rate
 
 
+
+# --------------------------------------------------- the room, not the score
+# The ambient layer sits under everything: a building's own voice, quiet enough
+# that a bark or a growl always wins. Nothing here is melodic; nothing here has
+# a beat you could tap. It is the sound of a place that is still standing.
+
+def tone_hum(seed=41, dur=8.0):
+    """Mains hum and the slow wobble of a structure under its own weight."""
+    rate = LOW_RATE
+    b = buf(dur, rate)
+    for f, a in ((seed, 0.6), (seed * 2.0, 0.22), (seed * 3.01, 0.08), (seed * 0.5, 0.18)):
+        sine(b, rate, round(f * dur) / dur, a)
+    grit = buf(dur, rate)
+    noise(grit, rate, 0.35, random.Random(seed), lowpass=0.05)
+    lowpass(grit, rate, 220.0)
+    mix(b, grit, 0.5)
+    for i in range(len(b)):
+        b[i] *= 0.82 + 0.18 * math.sin(2 * math.pi * (i / rate) / dur * 2.0 + 0.4)
+    return loopify(b, rate, 0.7), rate
+
+
+def tone_air(seed=12, dur=9.0):
+    """Air handling: moving air through a duct, no fan whine you could name."""
+    rate = LOW_RATE
+    b = buf(dur, rate)
+    noise(b, rate, 1.0, random.Random(seed), lowpass=0.35)
+    lowpass(b, rate, 700.0)
+    highpass(b, rate, 90.0)
+    for i in range(len(b)):
+        b[i] *= 0.65 + 0.35 * math.sin(2 * math.pi * (i / rate) / dur * 2.0)
+    return loopify(b, rate, 0.9), rate
+
+
+def tone_water(seed=17, dur=9.0):
+    """Standing water moving against a wall, under a low room resonance."""
+    rate = LOW_RATE
+    b = buf(dur, rate)
+    wash = buf(dur, rate)
+    noise(wash, rate, 0.8, random.Random(seed), lowpass=0.25)
+    lowpass(wash, rate, 900.0)
+    for i in range(len(wash)):
+        wash[i] *= 0.55 + 0.45 * math.sin(2 * math.pi * (i / rate) / dur * 3.0 + 1.1)
+    mix(b, wash, 0.8)
+    sine(b, rate, round(58.0 * dur) / dur, 0.18)
+    return loopify(b, rate, 0.9), rate
+
+
+def presence(seed=5, dur=7.0):
+    """Something large, somewhere in the same building: a slow irregular swell
+    below the pitch of a voice. Every monster carries one, so the room tells you
+    it is not alone before anything walks into the light."""
+    rate = LOW_RATE
+    b = buf(dur, rate)
+    for k in range(3):
+        sw = buf(2.2, rate)
+        sine(sw, rate, 34.0 + k * 1.7, 0.8)
+        sine(sw, rate, 51.0 + k * 2.3, 0.2)
+        env_ad(sw, rate, 0.7, 1.5, 1.6)
+        off = int(k * (dur / 3.0) * rate)
+        for i in range(len(sw)):
+            if off + i < len(b):
+                b[off + i] += sw[i]
+    rumble = buf(dur, rate)
+    noise(rumble, rate, 0.5, random.Random(seed), lowpass=0.03)
+    lowpass(rumble, rate, 120.0)
+    mix(b, rumble, 0.6)
+    return loopify(b, rate, 1.2), rate
+
+
+def creak(seed=31):
+    """A joist or a pipe taking the building's weight. Short, wooden, unmusical."""
+    rate = RATE
+    dur = 1.2
+    b = buf(dur, rate)
+    noise(b, rate, 0.6, random.Random(seed), lowpass=0.12)
+    band = buf(dur, rate)
+    f = 140.0 + (seed % 5) * 22.0
+    for i in range(len(band)):
+        t = i / rate
+        band[i] += 0.35 * math.sin(2 * math.pi * f * t)
+        band[i] *= 0.4 + 0.6 * max(0.0, math.sin(2 * math.pi * (1.1 + 0.3 * (seed % 3)) * t))
+    mix(b, band, 0.7)
+    env_ar(b, rate, 0.25, 0.5)
+    return b, rate
+
+
+def metal_settle(seed=41):
+    """Distant metal cooling and shifting: inharmonic partials, long decay."""
+    rate = RATE
+    dur = 1.8
+    b = buf(dur, rate)
+    rng = random.Random(seed)
+    for f, a, d in ((233.0, 0.5, 1.5), (411.0, 0.3, 1.1), (598.0, 0.18, 0.8), (947.0, 0.1, 0.5)):
+        part = buf(dur, rate)
+        sine(part, rate, f * (1.0 + 0.01 * (seed % 4)), a)
+        env_ad(part, rate, 0.004, d, 2.6)
+        mix(b, part, 1.0)
+    thud = buf(0.25, rate)
+    sine(thud, rate, 61.0, 0.6)
+    env_ad(thud, rate, 0.002, 0.22, 2.0)
+    mix(b, thud, 0.8)
+    hiss = buf(0.4, rate)
+    noise(hiss, rate, 0.25, rng, lowpass=0.7)
+    env_ad(hiss, rate, 0.01, 0.35, 3.0)
+    mix(b, hiss, 0.3)
+    return b, rate
+
+
+def drip(seed=51):
+    """One drop, somewhere with a hard floor and a lot of ceiling."""
+    rate = RATE
+    dur = 0.5
+    b = buf(dur, rate)
+    drop = buf(0.12, rate)
+    f = 900.0 + (seed % 4) * 180.0
+    for i in range(len(drop)):
+        t = i / rate
+        drop[i] += 0.6 * math.sin(2 * math.pi * f * t * (1.0 - 2.2 * t))
+    env_ad(drop, rate, 0.001, 0.09, 3.0)
+    mix(b, drop, 0.9)
+    splash = buf(0.2, rate)
+    noise(splash, rate, 0.35, random.Random(seed), lowpass=0.5)
+    highpass(splash, rate, 1600.0)
+    env_ad(splash, rate, 0.002, 0.16, 2.5)
+    mix(b, splash, 0.5)
+    return b, rate
+
+
+def floor_step(seed, kind):
+    """A boot on a floor that is not the same floor as the last room.
+
+    `kind` is one of metal, water, wood, stone. Each one starts from the game's
+    own step and adds the part of the surface you hear: the ring of a plate, the
+    splash, the hollow knock, the grit of stone.
+    """
+    b, rate = step(seed)
+    dur = len(b) / rate
+    rng = random.Random(seed + 900)
+    if kind == "metal":
+        ring = buf(dur, rate)
+        sine(ring, rate, 1120.0 + (seed % 3) * 90.0, 0.3)
+        sine(ring, rate, 1730.0 + (seed % 4) * 120.0, 0.16)
+        env_ad(ring, rate, 0.001, dur * 0.85, 3.2)
+        mix(b, ring, 0.85)
+        plate = buf(0.09, rate)
+        noise(plate, rate, 0.5, rng, lowpass=0.9)
+        highpass(plate, rate, 1400.0)
+        env_ad(plate, rate, 0.001, 0.08, 3.0)
+        mix(b, plate, 0.35)
+    elif kind == "water":
+        splash = buf(dur, rate)
+        noise(splash, rate, 0.9, rng, lowpass=0.55)
+        highpass(splash, rate, 700.0)
+        env_ad(splash, rate, 0.004, dur * 0.8, 1.8)
+        mix(b, splash, 0.9)
+    elif kind == "wood":
+        lowpass(b, rate, 1800.0)
+        knock = buf(dur, rate)
+        sine(knock, rate, 168.0, 0.55)
+        sine(knock, rate, 252.0, 0.2)
+        env_ad(knock, rate, 0.002, dur * 0.6, 2.4)
+        mix(b, knock, 0.7)
+    elif kind == "stone":
+        grit = buf(dur, rate)
+        noise(grit, rate, 0.7, rng, lowpass=0.8)
+        lowpass(grit, rate, 3400.0)
+        highpass(grit, rate, 900.0)
+        env_ad(grit, rate, 0.002, dur * 0.5, 3.4)
+        mix(b, grit, 0.6)
+    return b, rate
+
+
 def build():
     out = []
     amb = os.path.join(AUDIO, "ambient")
@@ -628,6 +800,22 @@ def build():
                      ("mimic_hum", mimic_hum), ("mimic_call", mimic_call)):
         s, r = fn()
         out.append(write_wav(os.path.join(sfx, name + ".wav"), s, r, 0.8))
+    for name, fn in (("tone_hum", tone_hum), ("tone_air", tone_air), ("tone_water", tone_water),
+                     ("presence", presence)):
+        s, r = fn()
+        out.append(write_wav(os.path.join(amb, name + ".wav"), s, r, 0.7))
+    for i in (1, 2, 3):
+        s, r = creak(30 + i)
+        out.append(write_wav(os.path.join(sfx, "creak_%d.wav" % i), s, r, 0.6))
+    for i in (1, 2):
+        s, r = metal_settle(40 + i)
+        out.append(write_wav(os.path.join(sfx, "metal_settle_%d.wav" % i), s, r, 0.55))
+        s, r = drip(50 + i)
+        out.append(write_wav(os.path.join(sfx, "drip_%d.wav" % i), s, r, 0.6))
+    for kind in ("metal", "water", "wood", "stone"):
+        for i in (1, 2, 3):
+            s, r = floor_step(400 + i, kind)
+            out.append(write_wav(os.path.join(sfx, "step_%s_%d.wav" % (kind, i)), s, r, 0.8))
     for name, fn in (("sting_start", sting_start), ("sting_success", sting_success),
                      ("sting_fail", sting_fail), ("sting_final_minute", sting_final_minute),
                      ("ui_hover", ui_hover),

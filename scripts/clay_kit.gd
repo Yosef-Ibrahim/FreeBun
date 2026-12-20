@@ -11,9 +11,39 @@ extends RefCounted
 
 static func build_buddy(root: MeshInstance3D, rusty: bool, base: Color) -> Dictionary:
 	root.mesh = null
+	var rig: Dictionary
 	if rusty:
-		return _build_rusty(root, base)
-	return _build_bolt(root, base)
+		rig = _build_rusty(root, base)
+	else:
+		rig = _build_bolt(root, base)
+	_buddy_mood(root, rig, rusty)
+	return rig
+
+## The mood pass: the same two droids, seen in a worse light.
+##
+## No new models and no new silhouette. What changes is how they sit in the
+## room: the body materials carry a faint rim instead of a bright albedo, so in
+## the dark they read as shapes rather than coloured figurines; the eyes are
+## smaller and darker, with a glint that only shows when the light goes; and the
+## head hangs a little, so neither of them ever stands to attention. Bolt is
+## still the blue one and Rusty is still the rusty one.
+static func _buddy_mood(root: Node3D, rig: Dictionary, rusty: bool) -> void:
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var part := node as MeshInstance3D
+		if part.is_in_group("buddy_glint") or part.is_in_group("buddy_eye"):
+			continue
+		var mat := part.material_override as StandardMaterial3D
+		if mat == null:
+			continue
+		mat.rim_enabled = true
+		mat.rim = 0.42
+		mat.rim_tint = 0.30
+	# A tired set to the head. The idle animation adds its own sway on top, so
+	# this is the angle he rests at, not a pose he is holding.
+	var head: Node3D = rig.get("head")
+	if head != null:
+		head.rotation.x += 0.10 if not rusty else 0.13
+		head.rotation.z += 0.05 if not rusty else -0.07
 
 ## Which silhouette a monster wears. Every kind has a different shape at 30 m
 ## in the dark, which is the only information a player gets before it is close.
@@ -51,8 +81,10 @@ static func _build_bolt(root: MeshInstance3D, base: Color) -> Dictionary:
 	var plate := base.lightened(0.18)
 	var dark := Color(0.14, 0.16, 0.20)
 	var steel := Color(0.40, 0.44, 0.50)
-	var cyan := Color(0.36, 0.92, 1.0)
-	var hazard := Color(0.93, 0.74, 0.26)
+	# Dull slate instead of a bright cyan: a service light that has been on for
+	# years, not a toy's LED.
+	var cyan := Color(0.34, 0.46, 0.53)
+	var hazard := Color(0.52, 0.42, 0.21)
 
 	# Hips and legs. Feet sit on the ground (mesh origin is 0.9 up).
 	_add(root, _box(0.30, 0.13, 0.21), dark, Vector3(0, -0.40, 0), Vector3.ZERO, Vector3.ONE, 0.7)
@@ -79,11 +111,11 @@ static func _build_bolt(root: MeshInstance3D, base: Color) -> Dictionary:
 	_add(root, _box(0.30, 0.26, 0.07), plate, Vector3(0, 0.0, -0.215), Vector3.ZERO, Vector3.ONE, 0.55)
 	_add(root, _box(0.24, 0.045, 0.02), hazard, Vector3(0, -0.095, -0.252), Vector3.ZERO, Vector3.ONE, 0.5, false)
 	_add(root, _box(0.15, 0.09, 0.02), Color(0.10, 0.11, 0.13), Vector3(0.075, 0.09, -0.252), Vector3.ZERO, Vector3.ONE, 0.3, false)
-	_add(root, _box(0.11, 0.014, 0.012), cyan, Vector3(0.075, 0.10, -0.262), Vector3.ZERO, Vector3.ONE, 0.2, false, 1.4)
-	_add(root, _box(0.07, 0.014, 0.012), cyan, Vector3(0.075, 0.07, -0.262), Vector3.ZERO, Vector3.ONE, 0.2, false, 1.1)
+	_add(root, _box(0.11, 0.014, 0.012), cyan, Vector3(0.075, 0.10, -0.262), Vector3.ZERO, Vector3.ONE, 0.2, false, 0.45)
+	_add(root, _box(0.07, 0.014, 0.012), cyan, Vector3(0.075, 0.07, -0.262), Vector3.ZERO, Vector3.ONE, 0.2, false, 0.35)
 	# Backpack battery and a coolant canister.
 	_add(root, _box(0.24, 0.26, 0.11), dark, Vector3(0, 0.0, 0.17), Vector3.ZERO, Vector3.ONE, 0.65)
-	_add(root, _box(0.16, 0.03, 0.02), cyan, Vector3(0, 0.09, 0.232), Vector3.ZERO, Vector3.ONE, 0.2, false, 1.3)
+	_add(root, _box(0.16, 0.03, 0.02), cyan, Vector3(0, 0.09, 0.232), Vector3.ZERO, Vector3.ONE, 0.2, false, 0.40)
 	_add(root, _cylinder(0.055, 0.055, 0.22, 10), steel, Vector3(0.15, -0.03, 0.16), Vector3.ZERO, Vector3.ONE, 0.4)
 
 	# Shoulders and arms with a real elbow and a two-prong gripper.
@@ -112,8 +144,9 @@ static func _build_bolt(root: MeshInstance3D, base: Color) -> Dictionary:
 	_add(head, _box(0.27, 0.115, 0.07), Color(0.09, 0.10, 0.12), Vector3(0, 0.07, -0.125), Vector3.ZERO, Vector3.ONE, 0.25, false)
 	_add(head, _box(0.28, 0.018, 0.075), steel, Vector3(0, 0.135, -0.125), Vector3.ZERO, Vector3.ONE, 0.4, false)
 	var eyes := _pivot(head, "Eyes", Vector3(0, 0.075, -0.163))
-	_add(eyes, _sphere(0.032, 0.064, 10, 5), cyan, Vector3(-0.06, 0, 0), Vector3.ZERO, Vector3(1.0, 1.0, 0.6), 0.15, false, 1.7)
-	_add(eyes, _sphere(0.032, 0.064, 10, 5), cyan, Vector3(0.06, 0, 0), Vector3.ZERO, Vector3(1.0, 1.0, 0.6), 0.15, false, 1.7)
+	var glints: Array = []
+	glints.append(_mood_eye(eyes, Vector3(-0.058, 0, 0), 0.021, Color(0.24, 0.34, 0.40)))
+	glints.append(_mood_eye(eyes, Vector3(0.058, 0, 0), 0.021, Color(0.24, 0.34, 0.40)))
 	# Ear caps and a hard hat brim.
 	_add(head, _cylinder(0.05, 0.05, 0.03, 12), dark, Vector3(-0.168, 0.07, 0), Vector3(0, 0, PI * 0.5), Vector3.ONE, 0.5)
 	_add(head, _cylinder(0.05, 0.05, 0.03, 12), dark, Vector3(0.168, 0.07, 0), Vector3(0, 0, PI * 0.5), Vector3.ONE, 0.5)
@@ -121,11 +154,12 @@ static func _build_bolt(root: MeshInstance3D, base: Color) -> Dictionary:
 	_add(head, _box(0.19, 0.022, 0.09), plate, Vector3(0, 0.182, -0.16), Vector3(-0.18, 0, 0), Vector3.ONE, 0.55, false)
 	var antenna := _pivot(head, "Antenna", Vector3(0.085, 0.235, 0.02))
 	_add(antenna, _cylinder(0.012, 0.016, 0.17), steel, Vector3(0, 0.085, 0), Vector3.ZERO, Vector3.ONE, 0.4)
-	_add(antenna, _sphere(0.042, 0.084, 10, 5), cyan, Vector3(0, 0.18, 0), Vector3.ZERO, Vector3.ONE, 0.2, false, 1.7)
+	_add(antenna, _sphere(0.042, 0.084, 10, 5), cyan, Vector3(0, 0.18, 0), Vector3.ZERO, Vector3.ONE, 0.2, false, 0.5)
 
 	return {
 		"head": head,
 		"eyes": eyes,
+		"glints": glints,
 		"antenna": antenna,
 		"left_arm": left_arm,
 		"right_arm": right_arm,
@@ -141,11 +175,11 @@ static func _build_rusty(root: MeshInstance3D, base: Color) -> Dictionary:
 	var plate := base.lightened(0.16)
 	var rust := base.darkened(0.40).lerp(Color(0.32, 0.14, 0.08), 0.55)
 	var dark := Color(0.15, 0.13, 0.12)
-	var cream := Color(0.90, 0.86, 0.72)
-	var ink := Color(0.10, 0.07, 0.06)
-	var brass := Color(0.62, 0.48, 0.24)
-	var scarf := Color(0.58, 0.19, 0.17)
-	var amber := Color(1.0, 0.70, 0.20)
+	var cream := Color(0.74, 0.70, 0.60)
+	var ink := Color(0.09, 0.07, 0.06)
+	var brass := Color(0.40, 0.31, 0.16)
+	var scarf := Color(0.32, 0.15, 0.14)
+	var amber := Color(0.54, 0.38, 0.15)
 
 	# Hips, so the legs meet the body instead of hanging under it.
 	_add(root, _box(0.28, 0.15, 0.20), dark, Vector3(0, -0.34, 0), Vector3.ZERO, Vector3.ONE, 0.75)
@@ -188,8 +222,9 @@ static func _build_rusty(root: MeshInstance3D, base: Color) -> Dictionary:
 	_add(head, _cylinder(0.088, 0.088, 0.06, 14), brass, Vector3(-0.07, 0.115, -0.13), Vector3(PI * 0.5, 0, 0.06), Vector3.ONE, 0.45)
 	_add(head, _cylinder(0.058, 0.058, 0.055, 12), brass, Vector3(0.08, 0.085, -0.14), Vector3(PI * 0.5, 0, -0.08), Vector3.ONE, 0.45)
 	var eyes := _pivot(head, "Eyes", Vector3(0, 0.105, -0.15))
-	_eye(eyes, Vector3(-0.07, 0.01, 0), 0.062, cream, ink, 0.3)
-	_eye(eyes, Vector3(0.08, -0.02, 0.005), 0.04, cream, ink, 0.3)
+	var glints: Array = []
+	glints.append(_mood_eye(eyes, Vector3(-0.07, 0.01, 0), 0.030, Color(0.30, 0.26, 0.20)))
+	glints.append(_mood_eye(eyes, Vector3(0.08, -0.02, 0.005), 0.019, Color(0.30, 0.26, 0.20)))
 	_add(head, _box(0.13, 0.025, 0.03), ink, Vector3(-0.07, 0.205, -0.15), Vector3(0, 0, 0.26), Vector3.ONE, 0.9, false)
 	_add(head, _box(0.09, 0.022, 0.03), ink, Vector3(0.08, 0.155, -0.155), Vector3(0, 0, -0.3), Vector3.ONE, 0.9, false)
 	_add(head, _sphere(0.05, 0.10, 10, 5), ink, Vector3(0.0, -0.02, -0.145), Vector3(0, 0, 0.2), Vector3(1.5, 0.5, 0.6), 0.8, false)
@@ -199,7 +234,7 @@ static func _build_rusty(root: MeshInstance3D, base: Color) -> Dictionary:
 	var antenna := _pivot(head, "Antenna", Vector3(0.08, 0.23, 0.03))
 	_add(antenna, _cylinder(0.011, 0.015, 0.14), brass, Vector3(0.02, 0.07, 0), Vector3(0, 0, -0.3), Vector3.ONE, 0.5)
 	_add(antenna, _cylinder(0.009, 0.011, 0.08), brass, Vector3(0.05, 0.15, 0), Vector3(0, 0, -0.9), Vector3.ONE, 0.5)
-	_add(antenna, _sphere(0.04, 0.08, 10, 5), amber, Vector3(0.09, 0.18, 0), Vector3.ZERO, Vector3.ONE, 0.2, false, 1.6)
+	_add(antenna, _sphere(0.04, 0.08, 10, 5), amber, Vector3(0.09, 0.18, 0), Vector3.ZERO, Vector3.ONE, 0.2, false, 0.45)
 
 	# Arms: one long hook arm, one short clamp arm.
 	var left_arm := _pivot(root, "LeftArm", Vector3(-0.27, 0.10, 0))
@@ -221,6 +256,7 @@ static func _build_rusty(root: MeshInstance3D, base: Color) -> Dictionary:
 	return {
 		"head": head,
 		"eyes": eyes,
+		"glints": glints,
 		"antenna": antenna,
 		"left_arm": left_arm,
 		"right_arm": right_arm,
@@ -741,6 +777,26 @@ static func _eye(root: Node3D, pos: Vector3, size: float, cream: Color,
 	_add(root, _sphere(size * 0.2, size * 0.4, 8, 4), Color(1, 1, 1),
 		pos + Vector3(size * 0.2, size * 0.25, -size * 0.98),
 		Vector3.ZERO, Vector3.ONE, 0.1, false)
+
+## A smaller, darker eye than the toy one, with a glint that is not lit by the
+## room at all: buddy.gd raises the glint's emission only when the light drops,
+## so in daylight there is no sparkle and in the dark there is one faint point.
+static func _mood_eye(root: Node3D, pos: Vector3, size: float, iris: Color) -> MeshInstance3D:
+	var eye := _add(root, _sphere(size, size * 1.85, 10, 5), iris, pos,
+		Vector3.ZERO, Vector3(1.0, 1.0, 0.7), 0.42, false)
+	eye.add_to_group("buddy_eye")
+	var pupil := size * 0.60
+	_add(root, _sphere(pupil, pupil * 1.8, 8, 4), Color(0.03, 0.035, 0.04),
+		pos + Vector3(0, 0, -size * 0.60), Vector3.ZERO, Vector3(1, 1, 0.6), 0.30, false)
+	var glint := _add(root, _sphere(size * 0.24, size * 0.48, 8, 4),
+		Color(0.74, 0.79, 0.86), pos + Vector3(size * 0.30, size * 0.26, -size * 0.66),
+		Vector3.ZERO, Vector3.ONE, 0.10, false, 0.001)
+	var mat := glint.material_override as StandardMaterial3D
+	if mat != null:
+		mat.emission_enabled = true
+		mat.emission_energy_multiplier = 0.0
+	glint.add_to_group("buddy_glint")
+	return glint
 
 static func _add(root: Node3D, part_mesh: Mesh, color: Color, pos: Vector3,
 		rot := Vector3.ZERO, scl := Vector3.ONE, rough := 0.95,

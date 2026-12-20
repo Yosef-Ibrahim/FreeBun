@@ -2,11 +2,16 @@ extends CanvasLayer
 
 ## The opening story: why anyone is in this building.
 ##
-## Six cards, two Arabic lines each with one English line under them, shown once
-## the first time the game is launched and replayable from the main menu. It
-## plays over the live menu camera - the real level, the real dim light - and
-## closes on the hall, so the last card hands the player the game instead of
-## dropping them into a menu with no reason to press anything.
+## Six cards, two Arabic lines each with one English line under them. It plays
+## on every launch - after the engine's own splash, before the game - and it is
+## replayable from the main menu. It runs over the live menu camera (the real
+## level, the real dim light) and closes on the hall, so the last card hands the
+## player the game instead of dropping them into a menu with no reason to press
+## anything.
+##
+## Skipping is one key, from the first frame: Esc closes the whole story and goes
+## wherever it was going to end up anyway - into the run on a launch, back to the
+## menu on a replay. The button says so, so nobody has to guess.
 ##
 ## Nothing here builds at scene load: the node is only instantiated when the
 ## story is actually about to play, and it advances on a timer driven by
@@ -170,8 +175,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _closed:
 		return
 	if event.is_action_pressed("pause"):
+		# One key, from the first frame: the whole story, straight to where it
+		# was always going to end.
 		get_viewport().set_input_as_handled()
-		close(false)
+		close(start_on_finish)
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key := (event as InputEventKey).keycode
@@ -185,4 +192,4 @@ func _on_next_pressed() -> void:
 
 func _on_skip_pressed() -> void:
 	Sfx.play("ui_click", 0.95, -10.0)
-	close(false)
+	close(start_on_finish)

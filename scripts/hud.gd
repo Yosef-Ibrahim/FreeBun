@@ -1,5 +1,20 @@
 extends CanvasLayer
 
+## The HUD recedes in the dark.
+##
+## In a blackout the panels used to be the brightest thing on screen: white cards
+## lighting the room while the room itself was black, so the darkness the night
+## was selling never landed and the player's eye went to the numbers instead of
+## the room. Now the HUD follows the light. When the room goes dark the panels
+## fade to near-invisible, and they come back on their own the moment something
+## needs the player: damage, a delivery reaching the pad, the clock running out,
+## the pad shutting, a monster closing in, or any key press.
+##
+## It reads the level's own lights through `LightGauge`, so a blackout, a dead
+## room and a corridor between two lamps all read the same way. The fade is
+## smoothed and thresholded, never stepped: it has to feel like the game looking
+## away, not like a UI bug.
+
 @onready var damage_flash: ColorRect = $DamageFlash
 @onready var run_value: Label = $Ledger/VBox/RunRow/RunValue
 @onready var quota_label: Label = $Ledger/VBox/RunRow/Quota
@@ -121,6 +136,43 @@ const CREW_TONES := {
 ## The colour a row wears for a moment when a buddy comes back to the crew.
 const CREW_RELIEF := Color(0.55, 1.0, 0.62)
 
+## --- the dark ------------------------------------------------------------
+## What the HUD fades to when nothing needs the player and the room is black.
+const DARK_ALPHA := 0.07
+## How long a nudge keeps the HUD up. Long enough to read a line, short enough
+## that the room gets the screen back.
+const ATTENTION_SECONDS := 2.8
+## Per second, toward the dark and back. Falling is slow and gentle, rising is
+## quick: the HUD never lags behind something that needs you.
+const FADE_OUT_RATE := 1.15
+const FADE_IN_RATE := 5.0
+## A spoken line keeps this much of its brightness when the panels are gone.
+const SUBTITLE_FLOOR := 0.7
+## Below DARK_AT the room counts as dark for the HUD, above LIT_AT it counts as
+## lit. The gap is the hysteresis that stops a lamp flickering the whole HUD.
+const DARK_AT := 0.30
+const LIT_AT := 0.55
+## A monster this close is a reason for the HUD to be readable, whatever it is
+## doing. Further out, only one that has actually noticed you counts: a monster
+## wandering the next room is not something to light the screen for.
+const MONSTER_NEAR := 9.0
+const MONSTER_HUNTING := 30.0
+
+## Evidence hook: turn the fade off to photograph the old, always-bright HUD.
+var dark_fade := true
+var _gauge := LightGauge.new()
+var _level_ref: Node
+var _player_ref: Node3D
+var _light01 := 1.0
+var _attention := 1.0
+var _hud_alpha := 1.0
+var _dark_poll := 0.0
+var _monster_near := false
+var _low_time := false
+## Nodes that animate their own modulate.a. They multiply by `_hud_alpha`
+## themselves, so the two never fight over the same property.
+var _own_alpha: Dictionary = {}
+
 var subtitle_timer := 0.0
 var objective_timer := 0.0
 var flash_alpha := 0.0
@@ -131,10 +183,19 @@ var energy_note_timer := 0.0
 var _last_pad_value := 0
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_apply_settings()
 	Settings.settings_changed.connect(_apply_settings)
 	_build_night_chip()
 	_build_crew_rows()
+	_own_alpha = {
+		delivery_popup: true, item_popup: true, objective_label: true,
+		energy_note: true,
+		# A bark is a voice, not a panel: the line stays readable in the dark
+		# while everything else stays out of the way.
+		subtitle_panel: true,
+	}
+	_apply_hud_alpha()
 
 func _build_night_chip() -> void:
 	# A dark chip, not bare text: the strip sits over bright walls and lights.
@@ -187,6 +248,7 @@ func show_night_event(title: String, line: String) -> void:
 	_event_card.visible = true
 	_event_card.modulate.a = 0.0
 	_event_card_time = 11.0
+	nudge_attention(ATTENTION_SECONDS)
 
 ## True while tonight's card still owns the top of the screen. The first-run
 ## guide asks this before it says anything: one card at a time, the night's
@@ -197,6 +259,8 @@ func night_card_busy() -> bool:
 ## The one-line live note under the night chip ("PAD SHUT 12", "CREW PANIC 9").
 ## An empty string hides it.
 func set_event_note(text: String) -> void:
+	if text != "":
+		nudge_attention()
 	_ensure_event_note()
 	if _event_note == null:
 		return
@@ -264,6 +328,32 @@ func _ensure_event_card() -> void:
 
 	add_child(_event_card)
 
+## The level this HUD belongs to, and the body the light is judged at.
+func bind_level(level: Node, player_node: Node3D) -> void:
+	_level_ref = level
+	_player_ref = player_node
+	_gauge.bind(level)
+	_light01 = 1.0
+	_attention = 1.0
+	_hud_alpha = 1.0
+	_dark_poll = 0.0
+	_monster_near = false
+	_low_time = false
+	_apply_hud_alpha()
+
+## Keep the HUD readable for a moment. Every reason to look at the screen goes
+## through here.
+func nudge_attention(seconds := ATTENTION_SECONDS) -> void:
+	_attention = maxf(_attention, seconds)
+
+## 0 (nothing on the HUD) .. 1 (fully there). Probe and screenshot hook.
+func hud_alpha() -> float:
+	return _hud_alpha
+
+## The room's light as the HUD sees it. Probe hook.
+func light_level() -> float:
+	return _light01
+
 func _apply_settings() -> void:
 	fps_label.visible = Settings.show_fps
 	flashlight_label.visible = Settings.show_hints
@@ -286,6 +376,20 @@ static func _money(value: int) -> String:
 			out = "," + out
 	return ("-$" if value < 0 else "$") + out
 
+## Any key press is the player asking to see the screen again.
+func _input(event: InputEvent) -> void:
+	if not dark_fade:
+		return
+	if event is InputEventKey and event.pressed and not event.is_echo():
+		nudge_attention()
+	elif event is InputEventMouseButton and event.pressed:
+		nudge_attention()
+
+func _apply_hud_alpha() -> void:
+	for child in get_children():
+		if child is Control and not _own_alpha.has(child):
+			(child as Control).modulate.a = _hud_alpha
+
 func set_money(value: int) -> void:
 	money_label.text = _money(value)
 
@@ -300,6 +404,7 @@ func set_difficulty(difficulty_name: String, adapted: bool) -> void:
 ## Shows a small "+$X delivered" pulse when the pad value goes up.
 func on_pad_value_changed(value: int, note := "") -> void:
 	if value > _last_pad_value:
+		nudge_attention()
 		delivery_popup.text = "+%s reached the pad" % _money(value - _last_pad_value)
 		if note != "":
 			delivery_popup.text += "   ·   " + note
@@ -527,6 +632,7 @@ func set_time(time: float) -> void:
 	var mins := total / 60
 	var secs := total % 60
 	timer_label.text = "%02d:%02d" % [mins, secs]
+	_low_time = total <= 60
 	if total <= 30:
 		timer_label.modulate = Color(0.725, 0.361, 0.275)
 	elif total <= 60:
@@ -571,6 +677,7 @@ func set_hp(hp: float, max_hp: float) -> void:
 
 func trigger_damage_flash() -> void:
 	flash_alpha = 0.42
+	nudge_attention(3.4)
 
 func set_respawn_countdown(seconds_left: float) -> void:
 	if seconds_left > 0.05:
@@ -611,8 +718,9 @@ func set_objective(text: String, seconds := 8.0) -> void:
 		objective_label.text = ""
 		return
 	objective_label.text = text
-	objective_label.modulate.a = 1.0
+	objective_label.modulate.a = _hud_alpha
 	objective_timer = seconds
+	nudge_attention(seconds)
 
 func show_subtitle(text: String) -> void:
 	if not Settings.subtitles:
@@ -620,9 +728,11 @@ func show_subtitle(text: String) -> void:
 	subtitle_label.text = text
 	subtitle_panel.visible = true
 	subtitle_timer = 4.0
+	subtitle_panel.modulate.a = maxf(_hud_alpha, SUBTITLE_FLOOR)
 
 func _process(delta: float) -> void:
 	_tick_crew_rows(delta)
+	_update_darkness(delta)
 	if Settings.show_fps:
 		fps_label.text = "FPS %d" % Engine.get_frames_per_second()
 
@@ -632,6 +742,10 @@ func _process(delta: float) -> void:
 
 	if subtitle_timer > 0.0:
 		subtitle_timer -= delta
+		# The line stays readable in the dark - a buddy talking to you is a voice,
+		# not a panel - but at three quarters it is no longer the brightest thing
+		# in a black room.
+		subtitle_panel.modulate.a = minf(subtitle_timer / 0.6, 1.0) * maxf(_hud_alpha, SUBTITLE_FLOOR)
 		if subtitle_timer <= 0.0:
 			subtitle_label.text = ""
 			subtitle_panel.visible = false
@@ -639,19 +753,19 @@ func _process(delta: float) -> void:
 	if objective_timer > 0.0:
 		objective_timer -= delta
 		if objective_timer < 2.0:
-			objective_label.modulate.a = maxf(objective_timer / 2.0, 0.0)
+			objective_label.modulate.a = maxf(objective_timer / 2.0, 0.0) * _hud_alpha
 		if objective_timer <= 0.0:
 			objective_label.text = ""
 
 	if delivery_timer > 0.0:
 		delivery_timer -= delta
-		delivery_popup.modulate.a = clampf(delivery_timer / 0.6, 0.0, 1.0)
+		delivery_popup.modulate.a = clampf(delivery_timer / 0.6, 0.0, 1.0) * _hud_alpha
 		if delivery_timer <= 0.0:
 			delivery_popup.text = ""
 
 	if item_timer > 0.0:
 		item_timer -= delta
-		item_popup.modulate.a = clampf(item_timer / 0.6, 0.0, 1.0)
+		item_popup.modulate.a = clampf(item_timer / 0.6, 0.0, 1.0) * _hud_alpha
 		if item_timer <= 0.0:
 			item_popup.text = ""
 
@@ -660,11 +774,84 @@ func _process(delta: float) -> void:
 		_event_card.modulate.a = minf(_event_card.modulate.a + delta * 3.0, 1.0)
 		if _event_card_time < 1.2:
 			_event_card.modulate.a = clampf(_event_card_time / 1.2, 0.0, 1.0)
+		_event_card.modulate.a *= _hud_alpha
 		if _event_card_time <= 0.0:
 			_event_card.visible = false
 
 	if energy_note_timer > 0.0:
 		energy_note_timer -= delta
-		energy_note.modulate.a = clampf(energy_note_timer / 0.8, 0.0, 1.0)
+		energy_note.modulate.a = clampf(energy_note_timer / 0.8, 0.0, 1.0) * _hud_alpha
 		if energy_note_timer <= 0.0:
 			energy_note.text = ""
+
+
+## --- the dark ------------------------------------------------------------
+## One poll of the room's light, then one smoothed step toward where the HUD
+## should be. The attention clock is what keeps it up: it is wound by damage, a
+## delivery, the last minute, a live night note, a subtitle and any key press.
+func _update_darkness(delta: float) -> void:
+	_attention = maxf(_attention - delta, 0.0)
+	if not dark_fade:
+		if not is_equal_approx(_hud_alpha, 1.0):
+			_hud_alpha = 1.0
+			_apply_hud_alpha()
+		return
+	if _level_ref == null or not is_instance_valid(_level_ref):
+		return
+	_dark_poll -= delta
+	if _dark_poll <= 0.0:
+		_dark_poll = 0.15
+		_gauge.tick(0.15)
+		var point := Vector3.ZERO
+		if _player_ref != null and is_instance_valid(_player_ref):
+			point = _player_ref.global_position + Vector3.UP * 1.5
+		_light01 = _gauge.sample(point)
+		_monster_near = _monster_pressing()
+	var need := 0.0
+	if _attention > 0.0 or _low_time or _monster_near:
+		need = 1.0
+	# A gap between "dark" and "lit" so a flickering lamp cannot blink the HUD.
+	var lit := clampf((_light01 - DARK_AT) / maxf(LIT_AT - DARK_AT, 0.01), 0.0, 1.0)
+	var visible_part := maxf(lit, need)
+	var target := DARK_ALPHA + (1.0 - DARK_ALPHA) * pow(visible_part, 1.7)
+	var rate := FADE_IN_RATE if target > _hud_alpha else FADE_OUT_RATE
+	var next := move_toward(_hud_alpha, target, rate * delta)
+	if not is_equal_approx(next, _hud_alpha):
+		_hud_alpha = next
+		_apply_hud_alpha()
+
+## Is anything actually pressing on the player? Close enough to touch, or far
+## enough to be hunting. Parked monsters are off the map and switched off, so
+## they are skipped: they are not in the building yet.
+func _monster_pressing() -> bool:
+	if _player_ref == null or not is_instance_valid(_player_ref):
+		return false
+	for node in get_tree().get_nodes_in_group("monster"):
+		if node == null or not is_instance_valid(node):
+			continue
+		if (node as Node).process_mode == Node.PROCESS_MODE_DISABLED:
+			continue
+		if not (node as Node3D).is_visible_in_tree():
+			continue
+		var d: float = _player_ref.global_position.distance_to((node as Node3D).global_position)
+		if d <= MONSTER_NEAR:
+			return true
+		var voice = node.get("voice")
+		if voice != null and d <= MONSTER_HUNTING and float(voice.interest_level()) >= 0.5:
+			return true
+	return false
+
+## Probe hook: the distance to the closest monster that is really in the room.
+func nearest_monster_distance() -> float:
+	if _player_ref == null or not is_instance_valid(_player_ref):
+		return 999.0
+	var nearest := 999.0
+	for node in get_tree().get_nodes_in_group("monster"):
+		if node == null or not is_instance_valid(node):
+			continue
+		if (node as Node).process_mode == Node.PROCESS_MODE_DISABLED:
+			continue
+		if not (node as Node3D).is_visible_in_tree():
+			continue
+		nearest = minf(nearest, _player_ref.global_position.distance_to((node as Node3D).global_position))
+	return nearest

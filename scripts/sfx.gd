@@ -20,6 +20,13 @@ const SFX_NAMES := [
 	# Monster signatures: every role is identifiable by ear before it is visible.
 	"listener_click", "brute_stomp", "brute_snort", "brute_charge",
 	"swarm_skitter", "swarm_chitter", "mimic_hum", "mimic_call",
+	# The room's own small noises, and the floor under the player's boots.
+	"creak_1", "creak_2", "creak_3", "metal_settle_1", "metal_settle_2",
+	"drip_1", "drip_2",
+	"step_metal_1", "step_metal_2", "step_metal_3",
+	"step_water_1", "step_water_2", "step_water_3",
+	"step_wood_1", "step_wood_2", "step_wood_3",
+	"step_stone_1", "step_stone_2", "step_stone_3",
 ]
 
 var streams: Dictionary = {}

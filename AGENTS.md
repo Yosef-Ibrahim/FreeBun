@@ -1624,3 +1624,32 @@ roles can be beaten by the same reflex, one of them is decoration.
   Release v0.4.0; the Linux zip carries `freebun.x86_64` (embedded pck) and its
   own README.txt. Windows zip carries `FreeBun.exe` + `README.txt` with the
   bunny icon.
+
+## 18. Feel round (2026-12-20)
+
+- `scripts/light_gauge.gd` samples the level's lights + ambient at the player.
+  `hud.gd` binds the level/player (`bind_level`), fades panels to 7% in the dark
+  (`dark_fade`, `_hud_alpha`, `nudge_attention`), keeps subtitles at 70%, and
+  brings the HUD back on damage, delivery, last minute, pad shutting, monster
+  pressing (`MONSTER_NEAR` 9 m / hunting 30 m) or any key press. Hysteresis
+  DARK_AT 0.30 / LIT_AT 0.55.
+- Buddies: muted blue/rust body colours, dark eyes with a light-gated glint
+  (`ClayKit._buddy_mood`, `_mood_eye`; `buddy._update_glint`), body/head tilt.
+- `scripts/room_tone.gd` (owned by `AudioDirector`, Ambient bus) gives each
+  place a hum/air/water/one-shot profile; `Footsteps.floor_set` swaps floor
+  sample sets. New WAVs come from `tools/make_audio.py`: `tone_hum`, `tone_air`,
+  `tone_water`, `presence`, `creak_1..3`, `metal_settle_1..2`, `drip_1..2`,
+  `step_{metal,water,wood,stone}_1..3`.
+- `MonsterVoice` approach layer: low swell per role, 46 m reach, plays while
+  the monster is active and stops when parked.
+- Opening story plays every launch (when `Settings.start_in_menu` is true)
+  behind a hidden main menu; Esc or the `SKIP` button closes it straight into
+  the run. `[intro] seen` is still recorded.
+- Evidence: `tests/feel_probe.tscn` (RESULT OK, 0 failures) and
+  `tests/feel_shots.tscn` (5 frames; default `user://feel_shots`,
+  `FB_SHOTS` overrides). `feel_probe` + full sweep green except the two
+  pre-existing `route_probe` failures; `endless_probe` headless pixel-helper
+  script errors are also pre-existing on clean HEAD (`get_image()` null in
+  dummy renderer). 2400-frame live run clean.
+- Release: Windows exe rebuilt and `FreeBun-windows-x64.zip` published on
+  v0.5.0 with the Linux build carried over.

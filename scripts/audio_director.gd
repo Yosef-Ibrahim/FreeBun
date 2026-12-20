@@ -4,7 +4,9 @@ extends Node
 ##
 ## Layers, from the bottom up:
 ##   Ambient  - a drone plus a slow pulse under the map music, thinned out in
-##              the last minute so the room feels emptier, not louder.
+##              the last minute so the room feels emptier, not louder, and the
+##              room's own tone (see room_tone.gd): the hum of the place, its
+##              air, its water, and the small noises a building makes.
 ##   Monster  - per-monster 3D breathing/growls (see monster_voice.gd), plus the
 ##              player's own heartbeat, which is driven by proximity AND by what
 ##              you are carrying.
@@ -36,6 +38,7 @@ const PULSE_THIN_DB := -44.0
 const AMBIENT_DUCK_DB := -9.0
 const MUSIC_DUCK_DB := -3.5
 
+var room: RoomTone
 var _drone: AudioStreamPlayer
 var _pulse: AudioStreamPlayer
 var _hum: AudioStreamPlayer3D
@@ -94,6 +97,11 @@ func _ensure_buses() -> void:
 
 
 func _build_players() -> void:
+	# The room layer lives here so it starts and stops with the run, and so every
+	# duck that pulls the bed down pulls the room down with it.
+	room = RoomTone.new()
+	room.name = "RoomTone"
+	add_child(room)
 	_drone = _make_player(DRONE_PATH, "Ambient", -60.0)
 	_pulse = _make_player(PULSE_PATH, "Ambient", -60.0)
 	_heart = _make_player("res://assets/audio/sfx/heart_1.wav", "SFX", -60.0)
@@ -178,7 +186,10 @@ func attach_world(player_node, monster_list: Array, pad_node) -> void:
 			_hum.stream = _loop(load(HUM_PATH))
 
 
-func start_run(run_seconds: float) -> void:
+## `tone` is the place's room profile (see `RoomTone.profile_for_level`). An
+## empty dictionary means "no room layer", which is what a probe that only wants
+## the bed asks for.
+func start_run(run_seconds: float, tone: Dictionary = {}) -> void:
 	_run_active = true
 	_run_seconds = maxf(run_seconds, 1.0)
 	_time_left = _run_seconds
@@ -200,12 +211,19 @@ func start_run(run_seconds: float) -> void:
 	if _hum != null:
 		_hum.volume_db = -16.0
 		_hum.play()
+	if room != null:
+		if tone.is_empty():
+			room.stop()
+		else:
+			room.start(tone)
 	sting("start")
 
 
 func stop_run() -> void:
 	_run_active = false
 	_thin = false
+	if room != null:
+		room.stop()
 	for p in [_drone, _pulse, _hum, _heart, _heart_alt]:
 		if p != null:
 			p.stop()
@@ -412,4 +430,5 @@ func state() -> Dictionary:
 		"drone_db": _drone_db,
 		"pulse_db": _pulse_db,
 		"carried": _carried_value(),
+		"room": room.state() if room != null else {},
 	}

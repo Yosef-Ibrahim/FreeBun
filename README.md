@@ -106,12 +106,19 @@ Not a mockup, not a render.
   Greenhouse. Expect brittle loot, ringing pads, steam vents, faster monsters
   and long carries. Clear Night 8 to unlock **Endless Mode**, a run of
   generated floors that keeps going until you clock out.
+- **A room you can hear.** Every place has its own tone - hum, air, water,
+  metal settling, creaks - under the music, and the floor changes under your
+  boots. Every monster carries a low approach sound that reaches further than
+  its eyes do, so you can back off from audio alone.
 - **Eight monster roles with different senses.** A Watcher sees, a Listener
   hears your footsteps, a Stalker smells carried loot, a Brute charges loud
   noises, a Patroller sweeps a lamp route, a Swarm shares an alarm, a Collector
   steals loose valuables, and a Mimic pretends to be one of your buddies.
 - **A horror look with readable loot.** Dim lamps, cold fog, grime and dressed
   rooms, with the pad beacon, loot and monster eyes kept bright on purpose.
+  When the lights go out the HUD goes with them: the panels recede until
+  something needs you - a hit, a delivery, the last minute, the pad shutting, a
+  monster closing in, or a key press - so the room is the only thing lit.
 - **Generated loot.** Every run re-arranges sizes, colours, wear and values
   from a seed, with the same named anchor pieces so contracts stay fair.
 - **Crouching and hiding.** Low cover breaks line of sight, and crates let you
@@ -126,8 +133,9 @@ Not a mockup, not a render.
   seeded, so replaying a night gives the same twist and a fresh attempt gives a
   new one.
 - **Between-run prep.** A prep hub with supplies, buddies and a contract board,
-  a permanent upgrade shop, an opening story, a first-night guide, and a
-  walkable museum that keeps every item you ever extracted.
+  a permanent upgrade shop, an opening story that plays on every launch and
+  skips in one key, a first-night guide, and a walkable museum that keeps every
+  item you ever extracted.
 - **Three difficulty modes** with an optional, bounded help mode after two
   failed runs in a row.
 
@@ -166,6 +174,7 @@ impossible by what it drew.
 | Flashlight | F |
 | Leave the pad early | G |
 | Pause menu | Esc |
+| Skip the opening story | Esc (or the SKIP button) |
 
 ## Feedback and ideas
 

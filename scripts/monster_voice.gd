@@ -16,11 +16,30 @@ extends Node3D
 ##   BRUTE     three heavy footfalls on tile, and grit dragged after them
 ##   SWARM     many small feet, never quite in step
 ##   MIMIC     the crew's own servo whine, detuned just enough to notice
+##
+## Under the signature sits the **approach**: one low, unmusical swell that every
+## monster carries, pitched per role, and audible from much further away than the
+## body is visible. That is the layer a player learns: the room gets heavier
+## before anything walks into the light, and it gets heavier as the thing closes.
+## It is deliberately quiet at range and never musical, so backing off is a
+## decision the player makes on sound alone.
 
 @export var breath_volume_db := -14.0
 @export var growl_volume_db := -8.0
 @export var max_distance := 26.0
 @export var unit_size := 4.0
+## The approach layer reaches further than the body can be picked out of the fog.
+## Fairness is measured from these three numbers, not from taste: see
+## `approach_audible_distance()` and `tests/feel_probe.gd`.
+@export var approach_volume_db := -13.0
+@export var approach_max_distance := 46.0
+@export var approach_unit_size := 7.0
+## How quiet the approach is allowed to get and still count as "heard".
+@export var audible_floor_db := -36.0
+const APPROACH_PATH := "res://assets/audio/ambient/presence.wav"
+## role id -> pitch of the approach swell. Low for the heavy ones, thin for the
+## swarm, and the mimic borrows the crew's own register.
+const APPROACH_PITCH := {0: 1.0, 1: 1.12, 3: 0.9, 4: 1.05, 5: 0.7, 6: 1.32, 7: 1.02}
 
 ## role id -> {"loop": stream name, "one": stream name, "pitch": float,
 ##             "unit": extra metres, "db": extra dB}
@@ -36,6 +55,7 @@ const PROFILES := {
 
 var _breath: AudioStreamPlayer3D
 var _growl: AudioStreamPlayer3D
+var _approach: AudioStreamPlayer3D
 var _timer := 0.0
 var _seed := 0
 var _role := 0
@@ -58,6 +78,18 @@ func setup(seed_value: int, role := 0) -> void:
 		_growl.bus = "Monster"
 		_growl.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 		add_child(_growl)
+	if _approach == null:
+		_approach = AudioStreamPlayer3D.new()
+		_approach.bus = "Monster"
+		_approach.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+		_approach.volume_db = approach_volume_db
+		add_child(_approach)
+		if ResourceLoader.exists(APPROACH_PATH):
+			_approach.stream = _loop(load(APPROACH_PATH))
+	_approach.max_distance = approach_max_distance
+	_approach.unit_size = approach_unit_size
+	_approach.pitch_scale = float(APPROACH_PITCH.get(role, 1.0))
+	_approach.volume_db = approach_volume_db
 	var loop_name := str(_profile["loop"])
 	var stream: AudioStream = null
 	if loop_name == "breath":
@@ -88,9 +120,15 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		if _breath.playing:
 			_breath.stop()
+		if _approach != null and _approach.playing:
+			_approach.stop()
 		return
 	if not _breath.playing:
 		_breath.play()
+	# The approach runs for as long as the body is in the world, whether or not
+	# the player can see it. That is the whole point of it.
+	if _approach != null and _approach.stream != null and not _approach.playing:
+		_approach.play()
 	_timer -= delta
 	if _timer <= 0.0:
 		_timer = randf_range(9.0, 17.0)
@@ -111,6 +149,11 @@ func interest(level: float) -> void:
 		breath_volume_db + float(_profile["db"]) + 7.0, t)
 	if t > 0.5 and _growl != null:
 		_growl.pitch_scale = lerpf(base_pitch, base_pitch * 0.8, t)
+	if _approach != null:
+		# Distance is the engine's job; this is the extra weight of something
+		# that has noticed you and is coming.
+		_approach.volume_db = approach_volume_db + t * 4.0
+		_approach.pitch_scale = float(APPROACH_PITCH.get(_role, 1.0)) * lerpf(1.0, 1.08, t)
 
 
 ## A short, louder one-shot for the moment the monster actually notices you.
@@ -159,6 +202,32 @@ func _loop(stream: AudioStream) -> AudioStream:
 		return wav
 	return stream
 
+
+## The distance at which this body's approach is still above the audibility
+## floor, using the same inverse-distance curve the engine applies. This is the
+## number the fairness check reads: it has to be further than the body can be
+## seen, and further than the fastest thing in the game can cross in the time a
+## player needs to react.
+func approach_audible_distance() -> float:
+	var unit := approach_unit_size
+	var limit := approach_max_distance
+	# volume = unit / (unit + d) in linear terms, so the floor is a solve.
+	var floor_linear := db_to_linear(audible_floor_db - approach_volume_db)
+	if floor_linear <= 0.0:
+		return 0.0
+	var d := unit * (1.0 / floor_linear - 1.0)
+	return minf(maxf(d, 0.0), limit)
+
+## 0 (wandering) .. 1 (locked on). The HUD reads this to tell "something in the
+## building" from "something coming for you".
+func interest_level() -> float:
+	return _interest
+
+func approach_playing() -> bool:
+	return _approach != null and _approach.playing
+
+func approach_volume() -> float:
+	return _approach.volume_db if _approach != null else -200.0
 
 ## Evidence hook: which signature this body is currently carrying.
 func signature() -> String:

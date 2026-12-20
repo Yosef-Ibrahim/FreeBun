@@ -159,6 +159,11 @@ func _buddy(id: String):
 
 
 ## The loose box nearest the pad: a real job, and the shortest one on the map.
+##
+## "Loose" is the game's own word, not "not yet delivered": a box another buddy
+## has already claimed is not free to fetch, and `command_fetch` refuses it. The
+## helper used to hand back a claimed box (Rusty claims one in the first second
+## of a run), so the probe was testing a refusal instead of a fetch.
 func _loose_box():
 	var best = null
 	var best_d := 1e9
@@ -346,8 +351,11 @@ func _earn_phase() -> void:
 	var before: int = main.crew_xp_of("bolt")
 	var accepted: bool = bolt.command_fetch(box)
 	_ok(accepted, "the probe hands the buddy a real fetch job")
+	# 60 s of game time, not 30: now that the helper skips a box another buddy
+	# has claimed, the loose one it hands over can be on the far side of the
+	# floor, and the buddy really does have to walk it there.
 	var guard := 0
-	while guard < 1800:
+	while guard < 3600:
 		await _frames(4)
 		guard += 4
 		if bool(box.get("delivered")) and bolt.held == null and bolt.state == 0:

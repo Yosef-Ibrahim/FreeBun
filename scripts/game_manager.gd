@@ -199,6 +199,9 @@ func _ready() -> void:
 	chat_box = $ChatBox
 
 	_spawn_level()
+	# The HUD needs the room to judge its own brightness: it reads the level's
+	# lights, not a flag, so a blackout and a room that was never lit both count.
+	hud.bind_level($LevelRoot.get_child(0) if $LevelRoot.get_child_count() > 0 else null, player)
 	_collect_world()
 	AudioDirector.attach_world(player, monsters, zone)
 	_setup_night()
@@ -317,7 +320,13 @@ func _start_run() -> void:
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	Music.play_theme(level_index)
-	AudioDirector.start_run(time_left)
+	# The room's own sound, and the floor under the player's boots, both come from
+	# one profile per place so they can never disagree.
+	var tone := RoomTone.profile_for_endless(int(endless_plan.get("palette", 0))) if endless_mode \
+		else RoomTone.profile_for_level(level_index)
+	AudioDirector.start_run(time_left, tone)
+	if player != null and player.steps != null:
+		player.steps.floor_set = str(tone.get("floor", "concrete"))
 	var night_note := ""
 	var event_id := str(night_event.get("id", NightEvents.CLEAR))
 	if event_id != NightEvents.CLEAR and not night_event.is_empty():
@@ -2470,22 +2479,30 @@ func _backup_save() -> void:
 	dst.close()
 
 # ------------------------------------- onboarding: the story and the first night
-# The opening story plays once, over the live menu, and the first night's hints
-# are taught once by `first_run_guide.tscn`. Both are built the first time they
-# are needed and never during a scene load, and neither touches progress: their
-# memory lives in the save's own `[intro]`/`[guide]` sections through
-# `OnboardingState`, which is the only thing that reads or writes those keys.
+# The opening story plays on every launch, over the live menu, and the first
+# night's hints are taught once by `first_run_guide.tscn`. Both are built the
+# first time they are needed and never during a scene load, and neither touches
+# progress: their memory lives in the save's own `[intro]`/`[guide]` sections
+# through `OnboardingState`, which is the only thing that reads or writes those
+# keys. `[intro] seen` is still written, but it no longer decides whether the
+# story plays: the order on launch is the engine splash, then the story, then the
+# game, every time.
 
 func _install_onboarding() -> void:
-	if Settings.start_in_menu and not OnboardingState.intro_seen():
+	if Settings.start_in_menu:
 		# Deferred so it lands after _ready has opened the menu: the story is
-		# drawn over the real level through the real menu camera.
+		# drawn over the real level through the real menu camera, and it is the
+		# only thing on screen - the title menu waits behind it.
 		call_deferred("_play_opening", false)
 	if OnboardingState.is_fresh() and not endless_mode and level_index == 0:
 		# A brand new profile's first night: boxes where the player is walking,
 		# and a listener awake first so the first lesson is "be quiet".
 		FirstNightStaging.stage(self)
-	main_menu.story_requested.connect(func() -> void: _play_opening(true))
+	if not main_menu.story_requested.is_connected(_on_menu_story_requested):
+		main_menu.story_requested.connect(_on_menu_story_requested)
+
+func _on_menu_story_requested() -> void:
+	_play_opening(true)
 
 func _play_opening(from_menu: bool) -> void:
 	if opening_story != null and is_instance_valid(opening_story):
@@ -2494,13 +2511,19 @@ func _play_opening(from_menu: bool) -> void:
 	opening_story.start_on_finish = not from_menu
 	add_child(opening_story)
 	opening_story.finished.connect(_on_opening_finished)
+	# Nothing behind the story: on a launch the title menu would otherwise sit
+	# under the overlay, which is one screen too many before the game.
+	if not from_menu:
+		main_menu.visible = false
 
 func _on_opening_finished(start_run: bool) -> void:
 	OnboardingState.mark_intro_seen()
 	opening_story = null
 	if start_run:
-		# The last card hands over the game, not a menu.
+		# The last card, or one skip, hands over the game and not a menu.
 		_on_menu_play()
+	else:
+		main_menu.visible = true
 
 ## True when this run is the one the hints are for. The three-step line tutorial
 ## steps aside for it: the guide is the same lesson, said when it matters.
