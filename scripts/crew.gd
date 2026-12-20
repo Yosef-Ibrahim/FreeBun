@@ -74,6 +74,16 @@ const GEAR_LINES := {
 	5: "a full field rig",
 }
 
+## One word for the crew panel: what this tier actually bought him, so a level
+## is a thing the player can name and not only a number.
+const TIER_WORDS := {
+	1: "raw",
+	2: "quick",
+	3: "steady",
+	4: "sharp",
+	5: "rigged",
+}
+
 # ---------------------------------------------------------------- levels
 
 static func has(id: String) -> bool:
@@ -151,6 +161,19 @@ static func deltas(id: String, level: int) -> Dictionary:
 	for key in per:
 		out[key] = float(per[key]) * float(steps)
 	return out
+
+## How much of a panic this level shrugs off, as a multiplier on its length.
+## A level 5 buddy is out for roughly three quarters of what a level 1 buddy is.
+## Kept out of DEFS.per_level on purpose: that table is the stat sheet the probe
+## measures, and this is not a stat on the body, it is how long he stays scared.
+const PANIC_RESIST_PER_LEVEL := 0.06
+
+static func panic_scale(level: int) -> float:
+	return clampf(1.0 - PANIC_RESIST_PER_LEVEL * float(maxi(level - 1, 0)), 0.45, 1.0)
+
+## The word the crew panel shows beside the level.
+static func tier_word(level: int) -> String:
+	return str(TIER_WORDS.get(clampi(level, 1, MAX_LEVEL), "raw"))
 
 ## What a single level hands over, as one readable line: the piece he puts on,
 ## then what it does for him. Numbers live in the probe, not on the summary.

@@ -64,6 +64,26 @@ var sidestep_timer := 0.0
 var progress_timer := 0.0
 var steps: Footsteps
 var progress_anchor := Vector3.ZERO
+## Seconds this body has spent walking on top of something instead of the floor.
+var off_ground_timer := 0.0
+## Seconds of this night this buddy has spent out of the player's hands (panics).
+var away_total := 0.0
+## A short burst after he comes back: the crew getting one of its own back is
+## supposed to feel like relief, not like a resume.
+var wind_left := 0.0
+const WIND_SECONDS := 6.0
+const WIND_SPEED := 1.18
+## How far the current job started from its target, so the panel can show a
+## bar that actually fills as he closes the distance.
+var job_span := 0.0
+## Seconds this job has gone without real progress, and the last thing that
+## went wrong, so a failure is the buddy's story and not a silent freeze.
+var stall := 0.0
+var last_fail := ""
+var last_fail_timer := 0.0
+## A delivery just landed and he is walking back. The row has to agree with the
+## bark that is still on screen, or the two read as a contradiction.
+var delivered_beat := 0.0
 var sidestep_dir := Vector3.ZERO
 var stuck_cycles := 0
 var fear_cd := 0.0
@@ -354,6 +374,9 @@ func _physics_process(delta: float) -> void:
 	if player == null:
 		return
 	fear_cd = maxf(fear_cd - delta, 0.0)
+	wind_left = maxf(wind_left - delta, 0.0)
+	last_fail_timer = maxf(last_fail_timer - delta, 0.0)
+	delivered_beat = maxf(delivered_beat - delta, 0.0)
 	double_warn_cd = maxf(double_warn_cd - delta, 0.0)
 	gift_timer = maxf(gift_timer - delta, 0.0)
 	energy = minf(energy + energy_regen * regen_mult * delta, max_energy)
@@ -406,7 +429,7 @@ func _state_follow(delta: float) -> void:
 		velocity = Vector3.ZERO
 		move_and_slide()
 	else:
-		_move_along_route(move_speed, delta)
+		_move_along_route(_pace(move_speed), delta)
 
 	assist_scan -= delta
 	if assist_scan <= 0.0:
@@ -480,9 +503,123 @@ func _state_fetch(delta: float) -> void:
 		_pick_up(target_loot)
 		return
 	if player != null and global_position.distance_to(player.global_position) > 28.0:
+		# The leash, not a failure. He walks back to the player and says nothing:
+		# a buddy who barked every time he wandered too far would be noise, and
+		# the panel would spend the night reading like a list of complaints.
 		_abort_fetch()
 		return
-	_move_along_route(move_speed, delta)
+	_move_along_route(_pace(move_speed), delta)
+
+## Gives the job back to the player instead of standing there with it. This is
+## the difference between a buddy that failed and a game that froze: he says
+## what went wrong, he puts the thing down, and he comes back to you.
+func _fail_job(reason: String) -> void:
+	last_fail = reason
+	last_fail_timer = 7.0
+	stall = 0.0
+	job_span = 0.0
+	if state == State.CARRY and held != null:
+		var what := _loot_name(held)
+		if held.has_method("remove_carrier"):
+			held.call("remove_carrier", self)
+		held = null
+		route.clear()
+		route_index = 0
+		has_destination = false
+		state = State.FOLLOW
+		_say("%s: I'm stuck with the %s. Take it, boss - I can't get it through." % [buddy_name, what])
+		return
+	var what := _loot_name(target_loot)
+	_abort_fetch()
+	_say("%s: I can't get to the %s from here - it's wedged." % [buddy_name, what])
+
+func _loot_name(body) -> String:
+	if body != null and is_instance_valid(body):
+		var name_text := str(body.get("display_name"))
+		if name_text != "":
+			return name_text.to_lower()
+	return "thing"
+
+## A fixed key per state, so the crew panel can pick a shape and a colour
+## without matching on prose.
+func status_key() -> String:
+	if delivered_beat > 0.0 and state == State.FOLLOW:
+		return "delivered"
+	match state:
+		State.FOLLOW:
+			return "follow"
+		State.FETCH:
+			return "fetch"
+		State.CARRY:
+			return "carry"
+		State.ASSIST:
+			return "assist"
+		State.ASSIST_CARRY:
+			return "lift"
+		State.STAY:
+			return "stay"
+		State.DISTRACT:
+			return "distract"
+		State.FLEE:
+			return "flee"
+		State.PANIC:
+			return "panic"
+	return "follow"
+
+## What he is doing and why, in the player's words, for the line under his name.
+func status_detail() -> String:
+	if delivered_beat > 0.0 and state == State.FOLLOW:
+		return "delivered - heading back"
+	if last_fail_timer > 0.0 and last_fail != "":
+		return "gave up: %s" % last_fail
+	match state:
+		State.FOLLOW:
+			if player != null and global_position.distance_to(player.global_position) > follow_distance + 1.0:
+				return "catching up"
+			return "at your back"
+		State.FETCH:
+			return "after the %s" % _loot_name(target_loot)
+		State.CARRY:
+			return "%s to the pad" % _loot_name(held)
+		State.ASSIST:
+			return "coming to help"
+		State.ASSIST_CARRY:
+			return "team lift"
+		State.STAY:
+			return "holding this spot"
+		State.DISTRACT:
+			return "making noise"
+		State.FLEE:
+			return "backing off"
+		State.PANIC:
+			return "spooked"
+	return ""
+
+## Metres that matter for what he is doing, or -1 when a distance is not the
+## point (guarding, panicking).
+func status_meters() -> float:
+	match state:
+		State.FOLLOW:
+			return global_position.distance_to(player.global_position) if player != null else -1.0
+		State.FETCH:
+			return global_position.distance_to(target_loot.global_position) if is_instance_valid(target_loot) else -1.0
+		State.CARRY:
+			return global_position.distance_to(pad_position)
+	return -1.0
+
+## How far through the current job he is, 0 to 1. Fetch and carry only: the
+## jobs that have a beginning and an end the player can watch.
+func job_progress() -> float:
+	if job_span <= 0.05:
+		return 0.0
+	match state:
+		State.FETCH:
+			if not is_instance_valid(target_loot):
+				return 0.0
+			return clampf(1.0 - global_position.distance_to(target_loot.global_position) / job_span, 0.0, 1.0)
+		State.CARRY:
+			return clampf(1.0 - global_position.distance_to(pad_position) / job_span, 0.0, 1.0)
+	return 0.0
 
 func _abort_fetch() -> void:
 	if target_loot != null and is_instance_valid(target_loot) and target_loot.claimed_by == self:
@@ -500,6 +637,8 @@ func _pick_up(body) -> void:
 		_abort_fetch()
 		return
 	target_loot = null
+	job_span = maxf(global_position.distance_to(pad_position), 1.0)
+	stall = 0.0
 	_set_destination(pad_position)
 	state = State.CARRY
 	Sfx.play("pickup", 1.15, -12.0)
@@ -516,7 +655,7 @@ func _state_carry(delta: float) -> void:
 	if global_position.distance_to(pad_position) < 2.0:
 		_deliver()
 		return
-	_move_along_route(_carry_move_speed(), delta)
+	_move_along_route(_pace(_carry_move_speed()), delta)
 
 func _carry_move_speed() -> float:
 	if held == null:
@@ -539,6 +678,7 @@ func _deliver() -> void:
 		state = State.FOLLOW
 		Sfx.play("deliver", 1.0, -8.0)
 		_say("%s: Delivery! Pay me in batteries." % buddy_name)
+		delivered_beat = 2.5
 		_award("delivery")
 		var tw := create_tween()
 		tw.tween_property(self, "hop_offset", 0.38, 0.14).set_ease(Tween.EASE_OUT)
@@ -632,7 +772,10 @@ func panic(seconds: float) -> void:
 	if state == State.PANIC:
 		panic_left = maxf(panic_left, seconds)
 		return
-	panic_left = maxf(seconds, 1.0)
+	# A trained buddy is not braver in the abstract: he is out of the player's
+	# hands for less of the night. That is the level doing something the player
+	# can feel, without touching a monster.
+	panic_left = maxf(seconds, 1.0) * Crew.panic_scale(level)
 	panic_total = panic_left
 	_drop_for_command()
 	distract_target = null
@@ -655,15 +798,18 @@ func is_panicking() -> bool:
 	return state == State.PANIC
 
 func _state_panic(delta: float) -> void:
+	away_total += delta
 	panic_left -= delta
 	if panic_left <= 0.0:
 		panic_left = 0.0
 		state = State.FOLLOW
 		route.clear()
 		route_index = 0
+		wind_left = WIND_SECONDS
 		if player != null:
 			_set_destination(player.global_position)
 		_say("%s: I'm back. I'm back. Let's just finish the night." % buddy_name)
+		Sfx.play("pickup", 1.3, -8.0)
 		return
 	# A player who walks up to him stops him where he stands: the way out of a
 	# panic has to be walkable, not a chase. He still backs away from a monster.
@@ -712,6 +858,8 @@ func command_fetch(loot) -> bool:
 	_drop_for_command()
 	target_loot = loot
 	loot.claimed_by = self
+	job_span = maxf(global_position.distance_to(loot.global_position), 1.0)
+	stall = 0.0
 	_set_destination(loot.global_position)
 	state = State.FETCH
 	_say("%s: Fetching %s!" % [buddy_name, str(loot.get("display_name"))])
@@ -928,10 +1076,50 @@ func _move_along_route(speed: float, delta: float) -> void:
 		while route_index < route.size() and global_position.distance_to(route[route_index]) < 1.2:
 			route_index += 1
 		if route_index >= route.size():
+			# No step from the navmesh and nothing left on the waypoint route,
+			# but the job is not done: this is the pose that used to freeze a
+			# carrying buddy on a bench for the rest of the night. Get back on
+			# the floor instead of standing there.
+			if has_destination and global_position.distance_to(active_destination) > 1.5:
+				_step_onto_ground()
 			velocity = Vector3.ZERO
 			move_and_slide()
 			return
 		_move_toward(route[route_index], 0.0, speed)
+
+## The closest point on the navmesh under this body, or INF when there is no
+## navmesh yet. A buddy who walked onto a bench, a crate or a fallen shelf stands
+## above it, and from up there the path to the pad starts nowhere.
+func _ground_point() -> Vector3:
+	var map := get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(map) <= 0:
+		return Vector3(INF, INF, INF)
+	return NavigationServer3D.map_get_closest_point(map, global_position)
+
+## True when this body is standing on something well above the walkable floor.
+func _off_ground() -> bool:
+	var point := _ground_point()
+	if point.x == INF:
+		return false
+	return global_position.y - point.y > 0.45
+
+## Steps a stranded buddy back onto the navmesh: down off the prop he is
+## standing on, or across to the nearest walkable point when he is inside one.
+## Only ever moves him onto ground the navmesh already calls walkable, so it
+## cannot put him through a wall.
+func _step_onto_ground() -> bool:
+	var point := _ground_point()
+	if point.x == INF:
+		return false
+	var here := Vector3(global_position.x, point.y, global_position.z)
+	var drop := global_position.y - point.y
+	if drop > 0.45 or here.distance_to(point) > 0.9:
+		global_position = Vector3(point.x, point.y + 0.05, point.z)
+		velocity = Vector3.ZERO
+		nav_goal = Vector3.ZERO
+		_set_destination(active_destination)
+		return true
+	return false
 
 func _nav_ready() -> bool:
 	if nav_ok:
@@ -969,6 +1157,10 @@ func _update_steps(delta: float) -> void:
 		mass = float(held.mass)
 	steps.update(delta, Vector2(velocity.x, velocity.z).length(), is_on_floor(), false, mass)
 
+
+## Walking speed for this frame, including the short burst after a panic.
+func _pace(speed: float) -> float:
+	return speed * (WIND_SPEED if wind_left > 0.0 else 1.0)
 
 func _move_toward(target: Vector3, stop_distance: float, speed: float) -> void:
 	var to_target: Vector3 = target - global_position
@@ -1030,7 +1222,9 @@ func _recover_nudge() -> void:
 	var map := get_world_3d().navigation_map
 	if NavigationServer3D.map_get_iteration_id(map) > 0:
 		point = NavigationServer3D.map_get_closest_point(map, probe)
-	global_position = Vector3(point.x, global_position.y, point.z)
+	# Keep the navmesh height, not the height he was stuck at: holding his own y
+	# is what kept a buddy on top of the bench he was wedged on.
+	global_position = Vector3(point.x, point.y + 0.05, point.z)
 	velocity = Vector3.ZERO
 	_set_destination(active_destination)
 
@@ -1046,7 +1240,24 @@ func _face_motion(delta: float, moved: Vector3) -> void:
 ## Stuck detection uses real displacement, not the intended velocity: a buddy
 ## pressed into a corner can hold full velocity while standing still.
 func _update_progress(delta: float) -> void:
-	if sidestep_timer > 0.0 or not _is_moving_state() or velocity.length() < 0.5:
+	# A body with a destination and no velocity at all is as stuck as one
+	# grinding against a wall, and it used to be invisible here: the check
+	# below skipped anything slower than half a metre a second, so a buddy
+	# frozen off the navmesh never started a sidestep and never got nudged.
+	var wants_to_move: bool = _is_moving_state() and has_destination \
+		and global_position.distance_to(active_destination) > 1.5
+	# Standing on the furniture with a job to run: a bench or a crate is not the
+	# floor, and the way to the pad does not start up there. The sidestep loop
+	# cannot see this, because a body up there still slides a few centimetres a
+	# second and keeps resetting the stuck count.
+	if wants_to_move and _off_ground():
+		off_ground_timer += delta
+		if off_ground_timer > 1.2:
+			off_ground_timer = 0.0
+			_step_onto_ground()
+	else:
+		off_ground_timer = 0.0
+	if sidestep_timer > 0.0 or not _is_moving_state() or (velocity.length() < 0.5 and not wants_to_move):
 		progress_timer = 0.0
 		progress_anchor = global_position
 		return
@@ -1058,8 +1269,13 @@ func _update_progress(delta: float) -> void:
 	progress_anchor = global_position
 	if moved < 0.25:
 		_start_sidestep()
+		if state == State.FETCH or state == State.CARRY:
+			stall += 0.5
+			if stall >= 12.0:
+				_fail_job("stuck")
 	else:
 		stuck_cycles = 0
+		stall = 0.0
 
 func _is_moving_state() -> bool:
 	return state == State.FOLLOW or state == State.FETCH or state == State.CARRY \

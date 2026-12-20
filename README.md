@@ -67,10 +67,20 @@ Not a mockup, not a render.
 
 - **Physics looting.** Grab, carry, throw and drop. Heavy items need two
   carriers, and hard impacts knock value off them.
-- **Two AI buddies, Bolt and Rusty.** They pick up loot on their own, carry it
-  to the pad, take orders (fetch, stay, distract a monster, regroup), and share
-  their own energy when you ask. They can also be chatted with when the run is
-  paused.
+- **Two AI buddies, Bolt and Rusty, who really do the job.** They pick up loot
+  on their own, carry it to the pad and it counts - the pad, the night contract,
+  the haul chain and their own experience all move when one of them lands a
+  box. They take orders (fetch, stay, distract a monster, regroup), share their
+  own energy when you ask, and can be chatted with when the run is paused.
+- **A crew you can read at a glance.** Each buddy has a row in the corner: a
+  shape for what he is doing (a dot at your back, an arrow going for something,
+  a square carrying it, a plus helping, a ring guarding, a bolt making noise, a
+  cross when he is out), the words for why, and how far he still has to go. The
+  panel counts who is on the floor and turns red when one of them is not.
+- **Buddies that grow.** Experience is earned by doing the job, and a level is
+  something you can feel: faster feet, a stronger grip, eyes that spot a box
+  from further off, a bigger tank, steadier nerve - and a shorter panic when the
+  night gets to them. Gear shows up on the body at each tier.
 - **A towable cart** that follows your path through doorways, unloads onto the
   pad when you get it there, and can be upgraded with better wheels, a cargo
   cage and a headlamp.

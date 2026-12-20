@@ -1416,13 +1416,26 @@ func _energy_hint() -> String:
 	return "Low energy: get close to a buddy and press [H]"
 
 func _update_buddy_hud() -> void:
+	var on_floor := 0
 	for b in buddies:
 		if not is_instance_valid(b):
 			continue
 		var bid := str(b.get("buddy_id"))
-		hud.set_buddy_status(str(b.buddy_name), str(b.status_text()), int(b.style) == 1,
-			int(b.energy_percent()), Crew.level_for_xp(crew_xp_of(bid)),
-			crew_xp_of(bid))
+		var away := float(b.get("panic_left")) if bool(b.call("is_panicking")) else 0.0
+		if away <= 0.0:
+			on_floor += 1
+		hud.set_crew_row(bid, {
+			"name": str(b.buddy_name),
+			"level": Crew.level_for_xp(crew_xp_of(bid)),
+			"xp": crew_xp_of(bid),
+			"energy": int(b.energy_percent()),
+			"key": str(b.call("status_key")),
+			"detail": str(b.call("status_detail")),
+			"meters": float(b.call("status_meters")),
+			"job": float(b.call("job_progress")),
+			"away": away,
+		})
+	hud.set_crew_count(on_floor, buddies.size())
 
 ## Night chip: the night, its rule, live pressure, and the job in hand.
 func _refresh_chip() -> void:

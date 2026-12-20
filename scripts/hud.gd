@@ -47,9 +47,79 @@ var _event_title: Label
 var _event_line: Label
 var _event_note: Label
 var _event_card_time := 0.0
-## One experience bar under each crew line, built in code so the HUD scene
-## keeps its node list.
-var _crew_bars: Dictionary = {}
+## One row per buddy in the crew panel, built in code so the HUD scene keeps its
+## node list: a drawn state pip, the name and level, what he is doing and why,
+## how far he still has to go, and the experience bar under all of it.
+var _crew_rows: Dictionary = {}
+
+## The pip beside a name is drawn, not typed. A symbol that has to exist in the
+## font is a symbol that goes missing on someone else's machine, and this panel
+## has to read at a glance on every machine the game ships to.
+class CrewPip extends Control:
+	var shape := "dot"
+	var tone := Color(0.7, 0.78, 0.9)
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(15, 15)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func set_state(new_shape: String, new_tone: Color) -> void:
+		if new_shape == shape and new_tone.is_equal_approx(tone):
+			return
+		shape = new_shape
+		tone = new_tone
+		queue_redraw()
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.40
+		match shape:
+			"arrow":
+				draw_colored_polygon(PackedVector2Array([
+					c + Vector2(r, 0.0), c + Vector2(-r * 0.7, -r),
+					c + Vector2(-r * 0.7, r)]), tone)
+			"back":
+				draw_colored_polygon(PackedVector2Array([
+					c + Vector2(-r, 0.0), c + Vector2(r * 0.7, -r),
+					c + Vector2(r * 0.7, r)]), tone)
+			"plus":
+				draw_rect(Rect2(c + Vector2(-r, -r * 0.32), Vector2(r * 2.0, r * 0.64)), tone)
+				draw_rect(Rect2(c + Vector2(-r * 0.32, -r), Vector2(r * 0.64, r * 2.0)), tone)
+			"square":
+				draw_rect(Rect2(c - Vector2(r * 0.78, r * 0.78), Vector2(r * 1.56, r * 1.56)), tone)
+			"ring":
+				draw_arc(c, r, 0.0, TAU, 22, tone, 2.2)
+			"bolt":
+				draw_polyline(PackedVector2Array([
+					c + Vector2(r * 0.3, -r), c + Vector2(-r * 0.5, r * 0.1),
+					c + Vector2(r * 0.1, r * 0.1), c + Vector2(-r * 0.3, r)]), tone, 2.0)
+			"cross":
+				draw_line(c + Vector2(-r, -r), c + Vector2(r, r), tone, 2.4)
+				draw_line(c + Vector2(r, -r), c + Vector2(-r, r), tone, 2.4)
+			_:
+				draw_circle(c, r * 0.72, tone)
+
+## Shape and colour per state. Two channels, so the panel still reads for a
+## player who cannot tell the colours apart.
+const CREW_SHAPES := {
+	"follow": "dot", "delivered": "dot", "fetch": "arrow", "carry": "square", "assist": "plus",
+	"lift": "plus", "stay": "ring", "distract": "bolt", "flee": "back",
+	"panic": "cross",
+}
+const CREW_TONES := {
+	"follow": Color(0.62, 0.70, 0.82),
+	"delivered": Color(0.55, 0.95, 0.65),
+	"fetch": Color(1.0, 0.78, 0.42),
+	"carry": Color(0.55, 0.95, 0.65),
+	"assist": Color(0.50, 0.88, 1.0),
+	"lift": Color(0.50, 0.88, 1.0),
+	"stay": Color(0.68, 0.68, 0.74),
+	"distract": Color(0.86, 0.62, 1.0),
+	"flee": Color(1.0, 0.58, 0.34),
+	"panic": Color(1.0, 0.36, 0.34),
+}
+## The colour a row wears for a moment when a buddy comes back to the crew.
+const CREW_RELIEF := Color(0.55, 1.0, 0.62)
 
 var subtitle_timer := 0.0
 var objective_timer := 0.0
@@ -64,7 +134,7 @@ func _ready() -> void:
 	_apply_settings()
 	Settings.settings_changed.connect(_apply_settings)
 	_build_night_chip()
-	_build_crew_bars()
+	_build_crew_rows()
 
 func _build_night_chip() -> void:
 	# A dark chip, not bare text: the strip sits over bright walls and lights.
@@ -237,20 +307,48 @@ func on_pad_value_changed(value: int, note := "") -> void:
 		delivery_timer = 1.8
 	_last_pad_value = value
 
-## A thin bar under each crew line, with the numbers beside it: how far that
-## buddy is from the next level, readable at a glance mid-run.
-func _build_crew_bars() -> void:
-	if not _crew_bars.is_empty():
+## Builds the crew panel: one three-line row per buddy. The scene owns the two
+## name labels and the panel; everything around them is made here so the row can
+## grow without a scene edit for every field.
+func _build_crew_rows() -> void:
+	if not _crew_rows.is_empty():
 		return
 	var panel: PanelContainer = $BuddyPanel
-	# Two bar rows need a little more room; the panel grows upward, away from HP.
-	panel.offset_top -= 40.0
+	# Two three-line rows need room; the panel grows upward, away from HP.
+	panel.offset_top -= 64.0
 	var box: VBoxContainer = $BuddyPanel/VBox
+	box.add_theme_constant_override("separation", 5)
 	for row in [["bolt", bolt_label, Color(0.45, 0.78, 1.0)],
 			["rusty", rusty_label, Color(1.0, 0.72, 0.35)]]:
 		var id := str(row[0])
 		var label: Label = row[1]
 		var tint: Color = row[2]
+
+		var head := HBoxContainer.new()
+		head.name = "%sHead" % id.capitalize()
+		head.add_theme_constant_override("separation", 6)
+		var pip := CrewPip.new()
+		pip.name = "Pip"
+		head.add_child(pip)
+		label.get_parent().remove_child(label)
+		head.add_child(label)
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var meters := Label.new()
+		meters.name = "Meters"
+		meters.add_theme_font_size_override("font_size", 12)
+		meters.add_theme_color_override("font_color", Color(0.74, 0.80, 0.88))
+		meters.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		head.add_child(meters)
+		box.add_child(head)
+
+		var why := Label.new()
+		why.name = "Why"
+		why.add_theme_font_size_override("font_size", 11)
+		why.add_theme_color_override("font_color", Color(0.66, 0.72, 0.80))
+		why.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		box.add_child(why)
+
 		var line := HBoxContainer.new()
 		line.name = "%sXP" % id.capitalize()
 		line.add_theme_constant_override("separation", 6)
@@ -274,32 +372,68 @@ func _build_crew_bars() -> void:
 		count.add_theme_font_size_override("font_size", 11)
 		count.add_theme_color_override("font_color", Color(0.72, 0.78, 0.86))
 		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		count.custom_minimum_size = Vector2(44, 0)
+		count.custom_minimum_size = Vector2(58, 0)
 		count.text = ""
 		line.add_child(count)
 		box.add_child(line)
-		box.move_child(line, label.get_index() + 1)
-		_crew_bars[id] = {"bar": bar, "count": count}
 
-## `level` and `xp` are the buddy's earned progress; -1 hides the level text so
-## an older caller still reads exactly as it used to.
-func set_buddy_status(name_text: String, status_text: String, warm: bool,
-		energy_percent := -1, level := -1, xp := 0) -> void:
+		_crew_rows[id] = {
+			"pip": pip, "name": label, "meters": meters, "why": why,
+			"bar": bar, "count": count, "tint": tint,
+			"key": "follow", "relief": 0.0,
+		}
+
+## One crew row, from what the buddy says about himself. Everything here is
+## already true on the body: nothing in this panel is invented for the HUD.
+func set_crew_row(id: String, info: Dictionary) -> void:
+	var row: Dictionary = _crew_rows.get(id, {})
+	if row.is_empty():
+		return
+	var level := int(info.get("level", 0))
+	var key := str(info.get("key", "follow"))
+	var away := float(info.get("away", 0.0))
+	var name_text := str(info.get("name", id.capitalize()))
 	var line := name_text
 	if level > 0:
 		line += " · L%d" % level
-	line += " · %s" % status_text
-	if energy_percent >= 0:
-		line += "  %d%%" % energy_percent
-	if warm:
-		rusty_label.text = line
-	else:
-		bolt_label.text = line
-	var key := "rusty" if warm else "bolt"
-	var row: Dictionary = _crew_bars.get(key, {})
-	if row.is_empty() or level <= 0:
-		return
-	var progress := Crew.xp_progress(xp)
+	var energy := int(info.get("energy", -1))
+	if energy >= 0:
+		line += "  %d%%" % energy
+	(row["name"] as Label).text = line
+
+	var tone: Color = CREW_TONES.get(key, CREW_TONES["follow"])
+	var pip: CrewPip = row["pip"]
+	pip.set_state(str(CREW_SHAPES.get(key, "dot")), tone)
+
+	# A buddy who just came back is worth a green beat: the crew getting one of
+	# its own back should read as relief, not as a line quietly changing.
+	if str(row["key"]) == "panic" and key != "panic":
+		row["relief"] = 1.6
+	row["key"] = key
+
+	# The right-hand slot is one thing on every row: how far away the thing that
+	# matters is. A countdown is the one case where the number is not a distance,
+	# so it says so in words instead of borrowing the same column bare.
+	var meters := float(info.get("meters", -1.0))
+	var right := ""
+	if key == "panic" and away > 0.0:
+		right = "out %ds" % int(ceil(away))
+	elif meters >= 0.0:
+		right = "%d m" % int(round(meters))
+	(row["meters"] as Label).text = right
+	(row["meters"] as Label).add_theme_color_override("font_color", tone if key == "panic" else Color(0.74, 0.80, 0.88))
+
+	var why: Label = row["why"]
+	var detail := str(info.get("detail", ""))
+	if key == "panic":
+		detail = "out of the night - walk to him"
+	why.text = detail
+	why.add_theme_color_override("font_color", tone)
+
+	# The bar under a row always means the same thing: this buddy's experience.
+	# It used to turn into his current job whenever he had one, which made the
+	# same pixels mean two things and left "24/60" sitting next to "catching up".
+	var progress := Crew.xp_progress(int(info.get("xp", 0)))
 	var bar: ProgressBar = row["bar"]
 	var count: Label = row["count"]
 	var span := int(progress["span"])
@@ -310,7 +444,44 @@ func set_buddy_status(name_text: String, status_text: String, warm: bool,
 	else:
 		bar.max_value = float(span)
 		bar.value = float(int(progress["into"]))
-		count.text = "%d/%d" % [int(progress["into"]), span]
+		count.text = "%d/%d XP" % [int(progress["into"]), span]
+
+## Older call shape, kept so nothing that still speaks it breaks: name, state
+## word, warm (Rusty), energy, level, xp.
+func set_buddy_status(name_text: String, status_text: String, warm: bool,
+		energy_percent := -1, level := -1, xp := 0) -> void:
+	var id := "rusty" if warm else "bolt"
+	set_crew_row(id, {
+		"name": name_text, "level": level, "xp": xp, "energy": energy_percent,
+		"key": "follow", "detail": status_text, "meters": -1.0,
+	})
+
+## How many of the crew are actually on the floor tonight. The panel says it out
+## loud when one of them is not: losing a buddy has to be visible, not a row that
+## quietly stopped moving.
+func set_crew_count(on_floor: int, total: int) -> void:
+	var cap: Label = $BuddyPanel/VBox/CrewCap
+	var text := "CREW  ·  %d/%d" % [on_floor, total]
+	if on_floor < total:
+		text = "CREW  ·  %d/%d ON THE FLOOR" % [on_floor, total]
+	if cap.text == text:
+		return
+	cap.text = text
+	cap.add_theme_color_override("font_color",
+		Color(1.0, 0.55, 0.5) if on_floor < total else Color(0.62, 0.66, 0.72))
+
+## Ages the green relief beat back to the row's own colour.
+func _tick_crew_rows(delta: float) -> void:
+	for id in _crew_rows:
+		var row: Dictionary = _crew_rows[id]
+		var relief := float(row.get("relief", 0.0))
+		if relief <= 0.0:
+			continue
+		relief = maxf(relief - delta, 0.0)
+		row["relief"] = relief
+		var why: Label = row["why"]
+		var tone: Color = CREW_TONES.get(str(row["key"]), CREW_TONES["follow"])
+		why.add_theme_color_override("font_color", tone.lerp(CREW_RELIEF, relief / 1.6))
 
 func set_energy(energy: float, max_energy: float) -> void:
 	energy_bar.max_value = maxf(max_energy, 1.0)
@@ -451,6 +622,7 @@ func show_subtitle(text: String) -> void:
 	subtitle_timer = 4.0
 
 func _process(delta: float) -> void:
+	_tick_crew_rows(delta)
 	if Settings.show_fps:
 		fps_label.text = "FPS %d" % Engine.get_frames_per_second()
 

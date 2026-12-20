@@ -1598,3 +1598,27 @@ roles can be beaten by the same reflex, one of them is decoration.
   screenshot folder is `user://night_event_shots`.
 - Release: `FreeBun-windows-x64.zip` on the latest GitHub Release carries the
   exported `FreeBun.exe` with the new icon and night events.
+
+## 17. Crew round (2026-12-20)
+
+- `scripts/buddy.gd` now gets a buddy off props/furniture onto the navmesh
+  (`_off_ground`/`_step_onto_ground`, height-aware nudge), hands back a job
+  after 12 s without progress (`_fail_job`), records panic time (`away_total`),
+  gives a 6 s second wind (`wind_left`) on return, scales panic length by
+  `Crew.panic_scale(level)`, and exposes `status_key()`/`status_detail()`/
+  `status_meters()`/`job_progress()` for the HUD.
+- `scripts/crew.gd` adds `TIER_WORDS`, `PANIC_RESIST_PER_LEVEL` (0.06),
+  `panic_scale()` and `tier_word()`.
+- `scripts/hud.gd` replaces the two XP bars with full crew rows (`_crew_rows`,
+  drawn `CrewPip`, `CREW_SHAPES`/`CREW_TONES`, `set_crew_row()`,
+  `set_crew_count()`, `_tick_crew_rows()`); `set_buddy_status()` stays as a
+  compatibility wrapper. `game_manager._update_buddy_hud()` feeds each row and
+  pushes the `CrewCap` on-floor count (`CREW · N/2` / `ON THE FLOOR`).
+- Evidence: `tests/buddy_probe.tscn` (64 PASS, 0 FAIL) and
+  `tests/crew_shots.tscn` (windowed frames, headless runs to SHOTS DONE). Both
+  default screenshot output to `user://crew_shots`; `FB_SHOTS` overrides it.
+  `_loose_box()` in `buddy_probe` skips boxes already claimed by the other buddy.
+- Known pre-existing: `route_probe` fails "statue is being carried" and "the
+  carry takes no damage in the doorway" on clean `4f6d48b` too.
+- Release: `FreeBun-windows-x64.zip` on GitHub Release v0.4.0 carries the
+  freshly exported `FreeBun.exe` + `README.txt` with the bunny icon.

@@ -2074,3 +2074,119 @@ is rewritten.
   regression probes (guide, monster_tension, onboarding, buddy, contract,
   endless, route, level_08, museum, unlock, audio, lane) all OK, 2400-frame
   headless run zero script errors, exported exe boots headless.
+
+
+## 7.18 Crew round: buddies that actually deliver (2026-12-20)
+
+The round opened with a question, not a feature: `buddy_probe` had a check
+reading "the buddy really carried the box to the pad", it failed, and it failed
+on a clean 4f6d48b as well as after the feel round. Was the probe wrong, or was
+the game?
+
+### The answer
+
+A buddy can fetch, carry and deliver, and the numbers move. Driven through the
+real input action on a real night: pad value 0 -> 40, run quota 90, haul chain
+0 -> 1 -> 2, Bolt's crew XP 0 -> 12, night contract 2/2, $166 banked at the pad.
+The probe was right that something was broken; it was wrong about what.
+
+### The bug (fixed)
+
+A buddy that picks a box up while standing on a prop - a bench top, a crate, a
+fallen shelf - was frozen for the rest of the night. He stayed in CARRY with the
+box in his hands, the pad 30-40 m away, and did not move for 30 s at a time.
+Three causes stacked:
+
+1. `_move_along_route` ran out of navmesh step and of waypoint route, then set
+   velocity to zero and stood there with a destination still to reach.
+2. `_update_progress` only counted a body as stuck at 0.5 m/s or more, so a body
+   standing perfectly still was invisible to it: no sidestep, no nudge, ever.
+3. `_recover_nudge` teleported the body to the nearest navmesh point but kept
+   his own height, which put him back on the same bench.
+
+Fixed in `scripts/buddy.gd`: `_off_ground()`/`_step_onto_ground()` step a buddy
+with a job down onto the navmesh after 1.2 s above the floor; the route-exhausted
+fallback steps back onto the ground instead of standing; the nudge adopts the
+navmesh height; the stuck detector also catches "wants to move, velocity zero".
+Bench-top case: delivered in 990 frames. Floor case: 540 frames.
+
+### Failure is the buddy's, and it is said out loud
+
+A job that makes no real progress for 12 s is handed back: he puts the thing
+down, says why ("I'm stuck with the box. Take it, boss - I can't get it
+through."), and comes back. The 28 m leash is *not* a failure: he returns
+silently, because a buddy who barks every time he wanders too far is noise.
+
+### The crew panel
+
+Each buddy gets a row: a drawn pip (shape *and* colour, so it reads without
+colour: dot at your back, arrow going for something, square carrying, plus
+helping, ring guarding, bolt making noise, arrow back backing off, cross out of
+the night), name and level, what he is doing and why, the distance that matters
+("17 m", or "out 14s" when the number is a countdown), and the experience bar.
+The right-hand slot always means one thing: a distance, or a countdown that says
+so. The bar always means one thing: experience. The panel counts who is on the
+floor and turns red when one of them is not.
+
+### Losing one, and getting him back
+
+A panic already dropped his cargo and cost the player a hauler; now the panel
+says so, the night records the time he was gone (`away_total`), and the run
+summary can name it. Coming back is a beat: a green row for 1.6 s, his own line,
+and 6 s of second wind at +18% walk. Levels steady him: `Crew.panic_scale` takes
+6% off the length of a panic per level, so a level 5 buddy is out for 9.1 s of a
+12 s panic.
+
+### Probe changes
+
+- The 9 m travel measurement was timing a fetch, not a follow: a buddy who spots
+  loot on the way switches to FETCH, so the test measured a walk that had
+  wandered off. The loot scan is suspended for the measurement (documented).
+- Its 140-frame cap was left alone. With the measurement fixed the honest numbers
+  are 84 frames at level 1 and 55 at level 5, both under the cap: the fix carries
+  the test, not the cap.
+- New assertions: a buddy standing on the furniture fetches, gets down and
+  delivers; the row says when a buddy is out; the panel counts who is on the
+  floor; a level 1 panic lasts 12 s of 12 and a level 5 panic is shorter; the
+  night records the time he was gone and he comes back with a second wind.
+  `buddy_probe`: 64 PASS, 0 FAIL.
+
+### Full sweep (this tree)
+
+OK: buddy, contract, endless, feel, guide, lane, level_08, monster_tension,
+museum, night_event, onboarding, unlock. Report-only by design (no verdict):
+audio, balance, perch_check, loot_report. Shot probes (no verdict by design):
+cast_shots, crew_shots, feel_shots, horror_shot, look_shots, night_event_shots.
+`route_probe` fails on "statue is being carried" and "the carry takes no damage
+in the doorway" - the same two failures on a clean 4f6d48b, so it is pre-existing
+and not this round.
+
+### Not done / not verified
+
+- No human playtest. The frames are real, the numbers are real, but nobody has
+  played a night with a controller in their hands.
+- The exported Windows exe cannot be launched on this Linux machine: the export
+  is packaged and hashed, not run.
+- Monsters were not touched, as asked.
+
+### Release (2026-12-20, Windows tree)
+
+- Merged onto Windows `main` (base `4f6d48b`). The patch expected a separate
+  feel-round HUD layout in two files, so `plan.md` and the crew rows in
+  `scripts/hud.gd` were merged by hand against the shipped HUD; everything else
+  applied as-is.
+- Probe fixes for this tree: `tests/buddy_probe.gd` `_loose_box()` now skips a
+  box already claimed by the other buddy (the old probe could pick one and read
+  the intended refusal as a failure), and both `buddy_probe` and `crew_shots`
+  default screenshots to `user://crew_shots` with `ProjectSettings.globalize_path`
+  so Windows headless runs print no `/tmp` error. `crew_shots.gd` no longer sets
+  the absent `hud.dark_fade` property.
+- Verified: import clean, `buddy_probe` 64 PASS / 0 FAIL, `contract`, `endless`,
+  `guide`, `lane`, `level_08`, `monster_tension`, `museum`, `night_event`,
+  `onboarding`, `unlock`, `audio` all OK, `crew_shots` runs to SHOTS DONE,
+  2400-frame headless live run clean. `route_probe` fails the same two
+  pre-existing checks on a clean `4f6d48b` (checked in a temporary worktree).
+- Local and release build: fresh `build/windows/FreeBun.exe` exported with the
+  icon and exclusions, boots headless clean, packed with `README.txt` as
+  `FreeBun-windows-x64.zip` and attached to release v0.4.0. Player save backed
+  up and restored byte-identical afterwards.

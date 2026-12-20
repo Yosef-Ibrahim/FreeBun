@@ -22,7 +22,7 @@ extends Node
 ##
 ## Run with a display (xvfb-run) so the screenshots are real frames.
 
-const SHOTS_DEFAULT := "/tmp/fbcrew"
+const SHOTS_DEFAULT := "user://crew_shots"
 
 var main
 var shots_dir := SHOTS_DEFAULT
@@ -42,7 +42,7 @@ var l5_travel: Dictionary = {}
 
 func _ready() -> void:
 	shots_dir = OS.get_environment("FB_SHOTS") if OS.get_environment("FB_SHOTS") != "" else SHOTS_DEFAULT
-	DirAccess.make_dir_recursive_absolute(shots_dir)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(shots_dir))
 	seed(11)
 	Settings.start_in_menu = true
 	Settings.tutorial_seen = true
@@ -53,6 +53,7 @@ func _ready() -> void:
 	_calm_the_house()
 	await _level_one_phase()
 	await _earn_phase()
+	await _crew_feel_phase()
 	await _level_phase()
 	await _reload_phase()
 	await _summary_phase()
@@ -166,7 +167,7 @@ func _loose_box():
 			continue
 		if str(node.get("display_name")) != "Box":
 			continue
-		if bool(node.get("delivered")) or node.get("carrier") != null:
+		if bool(node.get("delivered")) or node.get("carrier") != null or node.get("claimed_by") != null:
 			continue
 		var d: float = node.global_position.distance_to(main.zone.global_position)
 		if d < best_d:
@@ -215,6 +216,11 @@ func _measure_travel(buddy, span := 9.0, limit := 140) -> Dictionary:
 	for start in starts:
 		buddy.global_position = start
 		buddy.command_regroup()
+		# The measurement is of the follow code. A buddy that spots a box on the
+		# way is doing its job, but it is not closing this gap any more, and the
+		# old numbers were really a fetch that had wandered off the test.
+		buddy.scan_timer = 999.0
+		buddy.assist_scan = 999.0
 		main.player.global_position = (start as Vector3) + Vector3(0.0, 0.0, -span)
 		main.player.velocity = Vector3.ZERO
 		buddy.state = 0  # FOLLOW
@@ -356,6 +362,91 @@ func _earn_phase() -> void:
 	_ok(bolt.xp == after, "the body and the ledger agree", "%d / %d" % [bolt.xp, after])
 
 
+## The crew has to be worth depending on, and the two things that used to be
+## untrue about it are checked here with the same bodies the player gets:
+##
+##  - a buddy who picks a box up while standing on the furniture still delivers
+##    it (this is the pose that froze him for the rest of the night)
+##  - the panel says what he is doing, counts who is on the floor, and a panic
+##    is something the player can see and come back from
+func _crew_feel_phase() -> void:
+	var bolt = _buddy("bolt")
+	var bench_box = _bench_box()
+	_ok(bench_box != null, "there is a box on the furniture to fetch",
+		"none found" if bench_box == null else "box at %.1f m up" % bench_box.global_position.y)
+	if bench_box != null:
+		bolt._drop_for_command()
+		bolt.command_stay()
+		# Standing where the box is, which is on the bench: the stance that used
+		# to leave him frozen in CARRY for the rest of the night.
+		bolt.global_position = bench_box.global_position + Vector3(1.2, 0.0, 0.0)
+		bolt.velocity = Vector3.ZERO
+		main.player.global_position = bench_box.global_position + Vector3(2.6, 0.1, 0.0)
+		await _frames(6)
+		var took: bool = bolt.command_fetch(bench_box)
+		_ok(took, "a box on a bench can still be ordered")
+		var guard := 0
+		while guard < 2400:
+			await _frames(6)
+			guard += 6
+			if bool(bench_box.get("delivered")) and bolt.held == null:
+				break
+		_ok(bool(bench_box.get("delivered")),
+			"a buddy standing on the furniture gets the box down and delivers it",
+			"in %d frames, ended at %.1f m up" % [guard, bolt.global_position.y])
+		_ok(bolt.global_position.y < 0.9, "he is back on the floor, not stuck on the prop",
+			"%.2f m" % bolt.global_position.y)
+
+	# The panel: a buddy who is out of the night has to read as out, and the crew
+	# count has to say so, or the loss is invisible.
+	var rusty = _buddy("rusty")
+	var panic_l1 := 0.0
+	rusty.panic(12.0)
+	panic_l1 = rusty.panic_left
+	main._update_buddy_hud()
+	await _frames(4)
+	var row: Dictionary = main.hud._crew_rows.get("rusty", {})
+	var cap: Label = main.hud.get_node("BuddyPanel/VBox/CrewCap")
+	_ok(str((row.get("why", null) as Label).text).contains("out of the night"),
+		"the crew row says the buddy is out", str((row.get("why", null) as Label).text))
+	_ok(str(cap.text).contains("1/2"), "the crew panel counts who is on the floor", str(cap.text))
+	_ok(panic_l1 > 9.0 and panic_l1 < 13.0, "a level 1 buddy is out for the whole panic",
+		"%.1f s of 12" % panic_l1)
+
+	# ... and coming back is worth something: time on the clock, a second wind.
+	rusty.panic_left = 0.05
+	var guard2 := 0
+	while guard2 < 240 and rusty.is_panicking():
+		await _frames(4)
+		guard2 += 4
+	_ok(not rusty.is_panicking(), "the panic ends on its own")
+	_ok(rusty.away_total > 0.0, "the night records the time he was gone",
+		"%.1f s" % rusty.away_total)
+	_ok(rusty.wind_left > 0.0, "he comes back with a second wind",
+		"%.1f s of it" % rusty.wind_left)
+	await _frames(4)
+	main._update_buddy_hud()
+	await _frames(2)
+	_ok(str(cap.text).contains("2/2"), "the panel puts him back on the floor", str(cap.text))
+
+func _bench_box():
+	var best = null
+	var best_d := 1e9
+	for node in get_tree().get_nodes_in_group("loot"):
+		if not is_instance_valid(node):
+			continue
+		if str(node.get("display_name")) != "Box":
+			continue
+		if bool(node.get("delivered")) or node.get("carrier") != null or node.get("claimed_by") != null:
+			continue
+		if node.global_position.y < 0.9:
+			continue
+		var d: float = node.global_position.distance_to(main.zone.global_position)
+		if d < best_d:
+			best_d = d
+			best = node
+	return best
+
 func _level_phase() -> void:
 	var bolt = _buddy("bolt")
 	# Level 1 numbers first: this is the before picture.
@@ -399,6 +490,18 @@ func _level_phase() -> void:
 			before["move_speed"], after["move_speed"], before["carry_speed"], after["carry_speed"]])
 	_ok((bolt._gear as Array).size() > 0, "the level is worn, not just printed",
 		"%d gear pieces on the body" % (bolt._gear as Array).size())
+
+	# A trained buddy is not braver in the abstract: the night keeps him for less
+	# of it. Same panic, same night, shorter absence.
+	bolt.panic(12.0)
+	var panic_l5: float = bolt.panic_left
+	_ok(panic_l5 < 12.0 * 0.85, "a level %d buddy is out for less of a panic" % bolt.level,
+		"%.1f s at level %d against 12 s at level 1" % [panic_l5, bolt.level])
+	bolt.panic_left = 0.05
+	var guard_p := 0
+	while guard_p < 240 and bolt.is_panicking():
+		await _frames(4)
+		guard_p += 4
 
 	l5_travel = await _measure_travel(bolt)
 	print("LEVEL %d BOLT  closed 9 m in %d frames (%.2f m)" % [
