@@ -70,6 +70,7 @@ var _bays_root: Node3D
 var _finds_root: Node3D
 var _overlay: CanvasLayer
 var _veil: ColorRect
+var _close_button: Button
 var _materials: Dictionary = {}
 var _room_tone: Array[AudioStreamPlayer] = []
 var _artifacts: Array[Node3D] = []
@@ -412,25 +413,14 @@ func _build_entrance() -> void:
 	# Threshold step and the sign over the door.
 	_add_box(Vector3(DOOR_HALF * 2.0 + 0.5, 0.08, 0.7), Vector3(0.0, 0.04, z - 0.4), "stone")
 	_add_label("WAY OUT", Vector3(0.0, 3.28, z - 0.22), PI, 0.0042, 46, GOLD)
-	_add_label("back to the prep hub", Vector3(0.0, 2.95, z - 0.22), PI, 0.0028, 30,
+	_add_label("the X closes the room", Vector3(0.0, 2.95, z - 0.22), PI, 0.0028, 30,
 		Color(0.72, 0.76, 0.84))
 
 	# The room's own name, read as you come in.
 	_add_label("THE FREE MUSEUM", Vector3(0.0, 3.85, z - 0.22), PI, 0.0072, 64, GOLD)
 
-	# Door trigger: walking through it takes you back out.
-	var area := Area3D.new()
-	area.name = "ExitDoor"
-	area.position = Vector3(0.0, 1.4, z - 0.15)
-	area.collision_layer = 0
-	area.collision_mask = 2
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(DOOR_HALF * 2.0 - 0.2, 2.6, 0.9)
-	var cs := CollisionShape3D.new()
-	cs.shape = shape
-	area.add_child(cs)
-	add_child(area)
-	area.body_entered.connect(_on_door_body_entered)
+	# The doorway is scenery. The room closes with the X in the corner, the way
+	# every other screen in the game closes, not by walking out of it.
 
 
 func _build_lighting() -> void:
@@ -768,13 +758,26 @@ func _build_overlay() -> void:
 	root.add_child(summary_label)
 
 	hint_label = Label.new()
-	hint_label.text = "[Esc] leave the museum   ·   walk back through the door"
+	hint_label.text = "X closes the museum   ·   Esc also closes it"
 	hint_label.add_theme_font_size_override("font_size", 14)
 	hint_label.add_theme_color_override("font_color", Color(0.6, 0.65, 0.74))
 	hint_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	hint_label.position = Vector2(-220, -46)
 	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hint_label)
+
+	# The close button: the room's one way out, in the corner where a window's
+	# close button belongs.
+	_close_button = Button.new()
+	_close_button.name = "Close"
+	_close_button.text = "X"
+	_close_button.add_theme_font_size_override("font_size", 20)
+	_close_button.custom_minimum_size = Vector2(44, 36)
+	_close_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_close_button.position = Vector2(-64, 24)
+	_close_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	_close_button.pressed.connect(_on_close_pressed)
+	root.add_child(_close_button)
 
 	_veil = ColorRect.new()
 	_veil.color = Color(0, 0, 0, 0)
@@ -917,10 +920,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_request_exit()
 
 
-func _on_door_body_entered(body: Node3D) -> void:
-	if body == player:
-		_request_exit()
 
+func _on_close_pressed() -> void:
+	Sfx.play("ui_click", 0.95, -10.0)
+	_request_exit()
 
 func _request_exit() -> void:
 	if _exiting:

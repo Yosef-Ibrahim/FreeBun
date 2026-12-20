@@ -244,6 +244,16 @@ func _style_inputs(t: Theme) -> void:
 	t.set_font_size("font_size", "CheckBox", 15)
 	t.set_font_size("font_size", "CheckButton", 15)
 
+	# The switch IS the control: no card, no row box. Its own hover and focus
+	# ring are the only thing that lights up when the pointer reaches it.
+	t.set_stylebox("normal", "CheckButton", _flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 5, 0, Vector4(6, 3, 6, 3)))
+	t.set_stylebox("hover", "CheckButton", _flat(Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.10), 5, 1, Vector4(6, 3, 6, 3)))
+	t.set_stylebox("pressed", "CheckButton", _flat(Color(1, 1, 1, 0.09), Color(1, 1, 1, 0.12), 5, 1, Vector4(6, 3, 6, 3)))
+	t.set_stylebox("hover_pressed", "CheckButton", _flat(Color(1, 1, 1, 0.09), Color(1, 1, 1, 0.12), 5, 1, Vector4(6, 3, 6, 3)))
+	var switch_focus := _flat(Color(0, 0, 0, 0), Color(BRASS.r, BRASS.g, BRASS.b, 0.9), 5, 1, Vector4(6, 3, 6, 3))
+	switch_focus.draw_center = false
+	t.set_stylebox("focus", "CheckButton", switch_focus)
+
 func _bar(t: Theme, type_name: String, fill: Color) -> void:
 	t.set_type_variation(type_name, "ProgressBar")
 	t.set_stylebox("background", type_name, _flat(Color(1, 1, 1, 0.07), Color(0, 0, 0, 0), 3, 0, Vector4(0, 0, 0, 0)))

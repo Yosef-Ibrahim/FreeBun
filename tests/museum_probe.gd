@@ -70,6 +70,7 @@ func _write_save(level_index: int, unlocked: Dictionary, finds: Dictionary) -> v
 		var entry: Dictionary = finds[item_name]
 		cfg.set_value("museum", str(item_name), [int(entry.get("count", 1)),
 			int(entry.get("value", 0))])
+	cfg.set_value("slots", "active", 1)
 	cfg.save("user://save.cfg")
 
 
@@ -92,13 +93,14 @@ func _fresh_save_room() -> void:
 	main._open_hub("menu")
 	await _frames(10)
 	_ok(main.hub.visible, "the prep hub is open", "")
-	_ok(main.hub.museum_button.text == "The Museum", "the hub carries the museum door",
-		main.hub.museum_button.text)
-	await _shot("hub_door")
+	_ok(main.hub.get_node_or_null("Panel/VBox/Buttons2/Museum") == null,
+		"the prep hub has no museum door any more", "")
+	await _shot("hub_without_door")
 
-	main.hub.museum_button.pressed.emit()
+	main.hub.visible = false
+	main._on_menu_museum()
 	await _frames(30)
-	_ok(main.museum_ui.visible, "the door walks you into the museum", "")
+	_ok(main.museum_ui.visible, "the title menu walks you into the museum", "")
 	_ok(main.player.camera.current, "the player camera is the one inside the room", "")
 	_ok(not main.hub.visible, "the hub screen is gone once you are in the room", "")
 	print("MUSEUM zero unlocks: earned=%d sealed=%d plaques=%s" % [
@@ -124,16 +126,16 @@ func _fresh_save_room() -> void:
 	await _frames(12)
 	await _shot("sealed_bay_closeup")
 
-	# Out through the door, the way a player leaves.
-	main.player.global_position = main.museum_ui.door_position() + Vector3(0.0, 1.2, 0.0)
+	# Out through the X, the way every other screen in the game closes.
+	_ok(main.museum_ui._close_button != null, "the room carries an X", "")
+	main.museum_ui._close_button.pressed.emit()
 	var guard := 0
-	while not main.hub.visible and guard < 200:
+	while main.museum_ui.visible and guard < 300:
 		await _frames(5)
 		guard += 5
-	_ok(main.hub.visible, "walking through the museum door puts you back in the prep hub",
-		"%d frames" % guard)
-	_ok(not main.museum_ui.visible, "the room closes behind you", "")
-	await _shot("back_in_hub")
+	_ok(not main.museum_ui.visible, "the X closes the room", "%d frames" % guard)
+	_ok(main.main_menu.visible, "and hands you back to the title menu", "")
+	await _shot("back_in_menu")
 
 
 func _progress_save_room() -> void:
@@ -150,9 +152,10 @@ func _progress_save_room() -> void:
 	await _boot()
 	main._open_hub("menu")
 	await _frames(10)
-	main.hub.museum_button.pressed.emit()
+	main.hub.visible = false
+	main._on_menu_museum()
 	await _frames(30)
-	_ok(main.museum_ui.visible, "the room opens again from the hub after a reload", "")
+	_ok(main.museum_ui.visible, "the room opens again from the title menu after a reload", "")
 	print("MUSEUM with progress: earned=%d sealed=%d plaques=%s" % [
 		main.museum_ui.earned_count(), main.museum_ui.sealed_count(),
 		str(_plaque_texts())])
@@ -178,9 +181,9 @@ func _progress_save_room() -> void:
 	await _frames(12)
 	await _shot("small_finds_room")
 
-	main.museum_ui.back_requested.emit()
-	await _frames(20)
-	_ok(main.hub.visible, "the room hands you back to the hub", "")
+	main.museum_ui._close_button.pressed.emit()
+	await _frames(60)
+	_ok(main.main_menu.visible, "the room hands you back to the title menu", "")
 
 
 func _report() -> void:

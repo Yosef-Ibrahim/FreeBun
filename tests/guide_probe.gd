@@ -42,7 +42,7 @@ func _boot() -> void:
 	if main.opening_story != null and is_instance_valid(main.opening_story):
 		main.opening_story.close(false)
 		await _frames(2)
-	main.call("_on_menu_play")
+	main._start_run()
 	await _frames(4)
 	guide = main.first_run_guide
 

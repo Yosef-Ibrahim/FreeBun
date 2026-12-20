@@ -30,8 +30,15 @@ extends CanvasLayer
 @onready var energy_bar: ProgressBar = $HPanel/VBox/EnergyBar
 @onready var energy_label: Label = $HPanel/VBox/EnergyRow/EnergyLabel
 @onready var supplies_label: Label = $HPanel/VBox/Supplies
-@onready var item_popup: Label = $ItemPopup
-@onready var energy_note: Label = $EnergyNote
+## One thin strip at the top edge is the whole notification system: deliveries,
+## item notes, energy notes and the night's own card all pass through it, one
+## line at a time, and it leaves on its own. These three names are older callers
+## reading the same text the player sees.
+@onready var toast_panel: PanelContainer = $ToastStrip
+@onready var toast_label: Label = $ToastStrip/Toast
+var item_popup: Label
+var energy_note: Label
+var delivery_popup: Label
 @onready var mic_chip: Label = $MicChip
 @onready var carry_panel: PanelContainer = $CarryPanel
 @onready var carry_label: Label = $CarryPanel/CarryLabel
@@ -45,7 +52,6 @@ extends CanvasLayer
 @onready var respawn_panel: PanelContainer = $RespawnPanel
 @onready var respawn_label: Label = $RespawnPanel/Label
 @onready var difficulty_chip: Label = $DifficultyChip
-@onready var delivery_popup: Label = $DeliveryPopup
 @onready var bolt_label: Label = $BuddyPanel/VBox/Bolt
 @onready var rusty_label: Label = $BuddyPanel/VBox/Rusty
 
@@ -56,10 +62,6 @@ var night_panel: PanelContainer
 ## Tonight's twist: the card that is shown once as the night opens, and the live
 ## note under the night chip while it is doing something. Both are built the
 ## first time they are needed, so a night with nothing drawn costs nothing.
-var _event_card: PanelContainer
-var _event_kicker: Label
-var _event_title: Label
-var _event_line: Label
 var _event_note: Label
 var _event_card_time := 0.0
 ## One row per buddy in the crew panel, built in code so the HUD scene keeps its
@@ -180,17 +182,22 @@ var delivery_timer := 0.0
 var item_timer := 0.0
 const ENERGY_NOTE_TIME := 6.0
 var energy_note_timer := 0.0
+## The top strip: what is showing, how long it has left, and what is waiting.
+var toast_timer := 0.0
+var _toast_queue: Array[Dictionary] = []
 var _last_pad_value := 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	item_popup = toast_label
+	energy_note = toast_label
+	delivery_popup = toast_label
 	_apply_settings()
 	Settings.settings_changed.connect(_apply_settings)
 	_build_night_chip()
 	_build_crew_rows()
 	_own_alpha = {
-		delivery_popup: true, item_popup: true, objective_label: true,
-		energy_note: true,
+		toast_label: true, objective_label: true,
 		# A bark is a voice, not a panel: the line stays readable in the dark
 		# while everything else stays out of the way.
 		subtitle_panel: true,
@@ -239,15 +246,8 @@ func set_night(text: String) -> void:
 ## card is a plan the player can make, not a trap: it says what is about to
 ## happen and how to get through it, and then it gets out of the way.
 func show_night_event(title: String, line: String) -> void:
-	_ensure_event_card()
-	if _event_card == null:
-		return
-	_event_kicker.text = "TONIGHT"
-	_event_title.text = title.to_upper()
-	_event_line.text = line
-	_event_card.visible = true
-	_event_card.modulate.a = 0.0
-	_event_card_time = 11.0
+	_toast("TONIGHT  ·  %s  ·  %s" % [title.to_upper(), line], 9.0, UITheme.BRASS_HI)
+	_event_card_time = 9.0
 	nudge_attention(ATTENTION_SECONDS)
 
 ## True while tonight's card still owns the top of the screen. The first-run
@@ -286,47 +286,6 @@ func _ensure_event_note() -> void:
 	_event_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_event_note.visible = false
 	add_child(_event_note)
-
-func _ensure_event_card() -> void:
-	if _event_card != null and is_instance_valid(_event_card):
-		return
-	_event_card = PanelContainer.new()
-	_event_card.name = "NightEventCard"
-	_event_card.theme_type_variation = "Card"
-	_event_card.anchor_left = 0.5
-	_event_card.anchor_right = 0.5
-	_event_card.offset_left = -300.0
-	_event_card.offset_right = 300.0
-	_event_card.offset_top = 198.0
-	_event_card.offset_bottom = 198.0
-	_event_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_event_card.visible = false
-
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
-	_event_card.add_child(box)
-
-	_event_kicker = Label.new()
-	_event_kicker.theme_type_variation = "Micro"
-	_event_kicker.add_theme_color_override("font_color", UITheme.BRASS)
-	_event_kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(_event_kicker)
-
-	_event_title = Label.new()
-	_event_title.theme_type_variation = "Value"
-	_event_title.add_theme_color_override("font_color", UITheme.BONE)
-	_event_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(_event_title)
-
-	_event_line = Label.new()
-	_event_line.theme_type_variation = "MonoSmall"
-	_event_line.add_theme_color_override("font_color", UITheme.MUTED)
-	_event_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_event_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_event_line.custom_minimum_size = Vector2(540, 0)
-	box.add_child(_event_line)
-
-	add_child(_event_card)
 
 ## The level this HUD belongs to, and the body the light is judged at.
 func bind_level(level: Node, player_node: Node3D) -> void:
@@ -405,11 +364,11 @@ func set_difficulty(difficulty_name: String, adapted: bool) -> void:
 func on_pad_value_changed(value: int, note := "") -> void:
 	if value > _last_pad_value:
 		nudge_attention()
-		delivery_popup.text = "+%s reached the pad" % _money(value - _last_pad_value)
+		var line := "+%s reached the pad" % _money(value - _last_pad_value)
 		if note != "":
-			delivery_popup.text += "   ·   " + note
-		delivery_popup.modulate.a = 1.0
-		delivery_timer = 1.8
+			line += "   ·   " + note
+		_toast(line, 2.4, UITheme.SAGE)
+		delivery_timer = 2.4
 	_last_pad_value = value
 
 ## Builds the crew panel: one three-line row per buddy. The scene owns the two
@@ -597,15 +556,53 @@ func set_energy(energy: float, max_energy: float) -> void:
 ## Energy feedback that stays long enough to read. Used for the hand-off
 ## result and for the reason a buddy refused.
 func show_energy_note(text: String) -> void:
-	energy_note.text = text
-	energy_note.modulate.a = 1.0
+	_toast(text, ENERGY_NOTE_TIME, UITheme.BONE)
 	energy_note_timer = ENERGY_NOTE_TIME
 
 ## Short, non-blocking line for item / energy feedback.
 func show_item(text: String) -> void:
-	item_popup.text = text
-	item_popup.modulate.a = 1.0
-	item_timer = 1.8
+	_toast(text, 2.2, UITheme.BRASS_HI)
+
+## The strip: one line at the top edge, gone when its time is up. Messages that
+## arrive while it is busy wait their turn instead of stacking into a wall of
+## boxes in the middle of the screen.
+func _toast(text: String, seconds: float, color: Color) -> void:
+	if text == "":
+		return
+	_toast_queue.append({"text": text, "time": seconds, "color": color})
+	if toast_timer <= 0.0:
+		_next_toast()
+
+func _next_toast() -> void:
+	if _toast_queue.is_empty():
+		toast_timer = 0.0
+		toast_panel.visible = false
+		return
+	var entry: Dictionary = _toast_queue.pop_front()
+	toast_label.text = str(entry["text"])
+	toast_label.add_theme_color_override("font_color", entry["color"])
+	toast_timer = float(entry["time"])
+	toast_panel.visible = true
+	toast_panel.modulate.a = 0.0
+
+## True while the strip has something to say.
+func toast_visible() -> bool:
+	return toast_timer > 0.0
+
+## One step of the strip: fade out at the end of its time, then the next line.
+func _update_toast(delta: float) -> void:
+	if toast_timer > 0.0:
+		toast_timer = maxf(toast_timer - delta, 0.0)
+		var alpha := 1.0
+		if toast_timer < 0.45:
+			alpha = toast_timer / 0.45
+		toast_panel.modulate.a = alpha * _hud_alpha
+		if toast_timer <= 0.0:
+			_next_toast()
+	elif not _toast_queue.is_empty():
+		_next_toast()
+	if _event_card_time > 0.0:
+		_event_card_time = maxf(_event_card_time - delta, 0.0)
 
 func set_supplies(medkits: int, batteries: int) -> void:
 	if medkits <= 0 and batteries <= 0:
@@ -757,32 +754,7 @@ func _process(delta: float) -> void:
 		if objective_timer <= 0.0:
 			objective_label.text = ""
 
-	if delivery_timer > 0.0:
-		delivery_timer -= delta
-		delivery_popup.modulate.a = clampf(delivery_timer / 0.6, 0.0, 1.0) * _hud_alpha
-		if delivery_timer <= 0.0:
-			delivery_popup.text = ""
-
-	if item_timer > 0.0:
-		item_timer -= delta
-		item_popup.modulate.a = clampf(item_timer / 0.6, 0.0, 1.0) * _hud_alpha
-		if item_timer <= 0.0:
-			item_popup.text = ""
-
-	if _event_card_time > 0.0 and _event_card != null and is_instance_valid(_event_card):
-		_event_card_time -= delta
-		_event_card.modulate.a = minf(_event_card.modulate.a + delta * 3.0, 1.0)
-		if _event_card_time < 1.2:
-			_event_card.modulate.a = clampf(_event_card_time / 1.2, 0.0, 1.0)
-		_event_card.modulate.a *= _hud_alpha
-		if _event_card_time <= 0.0:
-			_event_card.visible = false
-
-	if energy_note_timer > 0.0:
-		energy_note_timer -= delta
-		energy_note.modulate.a = clampf(energy_note_timer / 0.8, 0.0, 1.0) * _hud_alpha
-		if energy_note_timer <= 0.0:
-			energy_note.text = ""
+	_update_toast(delta)
 
 
 ## --- the dark ------------------------------------------------------------

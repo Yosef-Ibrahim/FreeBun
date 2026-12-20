@@ -77,12 +77,6 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 19
 text = "Restart Run"
 
-[node name="Maps" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 42)
-layout_mode = 2
-theme_override_font_sizes/font_size = 19
-text = "Change Map"
-
 [node name="Settings" type="Button" parent="Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2

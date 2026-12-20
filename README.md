@@ -104,8 +104,13 @@ Not a mockup, not a render.
 - **Eight nights, each with its own rule:** Storage, Cold Storage, The Vault,
   The Boiler Room, The Toy Attic, The Pyramid, The Flooded Archive and The
   Greenhouse. Expect brittle loot, ringing pads, steam vents, faster monsters
-  and long carries. Clear Night 8 to unlock **Endless Mode**, a run of
-  generated floors that keeps going until you clock out.
+  and long carries. A night opens when the one before it is cleared; the ones
+  still shut are listed, greyed, and say which night opens them. Clear all eight
+  and **Endless Mode** opens as the last card on that same screen: generated
+  floors, deeper every cycle, until you clock out.
+- **Three cases.** Start Game asks which case you are playing, then whether you
+  are carrying on with it or starting that case again from Night 1. Settings and
+  key binds belong to the machine, not to a case.
 - **A room you can hear.** Every place has its own tone - hum, air, water,
   metal settling, creaks - under the music, and the floor changes under your
   boots. Every monster carries a low approach sound that reaches further than
@@ -162,7 +167,7 @@ impossible by what it drew.
 | Action | Key |
 |---|---|
 | Move / look | WASD / mouse |
-| Sprint / crouch | Shift / Ctrl |
+| Sprint / crouch | Shift / Ctrl (one press each; both can be set back to a hold) |
 | Grab or release | E or right mouse button |
 | Throw / drop | Left mouse button / Q |
 | Tow the cart | E while looking at it |
@@ -175,6 +180,11 @@ impossible by what it drew.
 | Leave the pad early | G |
 | Pause menu | Esc |
 | Skip the opening story | Esc (or the SKIP button) |
+
+Every key above can be rebound. **Settings -> Controls** lists each action;
+click its key and press the one you want. An action set to **Press** reacts to a
+single tap, one set to **Hold** stays down while you hold it. Sprint and crouch
+are a single press by default.
 
 ## Feedback and ideas
 
@@ -205,6 +215,19 @@ place to talk for now.
 The near-term order is: runnable Windows and Linux builds (done, see Releases),
 touch controls for Android, then the first public release. Nothing is promised
 before it is tested.
+
+## Menus
+
+- **Start Game** opens the case screen. Pick a case, then **Load** (carry on
+  where that case stands) or **New Game** (that case starts again at Night 1,
+  which asks once before it erases anything).
+- New Game goes to the levels screen: eight night cards in order, the cleared
+  ones open, the rest visible but shut, and Endless after Night 8.
+- **Settings** is four pages - Audio, Video, Controls, Gameplay - so a sound
+  option is never in the same list as the field of view.
+- Notifications are one thin strip along the top edge. It shows a line and
+  leaves on its own.
+- The museum opens from the title menu and closes with the **X** in its corner.
 
 ## Build from source (for developers)
 

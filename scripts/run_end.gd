@@ -1,7 +1,6 @@
 extends CanvasLayer
 
 signal shop_requested
-signal map_requested
 signal museum_requested
 signal main_menu_requested
 signal hub_requested
@@ -10,14 +9,16 @@ signal endless_requested
 @onready var kicker: Label = $Panel/VBox/Kicker
 @onready var title_label: Label = $Panel/VBox/Title
 @onready var subtitle_label: Label = $Panel/VBox/Subtitle
-@onready var earned_value: Label = $Panel/VBox/Stats/EarnedRow/Value
-@onready var quota_value: Label = $Panel/VBox/Stats/QuotaRow/Value
-@onready var wallet_value: Label = $Panel/VBox/Stats/WalletRow/Value
-@onready var items_value: Label = $Panel/VBox/Stats/ItemsRow/Value
-@onready var museum_value: Label = $Panel/VBox/Stats/MuseumRow/Value
-@onready var note_label: Label = $Panel/VBox/Note
+## Everything between the title and the buttons scrolls: a long night (unlock,
+## crew, endless card, contract notes) can never push the buttons off the screen.
+@onready var body: VBoxContainer = $Panel/VBox/Scroll/Body
+@onready var earned_value: Label = $Panel/VBox/Scroll/Body/Stats/EarnedRow/Value
+@onready var quota_value: Label = $Panel/VBox/Scroll/Body/Stats/QuotaRow/Value
+@onready var wallet_value: Label = $Panel/VBox/Scroll/Body/Stats/WalletRow/Value
+@onready var items_value: Label = $Panel/VBox/Scroll/Body/Stats/ItemsRow/Value
+@onready var museum_value: Label = $Panel/VBox/Scroll/Body/Stats/MuseumRow/Value
+@onready var note_label: Label = $Panel/VBox/Scroll/Body/Note
 @onready var shop_button: Button = $Panel/VBox/Buttons/Shop
-@onready var map_button: Button = $Panel/VBox/Buttons/Maps
 @onready var museum_button: Button = $Panel/VBox/Buttons/Museum
 @onready var hub_button: Button = $Panel/VBox/Buttons/Hub
 @onready var retry_button: Button = $Panel/VBox/Buttons/Retry
@@ -37,7 +38,6 @@ var _endless_active := false
 
 func _ready() -> void:
 	shop_button.pressed.connect(_on_shop_pressed)
-	map_button.pressed.connect(_on_map_pressed)
 	museum_button.pressed.connect(_on_museum_pressed)
 	hub_button.pressed.connect(_on_hub_pressed)
 	retry_button.pressed.connect(_on_retry_pressed)
@@ -77,7 +77,7 @@ func _build_unlock_card() -> void:
 	box.add_child(kicker)
 	var name_label := Label.new()
 	name_label.name = "Name"
-	name_label.add_theme_font_size_override("font_size", 21)
+	name_label.add_theme_font_size_override("font_size", 19)
 	name_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.7))
 	box.add_child(name_label)
 	var text := Label.new()
@@ -85,13 +85,12 @@ func _build_unlock_card() -> void:
 	text.add_theme_font_size_override("font_size", 14)
 	text.add_theme_color_override("font_color", Color(0.82, 0.86, 0.92))
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text.custom_minimum_size = Vector2(520, 0)
+	text.custom_minimum_size = Vector2(0, 0)
 	box.add_child(text)
 	_unlock_card.visible = false
-	var vbox: VBoxContainer = $Panel/VBox
-	vbox.add_child(_unlock_card)
+	body.add_child(_unlock_card)
 	# Sits right under the stats, above the notes.
-	vbox.move_child(_unlock_card, mini(5, vbox.get_child_count() - 1))
+	body.move_child(_unlock_card, mini(1, body.get_child_count() - 1))
 
 ## Same shape as the unlock card, because a level is the same kind of reward: a
 ## thing the player earned tonight and can point at tomorrow.
@@ -122,9 +121,8 @@ func _build_crew_card() -> void:
 	rows.add_theme_constant_override("separation", 1)
 	box.add_child(rows)
 	_crew_card.visible = false
-	var vbox: VBoxContainer = $Panel/VBox
-	vbox.add_child(_crew_card)
-	vbox.move_child(_crew_card, mini(6, vbox.get_child_count() - 1))
+	body.add_child(_crew_card)
+	body.move_child(_crew_card, mini(2, body.get_child_count() - 1))
 
 ## Endless deserves its own card: the number he chases is the cycle, not the
 ## quota, and a new record has to be loud enough to read at a glance.
@@ -153,7 +151,7 @@ func _build_endless_card() -> void:
 	box.add_child(kicker)
 	var headline := Label.new()
 	headline.name = "Headline"
-	headline.add_theme_font_size_override("font_size", 26)
+	headline.add_theme_font_size_override("font_size", 22)
 	headline.add_theme_color_override("font_color", Color(0.92, 1.0, 0.94))
 	box.add_child(headline)
 	var detail := Label.new()
@@ -161,19 +159,18 @@ func _build_endless_card() -> void:
 	detail.add_theme_font_size_override("font_size", 14)
 	detail.add_theme_color_override("font_color", Color(0.82, 0.9, 0.86))
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	detail.custom_minimum_size = Vector2(520, 0)
+	detail.custom_minimum_size = Vector2(0, 0)
 	box.add_child(detail)
 	var record := Label.new()
 	record.name = "Record"
 	record.add_theme_font_size_override("font_size", 14)
 	record.add_theme_color_override("font_color", Color(0.68, 0.78, 0.82))
 	record.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	record.custom_minimum_size = Vector2(520, 0)
+	record.custom_minimum_size = Vector2(0, 0)
 	box.add_child(record)
 	_endless_card.visible = false
-	var vbox: VBoxContainer = $Panel/VBox
-	vbox.add_child(_endless_card)
-	vbox.move_child(_endless_card, mini(7, vbox.get_child_count() - 1))
+	body.add_child(_endless_card)
+	body.move_child(_endless_card, mini(3, body.get_child_count() - 1))
 
 func _show_endless(endless: Dictionary) -> void:
 	_endless_active = not endless.is_empty()
@@ -221,7 +218,7 @@ func _show_crew(result: Dictionary) -> void:
 		line.add_theme_font_size_override("font_size", 15)
 		line.add_theme_color_override("font_color", Color(0.86, 0.95, 1.0))
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		line.custom_minimum_size = Vector2(520, 0)
+		line.custom_minimum_size = Vector2(0, 0)
 		rows.add_child(line)
 	_crew_card.visible = true
 
@@ -252,7 +249,7 @@ func show_result(result: Dictionary) -> void:
 	if success:
 		title_label.text = "EXTRACTED!"
 		title_label.modulate = Color(0.45, 0.95, 0.55)
-		subtitle_label.text = "Quota met. This map is cleared and the next one is waiting."
+		subtitle_label.text = "Quota met. This night is cleared and the next one is open."
 	else:
 		title_label.text = "QUOTA MISSED"
 		title_label.modulate = Color(1.0, 0.42, 0.42)
@@ -263,8 +260,8 @@ func show_result(result: Dictionary) -> void:
 		else:
 			subtitle_label.text = "Not enough value reached the pad. Nothing was added to the museum."
 
-	($Panel/VBox/Stats/EarnedRow/Name as Label).text = "Delivered value"
-	($Panel/VBox/Stats/QuotaRow/Name as Label).text = "Quota target"
+	($Panel/VBox/Scroll/Body/Stats/EarnedRow/Name as Label).text = "Delivered value"
+	($Panel/VBox/Scroll/Body/Stats/QuotaRow/Name as Label).text = "Quota target"
 	earned_value.text = "$%d" % int(result.get("earned", 0))
 	quota_value.text = "$%d" % int(result.get("quota", 0))
 	wallet_value.text = "$%d" % int(result.get("wallet", 0))
@@ -319,9 +316,9 @@ func show_result(result: Dictionary) -> void:
 			maxi(int(result.get("quota", 0)) - int(result.get("earned", 0)), 0), extra
 		])
 	if success:
-		notes.append("Saved: money, museum, unlocks, quota growth and the next map.")
+		notes.append("Saved: money, museum, unlocks, quota growth and the next night.")
 	else:
-		notes.append("Kept: museum exhibits. Not kept: money, quota progress, map advance.")
+		notes.append("Kept: museum exhibits. Not kept: money, quota progress, level progress.")
 	var next_title := str(result.get("next_title", ""))
 	var next_night := str(result.get("next_night", ""))
 	if bool(result.get("ladder_cleared", false)):
@@ -343,7 +340,6 @@ func show_result(result: Dictionary) -> void:
 	note_label.text = "  ".join(notes)
 
 	shop_button.visible = success
-	map_button.visible = true
 	retry_button.text = "Next Run" if success else "Retry"
 	visible = true
 	retry_button.grab_focus()
@@ -364,8 +360,8 @@ func _show_endless_result(result: Dictionary) -> void:
 		title_label.modulate = Color(1.0, 0.42, 0.42)
 		subtitle_label.text = "The run ended on cycle %d. Everything you banked before it is in your wallet." % reached
 	earned_value.text = "$%d" % int(result.get("earned", 0))
-	($Panel/VBox/Stats/EarnedRow/Name as Label).text = "Banked this run"
-	($Panel/VBox/Stats/QuotaRow/Name as Label).text = "Cycle reached"
+	($Panel/VBox/Scroll/Body/Stats/EarnedRow/Name as Label).text = "Banked this run"
+	($Panel/VBox/Scroll/Body/Stats/QuotaRow/Name as Label).text = "Cycle reached"
 	quota_value.text = "%d" % reached
 	wallet_value.text = "$%d" % int(result.get("wallet", 0))
 	items_value.text = "%d" % int(result.get("items", 0))
@@ -389,7 +385,6 @@ func _show_endless_result(result: Dictionary) -> void:
 	notes.append("Go Again starts a new descent from cycle 1 on a floor you have never walked.")
 	note_label.text = "  ".join(notes)
 	shop_button.visible = true
-	map_button.visible = false
 	retry_button.text = "Go Again"
 	visible = true
 	retry_button.grab_focus()
@@ -400,7 +395,7 @@ func unlock() -> void:
 	_set_buttons_disabled(false)
 
 func _set_buttons_disabled(disabled: bool) -> void:
-	for button in [shop_button, map_button, museum_button, hub_button, retry_button, menu_button, quit_button]:
+	for button in [shop_button, museum_button, hub_button, retry_button, menu_button, quit_button]:
 		button.disabled = disabled
 
 func _lock() -> bool:
@@ -415,12 +410,6 @@ func _on_shop_pressed() -> void:
 		return
 	Sfx.play("ui_click", 1.0, -10.0)
 	shop_requested.emit()
-
-func _on_map_pressed() -> void:
-	if not _lock():
-		return
-	Sfx.play("ui_click", 1.0, -10.0)
-	map_requested.emit()
 
 func _on_museum_pressed() -> void:
 	if not _lock():

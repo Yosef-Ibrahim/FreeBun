@@ -2265,3 +2265,63 @@ build machine.
   clean, zipped with `README.txt` as `FreeBun-windows-x64.zip`; the supplied
   Linux build (same feel + crew changes) carries over as
   `FreeBun-linux-x64.zip`. Player save backed up and restored byte-identical.
+
+## 7.20 Menu round: settings split, cases, levels, the strip (2026-12-20)
+
+A fourteen-minute screen-share review, eleven items, all of them menus, flow and
+layout. No quota, timer, monster sense or buddy AI moved.
+
+1. **Settings are four pages** - Audio, Video, Controls, Gameplay - behind a left
+   rail, one page at a time (`settings_menu.gd`). Volume is not in the same list
+   as the field of view, and the game's own rules are not in the same list as a
+   slider. Accessibility rows (subtitles, subtitle size, UI scale, reduced
+   motion, FPS) sit on Video because they are things you look at.
+2. **No box around a setting.** A row is a label and its control on a plain line.
+   The switch is the only thing that lights up on hover or focus; the theme gives
+   `CheckButton` its own tight normal/hover/focus styles instead of a card.
+3. **One press, not hold.** `Settings.action_modes` decides per action; sprint and
+   crouch are `toggle` by default and `player.gd` reads `Settings.is_toggle()`
+   instead of the old `sprint_toggle` bool. Crouch gained the toggle state it
+   never had.
+4. **The controls page rebinds.** `Settings.BIND_GROUPS` lists every action,
+   `binds` is stored in `[input]` of the save and pushed into `InputMap` by
+   `apply_binds()`. A key another action owns is refused and named. Each row can
+   also be Press or Hold.
+5. **Map picking left the options.** No Choose Map on the title menu, no Change
+   Map in the pause menu, no Maps on the result screen. The picker is the levels
+   screen and it is reached from New Game only.
+6. **Start Game opens a case.** `slots.gd` (autoload `Slots`) keeps three cases;
+   the open one stays in `save.cfg` so old saves, `Settings` and every probe keep
+   working, and the other two are copies in `user://case_N.cfg`. Load carries the
+   case on; New Game asks once and starts it empty. An old save is case 1.
+7. **Levels unlock.** `progress.cleared` counts finished nights; level `i` opens
+   when `i <= cleared`. Shut levels are listed and say which night opens them.
+8. **Endless is the ninth card** on the levels screen, after Night 8, locked
+   until the ladder is done. Its old buttons (title menu, prep hub) are gone.
+9. **The museum closes with an X** in its corner, the door no longer walks you
+   out, and the prep hub no longer has a door into it. Esc still closes it.
+10. **The result screen was rebuilt**: fixed 840 px panel with a scrolling body,
+    title 30 px, stats and notes 13-15 px, buttons pinned in the panel, cards
+    wrapping instead of a fixed 520 px. Verified at 1280x720 and 960x540.
+11. **Notifications are one strip** at the top edge (`HUD/ToastStrip`). Delivery,
+    item, energy and the night's card queue through it one line at a time; the
+    old centred DeliveryPopup/ItemPopup/EnergyNote and the night-event card are
+    gone. `hud.item_popup` and friends still name the strip's label, so older
+    callers and probes read the same words the player sees.
+
+Verification on the final tree: `--import` and a 600-frame headless run clean.
+New `tests/menu_probe.tscn` (40 checks: the four pages and what each holds, a
+switch on a plain row, rebinding and a refused key, Press/Hold, no map entry in
+title/pause/result, the case screen, load-vs-new at the storage layer, level
+locking, endless placement, the museum X, the strip's position and queue, and the
+result panel fitting the screen). Probes updated where the requested behaviour
+changed rather than to make them pass: `museum_probe` (hub door gone, X closes,
+returns to the title menu), `level_08_probe` (the levels screen instead of a
+Choose Map button, nine cards), `endless_probe` (the levels screen card instead
+of hub/title buttons), and `buddy_probe`/`guide_probe`/`onboarding_probe`/
+`crew_shots` (they start a run with `_start_run()`, because Start Game now opens
+the case screen).
+
+Frames: `tests/menu_shots.tscn` renders the four settings pages, the case
+screen, the levels screen, a win and a loss at 1280x720 and 960x540, and the
+toast strip over a live level.

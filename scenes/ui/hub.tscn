@@ -125,12 +125,6 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 17
 text = "Upgrades"
 
-[node name="Maps" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(120, 46)
-layout_mode = 2
-theme_override_font_sizes/font_size = 17
-text = "Maps"
-
 [node name="Buttons2" type="HBoxContainer" parent="Panel/VBox"]
 layout_mode = 2
 theme_override_constants/separation = 10
@@ -141,18 +135,6 @@ custom_minimum_size = Vector2(170, 46)
 layout_mode = 2
 theme_override_font_sizes/font_size = 17
 text = "Contract Board"
-
-[node name="Museum" type="Button" parent="Panel/VBox/Buttons2"]
-custom_minimum_size = Vector2(150, 46)
-layout_mode = 2
-theme_override_font_sizes/font_size = 17
-text = "The Museum"
-
-[node name="Endless" type="Button" parent="Panel/VBox/Buttons2"]
-custom_minimum_size = Vector2(210, 46)
-layout_mode = 2
-theme_override_font_sizes/font_size = 17
-text = "Endless"
 
 [node name="Start" type="Button" parent="Panel/VBox/Buttons2"]
 custom_minimum_size = Vector2(240, 46)

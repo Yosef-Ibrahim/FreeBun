@@ -3,20 +3,20 @@
 [ext_resource type="Script" path="res://scripts/run_end.gd" id="1_run_end"]
 
 [sub_resource type="StyleBoxFlat" id="panel_style"]
-content_margin_left = 30.0
-content_margin_top = 24.0
-content_margin_right = 30.0
-content_margin_bottom = 24.0
+content_margin_left = 26.0
+content_margin_top = 18.0
+content_margin_right = 26.0
+content_margin_bottom = 18.0
 bg_color = Color(0.055, 0.065, 0.09, 0.98)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
 border_color = Color(1, 1, 1, 0.12)
-corner_radius_top_left = 16
-corner_radius_top_right = 16
-corner_radius_bottom_right = 16
-corner_radius_bottom_left = 16
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
 shadow_color = Color(0, 0, 0, 0.5)
 shadow_size = 18
 shadow_offset = Vector2(0, 6)
@@ -33,188 +33,191 @@ color = Color(0, 0, 0, 0.7)
 
 [node name="Panel" type="PanelContainer" parent="."]
 anchor_left = 0.5
-anchor_top = 0.5
+anchor_top = 0.06
 anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -330.0
-offset_top = -268.0
-offset_right = 330.0
-offset_bottom = 268.0
+anchor_bottom = 0.94
+offset_left = -420.0
+offset_right = 420.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_styles/panel = SubResource("panel_style")
 
 [node name="VBox" type="VBoxContainer" parent="Panel"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
 [node name="Kicker" type="Label" parent="Panel/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.55, 0.6, 0.7, 1)
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 12
 horizontal_alignment = 1
 text = "RUN SUMMARY  ·  STANDARD"
 
 [node name="Title" type="Label" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 38
+theme_override_font_sizes/font_size = 30
 horizontal_alignment = 1
 text = "EXTRACTED!"
 
 [node name="Subtitle" type="Label" parent="Panel/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.72, 0.77, 0.84, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 horizontal_alignment = 1
-autowrap_mode = 2
+autowrap_mode = 3
 text = "Quota met."
 
 [node name="Divider" type="HSeparator" parent="Panel/VBox"]
 layout_mode = 2
 
-[node name="Stats" type="VBoxContainer" parent="Panel/VBox"]
+[node name="Scroll" type="ScrollContainer" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 7
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
 
-[node name="EarnedRow" type="HBoxContainer" parent="Panel/VBox/Stats"]
+[node name="Body" type="VBoxContainer" parent="Panel/VBox/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="Stats" type="VBoxContainer" parent="Panel/VBox/Scroll/Body"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="EarnedRow" type="HBoxContainer" parent="Panel/VBox/Scroll/Body/Stats"]
 layout_mode = 2
 
-[node name="Name" type="Label" parent="Panel/VBox/Stats/EarnedRow"]
+[node name="Name" type="Label" parent="Panel/VBox/Scroll/Body/Stats/EarnedRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.8, 0.84, 0.9, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 15
 text = "Delivered value"
 
-[node name="Value" type="Label" parent="Panel/VBox/Stats/EarnedRow"]
+[node name="Value" type="Label" parent="Panel/VBox/Scroll/Body/Stats/EarnedRow"]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.84, 0.4, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 15
 horizontal_alignment = 2
 text = "$0"
 
-[node name="QuotaRow" type="HBoxContainer" parent="Panel/VBox/Stats"]
+[node name="QuotaRow" type="HBoxContainer" parent="Panel/VBox/Scroll/Body/Stats"]
 layout_mode = 2
 
-[node name="Name" type="Label" parent="Panel/VBox/Stats/QuotaRow"]
+[node name="Name" type="Label" parent="Panel/VBox/Scroll/Body/Stats/QuotaRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.8, 0.84, 0.9, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 15
 text = "Quota target"
 
-[node name="Value" type="Label" parent="Panel/VBox/Stats/QuotaRow"]
+[node name="Value" type="Label" parent="Panel/VBox/Scroll/Body/Stats/QuotaRow"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.9, 0.92, 0.96, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 15
 horizontal_alignment = 2
 text = "$100"
 
-[node name="WalletRow" type="HBoxContainer" parent="Panel/VBox/Stats"]
+[node name="WalletRow" type="HBoxContainer" parent="Panel/VBox/Scroll/Body/Stats"]
 layout_mode = 2
 
-[node name="Name" type="Label" parent="Panel/VBox/Stats/WalletRow"]
+[node name="Name" type="Label" parent="Panel/VBox/Scroll/Body/Stats/WalletRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.8, 0.84, 0.9, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 15
 text = "Wallet after this run"
 
-[node name="Value" type="Label" parent="Panel/VBox/Stats/WalletRow"]
+[node name="Value" type="Label" parent="Panel/VBox/Scroll/Body/Stats/WalletRow"]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.84, 0.4, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 15
 horizontal_alignment = 2
 text = "$0"
 
-[node name="ItemsRow" type="HBoxContainer" parent="Panel/VBox/Stats"]
+[node name="ItemsRow" type="HBoxContainer" parent="Panel/VBox/Scroll/Body/Stats"]
 layout_mode = 2
 
-[node name="Name" type="Label" parent="Panel/VBox/Stats/ItemsRow"]
+[node name="Name" type="Label" parent="Panel/VBox/Scroll/Body/Stats/ItemsRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.8, 0.84, 0.9, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 15
 text = "Items on the pad"
 
-[node name="Value" type="Label" parent="Panel/VBox/Stats/ItemsRow"]
+[node name="Value" type="Label" parent="Panel/VBox/Scroll/Body/Stats/ItemsRow"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.9, 0.92, 0.96, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 15
 horizontal_alignment = 2
 text = "0"
 
-[node name="MuseumRow" type="HBoxContainer" parent="Panel/VBox/Stats"]
+[node name="MuseumRow" type="HBoxContainer" parent="Panel/VBox/Scroll/Body/Stats"]
 layout_mode = 2
 
-[node name="Name" type="Label" parent="Panel/VBox/Stats/MuseumRow"]
+[node name="Name" type="Label" parent="Panel/VBox/Scroll/Body/Stats/MuseumRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.8, 0.84, 0.9, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 15
 text = "Museum exhibits"
 
-[node name="Value" type="Label" parent="Panel/VBox/Stats/MuseumRow"]
+[node name="Value" type="Label" parent="Panel/VBox/Scroll/Body/Stats/MuseumRow"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.62, 0.9, 0.68, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 15
 horizontal_alignment = 2
 text = "0 new"
 
-[node name="Note" type="Label" parent="Panel/VBox"]
+[node name="Note" type="Label" parent="Panel/VBox/Scroll/Body"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.72, 0.78, 0.86, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 horizontal_alignment = 1
-autowrap_mode = 2
+autowrap_mode = 3
 text = ""
 
 [node name="Buttons" type="GridContainer" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_constants/h_separation = 10
-theme_override_constants/v_separation = 9
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
 columns = 3
-alignment = 1
 
 [node name="Shop" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(150, 44)
+custom_minimum_size = Vector2(150, 40)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 16
 text = "Shop"
 
-[node name="Maps" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(150, 44)
-layout_mode = 2
-theme_override_font_sizes/font_size = 19
-text = "Maps"
-
 [node name="Museum" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(150, 44)
+custom_minimum_size = Vector2(150, 40)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 16
 text = "Museum"
 
 [node name="Hub" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(150, 44)
+custom_minimum_size = Vector2(150, 40)
 layout_mode = 2
 theme_type_variation = "AccentButton"
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 16
 text = "Prep Hub"
 
 [node name="Retry" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(140, 44)
+custom_minimum_size = Vector2(150, 40)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 16
 text = "Retry"
 
 [node name="MainMenu" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(130, 44)
+custom_minimum_size = Vector2(150, 40)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "Menu"
+theme_override_font_sizes/font_size = 16
+text = "Main Menu"
 
 [node name="Quit" type="Button" parent="Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(140, 44)
+custom_minimum_size = Vector2(150, 40)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 16
 text = "Quit"

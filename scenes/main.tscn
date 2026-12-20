@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/game_manager.gd" id="1_manager"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3_player"]
@@ -6,7 +6,8 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="6_hud"]
 [ext_resource type="PackedScene" path="res://scenes/ui/run_end.tscn" id="7_run_end"]
 [ext_resource type="PackedScene" path="res://scenes/ui/shop.tscn" id="8_shop"]
-[ext_resource type="PackedScene" path="res://scenes/ui/map_select.tscn" id="9_map_select"]
+[ext_resource type="PackedScene" path="res://scenes/ui/levels_screen.tscn" id="9_levels"]
+[ext_resource type="PackedScene" path="res://scenes/ui/slot_select.tscn" id="17_slots"]
 [ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="10_pause"]
 [ext_resource type="PackedScene" path="res://scenes/ui/main_menu.tscn" id="11_main_menu"]
 [ext_resource type="PackedScene" path="res://scenes/ui/settings_menu.tscn" id="12_settings_menu"]
@@ -43,7 +44,9 @@ body_color = Color(0.36, 0.21, 0.14, 1)
 
 [node name="Shop" parent="." instance=ExtResource("8_shop")]
 
-[node name="MapSelect" parent="." instance=ExtResource("9_map_select")]
+[node name="Levels" parent="." instance=ExtResource("9_levels")]
+
+[node name="SlotSelect" parent="." instance=ExtResource("17_slots")]
 
 [node name="PauseMenu" parent="." instance=ExtResource("10_pause")]
 

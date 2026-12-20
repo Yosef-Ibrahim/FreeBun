@@ -192,23 +192,24 @@ func _locked_phase() -> void:
 	await _reboot()
 	_ok(not Endless.unlocked, "endless is locked on a save that never finished the ladder")
 	_ok(not main.endless_mode, "a normal boot is not an endless run")
-	main._open_hub("menu")
+	# Endless is the last card on the levels screen now, after the eighth night.
+	main.levels_screen.open(1, 0)
 	await _frames(6)
-	_ok(main.hub.endless_button.text.contains("clear Night 8"),
-		"the hub entry says what unlocks it", main.hub.endless_button.text)
-	main._on_hub_endless()
+	var cards: Array = main.levels_screen.grid.get_children()
+	var endless_card: Button = cards[Levels.count()]
+	_ok(endless_card.disabled, "the endless card is shut on a save that never finished",
+		"")
+	var card_text := ""
+	for child in endless_card.find_children("*", "Label", true, false):
+		card_text += (child as Label).text + " | "
+	_ok(card_text.contains("Clear all eight nights"),
+		"the card says what opens it", card_text)
+	main.levels_screen._on_endless_pressed()
 	await _frames(10)
-	_ok(not Endless.active, "pressing the locked hub entry starts nothing")
-	_ok(main.hub.status_label.text.contains("eight-night ladder"),
-		"the hub explains why", main.hub.status_label.text)
-	main.hub.visible = false
-	main.main_menu.open(0, 100, 0, {})
-	await _frames(4)
-	main._on_menu_endless()
-	await _frames(6)
-	_ok(not Endless.active, "pressing the locked title entry starts nothing")
-	_ok(main.main_menu.hint_label.text.contains("eight-night ladder"),
-		"the title screen explains why", main.main_menu.hint_label.text)
+	_ok(not Endless.active, "pressing the shut card starts nothing")
+	_ok(main.levels_screen.hint.text.contains("eight-night ladder"),
+		"the screen explains why", main.levels_screen.hint.text)
+	main.levels_screen.visible = false
 
 
 func _migration_phase() -> void:
@@ -246,7 +247,7 @@ func _unlock_phase() -> void:
 	_write_save({}, {}, 0, 7)
 	await _reboot()
 	_ok(not Endless.unlocked, "night 8 is not cleared yet")
-	main._on_menu_play()
+	main._start_run()
 	await _frames(20)
 	_ok(main.running, "the night 8 run started")
 	main.run_quota = 10
@@ -261,7 +262,11 @@ func _unlock_phase() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load("user://save.cfg")
 	_ok(bool(cfg.get_value("endless", "unlocked", false)), "the unlock is in the save")
-	_ok(main.hub.endless_button.text.contains("Endless"), "the hub entry is live now")
+	main.levels_screen.open(1, Levels.count())
+	await _frames(6)
+	var cards: Array = main.levels_screen.grid.get_children()
+	_ok(not (cards[Levels.count()] as Button).disabled, "the endless card is live now")
+	main.levels_screen.visible = false
 
 
 func _generation_phase() -> void:
@@ -483,13 +488,14 @@ func _run_phase() -> void:
 	_write_save({"harvest_crown": true}, {"Box": [4, 80]}, 900)
 	await _reboot()
 	_ok(Endless.unlocked, "the save opens the mode")
-	main._open_hub("menu")
+	main.levels_screen.open(1, Levels.count())
 	await _frames(8)
-	_ok(main.hub.endless_button.text.contains("Endless"), "the hub shows the endless door",
-		main.hub.endless_button.text)
+	var entry_cards: Array = main.levels_screen.grid.get_children()
+	_ok(not (entry_cards[Levels.count()] as Button).disabled,
+		"the levels screen shows the endless door", "")
 	await _shot("endless_entry")
 	var before = get_tree().current_scene
-	main._on_hub_endless()
+	main._on_levels_endless()
 	await _await_scene_change(before)
 	_ok(main.endless_mode, "the reloaded scene is an endless run")
 	_ok(main.endless_depth == 1, "a new descent starts at cycle 1", str(main.endless_depth))

@@ -28,7 +28,7 @@ func _ready() -> void:
 	if main.opening_story != null and is_instance_valid(main.opening_story):
 		main.opening_story.close(false)
 		await _frames(4)
-	main._on_menu_play()
+	main._start_run()
 	await _frames(12)
 	_calm_the_house()
 	await _frames(20)

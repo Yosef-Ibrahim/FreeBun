@@ -273,14 +273,17 @@ func _part_live(id: String) -> void:
 	else:
 		_ok(main._night_chip.contains(str(main.night_event.get("name", "")).to_upper()),
 			"%s: the night chip names tonight" % id, main._night_chip)
-	var card_shown: bool = main.hud._event_card != null and main.hud._event_card.visible
+	# The draw is a line on the top toast strip now, not a card in the middle
+	# of the screen. The strip carries it and the night's own name is in it.
+	var strip_shown: bool = main.hud.night_card_busy() and main.hud.toast_panel.visible
+	var strip_text: String = main.hud.toast_label.text
 	if id == "clear":
-		_ok(not card_shown, "clear: a quiet night shows no card", "")
+		_ok(not strip_shown, "clear: a quiet night shows no strip line", "")
 	else:
-		_ok(card_shown, "%s: the draw is shown before the night starts" % id, "")
-		_ok(main.hud._event_title.text == str(main.night_event["name"]).to_upper(),
-			"%s: the card names the row" % id, main.hud._event_title.text)
-		await _shot("event_card_%s" % id)
+		_ok(strip_shown, "%s: the draw is shown before the night starts" % id, "")
+		_ok(strip_text.contains(str(main.night_event["name"]).to_upper()),
+			"%s: the strip names the row" % id, strip_text)
+		await _shot("event_strip_%s" % id)
 	match id:
 		"clear":
 			await _check_clear(runner)

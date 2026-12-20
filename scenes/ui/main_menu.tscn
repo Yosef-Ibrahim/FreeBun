@@ -220,7 +220,7 @@ layout_mode = 2
 custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 theme_type_variation = "AccentButton"
-text = "Start Run"
+text = "START GAME"
 
 [node name="Right" type="VBoxContainer" parent="Panel/Margin/Root/Body"]
 custom_minimum_size = Vector2(420, 0)
@@ -237,12 +237,6 @@ layout_mode = 2
 theme_override_constants/h_separation = 10
 theme_override_constants/v_separation = 10
 columns = 2
-
-[node name="Maps" type="Button" parent="Panel/Margin/Root/Body/Right/Actions"]
-custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Choose Map"
 
 [node name="Shop" type="Button" parent="Panel/Margin/Root/Body/Right/Actions"]
 custom_minimum_size = Vector2(0, 44)
@@ -261,12 +255,6 @@ custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Preparation Hub"
-
-[node name="Endless" type="Button" parent="Panel/Margin/Root/Body/Right/Actions"]
-custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Endless"
 
 [node name="Settings" type="Button" parent="Panel/Margin/Root/Body/Right/Actions"]
 custom_minimum_size = Vector2(0, 44)

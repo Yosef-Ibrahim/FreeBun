@@ -1,15 +1,15 @@
 extends CanvasLayer
 
-## Between-run preparation hub: supplies, buddy chat, map/difficulty and a clear
-## start button. Every number shown comes from the saved game state.
+## Between-run preparation hub: supplies, buddy chat and a clear start button.
+## Every number shown comes from the saved game state.
+##
+## The hub is a place to prepare for the run you are on. It does not pick maps
+## (that is what New Game does) and it does not open the museum.
 
 signal buy_requested(id: String)
 signal start_requested
-signal maps_requested
 signal upgrades_requested
-signal museum_requested
 signal contracts_requested
-signal endless_requested
 signal settings_requested
 signal chat_requested(buddy_index: int)
 signal back_requested
@@ -21,10 +21,7 @@ signal back_requested
 @onready var back_button: Button = $Panel/VBox/Buttons/Back
 @onready var settings_button: Button = $Panel/VBox/Buttons/Settings
 @onready var upgrades_button: Button = $Panel/VBox/Buttons/Upgrades
-@onready var maps_button: Button = $Panel/VBox/Buttons/Maps
-@onready var museum_button: Button = $Panel/VBox/Buttons2/Museum
 @onready var contracts_button: Button = $Panel/VBox/Buttons2/Contracts
-@onready var endless_button: Button = $Panel/VBox/Buttons2/Endless
 @onready var start_button: Button = $Panel/VBox/Buttons2/Start
 
 var _rows: Dictionary = {}
@@ -40,10 +37,7 @@ func _ready() -> void:
 	back_button.pressed.connect(_on_back)
 	settings_button.pressed.connect(_on_settings)
 	upgrades_button.pressed.connect(_on_upgrades)
-	maps_button.pressed.connect(_on_maps)
-	museum_button.pressed.connect(_on_museum)
 	contracts_button.pressed.connect(_on_contracts)
-	endless_button.pressed.connect(_on_endless)
 	start_button.pressed.connect(_on_start)
 	bolt_talk.pressed.connect(func() -> void: _on_chat(0))
 	rusty_talk.pressed.connect(func() -> void: _on_chat(1))
@@ -56,7 +50,6 @@ func _unhandled_input(event: InputEvent) -> void:
 ## `state`: wallet, inventory, hp, max_hp, energy, max_energy, map, difficulty,
 ## quota, buddies ([{name, energy, status}]).
 func open(state: Dictionary) -> void:
-	endless_button.text = Endless.entry_text()
 	_build_rows()
 	_build_crew_strip()
 	refresh(state)
@@ -371,17 +364,6 @@ func _on_upgrades() -> void:
 	visible = false
 	upgrades_requested.emit()
 
-func _on_maps() -> void:
-	Sfx.play("ui_click", 1.0, -10.0)
-	visible = false
-	maps_requested.emit()
-
-## The endless door: the mode that opens once the ladder is finished. The
-## button says what it is and what the record is, locked or not.
-func _on_endless() -> void:
-	Sfx.play("ui_click", 1.0, -10.0)
-	endless_requested.emit()
-
 ## Said out loud instead of a silent no-op when the mode is still locked.
 func show_locked_note(text: String) -> void:
 	status_label.text = text
@@ -392,12 +374,6 @@ func _on_contracts() -> void:
 	Sfx.play("ui_open", 1.0, -10.0)
 	visible = false
 	contracts_requested.emit()
-
-## The door into the museum: the prep hub is where you walk in from.
-func _on_museum() -> void:
-	Sfx.play("ui_open", 0.95, -10.0)
-	visible = false
-	museum_requested.emit()
 
 func _on_start() -> void:
 	Sfx.play("ui_click", 1.1, -8.0)

@@ -42,6 +42,9 @@ const LEVEL_SCENES: Array[PackedScene] = [
 var money := 0
 var quota := 100
 var level_index := 0
+## How many nights this case has finished. A level opens when the one before it
+## has been cleared, so this is the whole unlock rule for the levels screen.
+var cleared := 0
 var upgrades: Dictionary = {}
 var museum: Dictionary = {}
 ## Permanent night rewards (see unlocks.gd): unlock id -> true.
@@ -85,7 +88,11 @@ var menu_camera: Camera3D
 var hud
 var run_end
 var shop
+var levels_screen
+## Older name for the levels screen. Kept so anything that still says
+## `map_select` gets the screen it means.
 var map_select
+var slot_select
 var pause_menu
 var main_menu
 var settings_menu
@@ -97,7 +104,6 @@ var _hub_source := "run_end"
 var _chat_buddy := 0
 var _chat_context := "run"
 var zone
-var _map_source := "run_end"
 var _shop_source := "run_end"
 var _settings_source := "pause"
 var _museum_source := "menu"
@@ -187,7 +193,9 @@ func _ready() -> void:
 	hud = $HUD
 	run_end = $RunEnd
 	shop = $Shop
-	map_select = $MapSelect
+	levels_screen = $Levels
+	map_select = levels_screen
+	slot_select = $SlotSelect
 	pause_menu = $PauseMenu
 	main_menu = $MainMenu
 	settings_menu = $SettingsMenu
@@ -232,7 +240,6 @@ func _ready() -> void:
 	zone.player_arrived.connect(_on_player_arrived_pad)
 
 	run_end.shop_requested.connect(_on_shop_requested)
-	run_end.map_requested.connect(_on_run_end_map_requested)
 	run_end.museum_requested.connect(_on_run_end_museum_requested)
 	run_end.main_menu_requested.connect(_on_return_to_main_menu)
 	run_end.hub_requested.connect(_on_run_end_hub_requested)
@@ -240,14 +247,11 @@ func _ready() -> void:
 
 	hub.buy_requested.connect(_on_hub_buy)
 	hub.start_requested.connect(_on_hub_start)
-	hub.maps_requested.connect(_on_hub_maps)
 	hub.upgrades_requested.connect(_on_hub_upgrades)
 	hub.settings_requested.connect(_on_hub_settings)
 	hub.chat_requested.connect(func(index: int) -> void: _open_chat(index, "hub"))
 	hub.back_requested.connect(_on_hub_back)
-	hub.museum_requested.connect(_on_hub_museum)
 	hub.contracts_requested.connect(_on_hub_contracts)
-	hub.endless_requested.connect(_on_hub_endless)
 
 	chat_box.command_submitted.connect(_on_chat_command)
 	chat_box.closed.connect(_on_chat_closed)
@@ -257,21 +261,21 @@ func _ready() -> void:
 	shop.start_requested.connect(_on_shop_start)
 	shop.back_requested.connect(_on_shop_back)
 
-	map_select.map_chosen.connect(_on_map_chosen)
-	map_select.back_requested.connect(_on_map_back)
+	levels_screen.level_chosen.connect(_on_level_chosen)
+	levels_screen.endless_chosen.connect(_on_levels_endless)
+	levels_screen.back_requested.connect(_on_levels_back)
+	slot_select.case_chosen.connect(_on_case_chosen)
+	slot_select.back_requested.connect(_on_slot_back)
 
 	pause_menu.restart_requested.connect(_on_pause_restart)
-	pause_menu.maps_requested.connect(_on_pause_maps)
 	pause_menu.settings_requested.connect(_on_pause_settings)
 	pause_menu.main_menu_requested.connect(_on_return_to_main_menu)
 	pause_menu.quit_requested.connect(_on_pause_quit)
 
 	main_menu.play_requested.connect(_on_menu_play)
-	main_menu.maps_requested.connect(_on_menu_maps)
 	main_menu.shop_requested.connect(_on_menu_shop)
 	main_menu.museum_requested.connect(_on_menu_museum)
 	main_menu.hub_requested.connect(func() -> void: _open_hub("menu"))
-	main_menu.endless_requested.connect(_on_menu_endless)
 	main_menu.settings_requested.connect(_on_menu_settings)
 	main_menu.quit_requested.connect(_on_pause_quit)
 
@@ -1584,10 +1588,6 @@ func _on_hub_start() -> void:
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
-func _on_hub_maps() -> void:
-	_map_source = "hub"
-	map_select.open(level_index)
-
 func _on_hub_upgrades() -> void:
 	_shop_source = "hub"
 	shop.open(money, upgrades, unlocks, "Start Next Run")
@@ -1906,6 +1906,8 @@ func _end_run() -> void:
 	if success:
 		money += int(paid.get("total", earned))
 		quota = maxi(BASE_QUOTA, int(round(float(quota) * 1.3)))
+		# This night is done, so the next one opens on the levels screen.
+		cleared = clampi(maxi(cleared, cleared_night + 1), 0, LEVEL_SCENES.size())
 		level_index = (level_index + 1) % LEVEL_SCENES.size()
 		run_stats["wins"] = int(run_stats.get("wins", 0)) + 1
 		run_stats["win_streak"] = int(run_stats.get("win_streak", 0)) + 1
@@ -2006,41 +2008,67 @@ func _release_claims() -> void:
 
 # ---------------------------------------------------------------- menu / shop / map / settings
 
+## Start Game opens the case screen. Nothing about a run is decided here: which
+## case, and whether it is a new game or a loaded one, comes next.
 func _on_menu_play() -> void:
-	Settings.start_in_menu = false
-	# Difficulty only applies when a run starts; a changed mode reloads the level.
-	if difficulty_mode != clampi(Settings.difficulty, 0, Difficulty.count() - 1):
-		get_tree().paused = false
-		get_tree().reload_current_scene()
-		return
-	_start_run()
-
-func _on_menu_maps() -> void:
-	_map_source = "menu"
 	main_menu.close()
-	map_select.open(level_index)
+	slot_select.open()
+
+func _on_slot_back() -> void:
+	slot_select.close()
+	main_menu.open(level_index, run_quota, money, _menu_info())
+
+## A case was picked. Load carries on exactly where that case stands; New Game
+## opens the levels screen, which is where the night is chosen.
+func _on_case_chosen(index: int, fresh: bool) -> void:
+	slot_select.close()
+	if fresh:
+		Slots.activate(index, true)
+		# The endless record belongs to the case, so it goes with the old one.
+		_endless_summary = false
+		Endless.finish_run()
+		var cfg := ConfigFile.new()
+		if cfg.load(SAVE_PATH) == OK:
+			Endless.load_from(cfg)
+		levels_screen.open(Slots.active, 0)
+		return
+	if not Slots.activate(index, false):
+		main_menu.open(level_index, run_quota, money, _menu_info())
+		return
+	Settings.start_in_menu = false
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+func _on_level_chosen(index: int) -> void:
+	levels_screen.visible = false
+	_start_case_at(index)
+
+func _on_levels_back() -> void:
+	levels_screen.visible = false
+	slot_select.open()
+
+func _on_levels_endless() -> void:
+	if not Endless.unlocked:
+		levels_screen.hint.text = Endless.locked_hint()
+		return
+	levels_screen.visible = false
+	_start_endless_run()
+
+## Writes the chosen night into the open case and boots into it. The case was
+## made empty a moment ago by New Game, so this is the first thing in it.
+func _start_case_at(index: int) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE_PATH)
+	cfg.set_value("progress", "level_index", clampi(index, 0, LEVEL_SCENES.size() - 1))
+	cfg.save(SAVE_PATH)
+	Settings.start_in_menu = false
+	get_tree().paused = false
+	get_tree().reload_current_scene()
 
 func _on_menu_shop() -> void:
 	_shop_source = "menu"
 	main_menu.close()
 	shop.open(money, upgrades, unlocks, "Start Run")
-
-## Endless entry point from the title screen. Locked until the ladder is done.
-func _on_menu_endless() -> void:
-	if not Endless.unlocked:
-		hud.show_subtitle(Endless.locked_hint())
-		main_menu.show_locked_note(Endless.locked_hint())
-		return
-	main_menu.close()
-	_start_endless_run()
-
-## Endless entry point from the prep hub.
-func _on_hub_endless() -> void:
-	if not Endless.unlocked:
-		hub.show_locked_note(Endless.locked_hint())
-		return
-	hub.visible = false
-	_start_endless_run()
 
 ## Starts (or restarts) an endless run at cycle 1 and reloads into it.
 func _start_endless_run() -> void:
@@ -2065,11 +2093,6 @@ func _on_run_end_museum_requested() -> void:
 	_museum_source = "run_end"
 	run_end.visible = false
 	shop.visible = false
-	_enter_museum()
-
-func _on_hub_museum() -> void:
-	_museum_source = "hub"
-	_museum_hub_source = _hub_source
 	_enter_museum()
 
 # ---------------------------------------------------------------- contract board
@@ -2284,52 +2307,10 @@ func _on_shop_start() -> void:
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
-func _on_run_end_map_requested() -> void:
-	if endless_mode:
-		return
-	_map_source = "run_end"
-	run_end.visible = false
-	shop.visible = false
-	map_select.open(level_index)
-
-func _on_map_chosen(index: int) -> void:
-	level_index = clampi(index, 0, LEVEL_SCENES.size() - 1)
-	difficulty_mode = clampi(Settings.difficulty, 0, Difficulty.count() - 1)
-	_prepare_run_plan()
-	Settings.start_in_menu = false
-	_save()
-	map_select.visible = false
-	get_tree().paused = false
-	get_tree().reload_current_scene()
-
-func _on_map_back() -> void:
-	map_select.visible = false
-	match _map_source:
-		"menu":
-			main_menu.open(level_index, run_quota, money, _menu_info())
-		"pause":
-			pause_menu.can_open = true
-			pause_menu.is_open = true
-			pause_menu.visible = true
-		"hub":
-			_open_hub(_hub_source)
-		_:
-			run_end.visible = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-
 func _on_pause_restart() -> void:
 	Settings.start_in_menu = false
 	get_tree().paused = false
 	get_tree().reload_current_scene()
-
-func _on_pause_maps() -> void:
-	if endless_mode:
-		hud.show_subtitle("Endless floors are generated: there is no map to pick.")
-		return
-	_map_source = "pause"
-	pause_menu.is_open = false
-	pause_menu.can_open = false
-	map_select.open(level_index)
 
 func _on_pause_settings() -> void:
 	_settings_source = "pause"
@@ -2376,6 +2357,10 @@ func _load_save() -> void:
 	quota = maxi(BASE_QUOTA, int(cfg.get_value("progress", "quota", BASE_QUOTA)))
 	level_index = clampi(int(cfg.get_value("progress", "level_index", 0)), 0,
 		LEVEL_SCENES.size() - 1)
+	# A save from before levels unlocked has no `cleared` key. Its ladder
+	# position is the only honest evidence of how far it got.
+	cleared = clampi(int(cfg.get_value("progress", "cleared", level_index)), 0,
+		LEVEL_SCENES.size())
 	for id in Upgrades.DEFS:
 		var max_level: int = int(Upgrades.DEFS[id]["max_level"])
 		upgrades[id] = clampi(int(cfg.get_value("upgrades", id, 0)), 0, max_level)
@@ -2439,6 +2424,7 @@ func _save() -> void:
 	cfg.set_value("progress", "money", money)
 	cfg.set_value("progress", "quota", quota)
 	cfg.set_value("progress", "level_index", level_index)
+	cfg.set_value("progress", "cleared", cleared)
 	for id in Upgrades.DEFS:
 		cfg.set_value("upgrades", id, clampi(int(upgrades.get(id, 0)), 0,
 			int(Upgrades.DEFS[id]["max_level"])))
@@ -2520,8 +2506,11 @@ func _on_opening_finished(start_run: bool) -> void:
 	OnboardingState.mark_intro_seen()
 	opening_story = null
 	if start_run:
-		# The last card, or one skip, hands over the game and not a menu.
-		_on_menu_play()
+		# The last card, or one skip, hands over the game and not a menu: the
+		# case is already open, so this starts the run in it. Choosing a case is
+		# Start Game's job, and the story is not Start Game.
+		Settings.start_in_menu = false
+		_start_run()
 	else:
 		main_menu.visible = true
 

@@ -4,8 +4,8 @@ extends Node
 ## drives the real UI and the real movement/grab actions.
 ##
 ## FB_PHASE=0  capture the map preview image for the picker card
-## FB_PHASE=1  open Choose Map from the menu, scroll to the bottom, check the
-##             new card renders whole (name, tagline, loot/monster/time, rule)
+## FB_PHASE=1  open the levels screen, scroll to the bottom, check the new
+##             card renders whole (name, tagline, loot/monster/time, rule)
 ## FB_PHASE=2  click the new card in the picker (real mouse input) and then, in
 ##             the reloaded game, walk / grab / carry / deposit the deep crop
 ##             and check extraction, run summary and the ladder continuing.
@@ -244,7 +244,10 @@ func _preview() -> void:
 # ------------------------------------------------------------------ phase 1
 
 func _open_picker() -> void:
-	main.main_menu.maps_button.pressed.emit()
+	# The levels screen is where a game starts now: it lists the eight nights
+	# and, after them, endless. Every night is open in this save.
+	main.main_menu.close()
+	main.levels_screen.open(1, Levels.count())
 	await _frames(20)
 	print("INFO  picker visible=%s cards=%d" % [
 		str(main.map_select.visible), main.map_select.grid.get_child_count()])
@@ -281,9 +284,10 @@ func _card() -> void:
 	var scroll := await _scroll_bottom()
 	await _shot("map_card_08")
 	var grid: GridContainer = main.map_select.grid
-	_ok(grid.get_child_count() == Levels.count(),
-		"picker shows every map", "%d cards for %d defs" % [grid.get_child_count(), Levels.count()])
-	var card: Button = grid.get_child(grid.get_child_count() - 1)
+	_ok(grid.get_child_count() == Levels.count() + 1,
+		"picker shows every night, then endless",
+		"%d cards for %d nights" % [grid.get_child_count(), Levels.count()])
+	var card: Button = grid.get_child(Levels.count() - 1)
 	var texts: Array = []
 	for lbl in _labels_under(card, []):
 		texts.append(str(lbl.text))
@@ -347,7 +351,7 @@ func _entry_from_menu() -> void:
 	await _open_picker()
 	var scroll := await _scroll_bottom()
 	var grid: GridContainer = main.map_select.grid
-	var card: Button = grid.get_child(grid.get_child_count() - 1)
+	var card: Button = grid.get_child(Levels.count() - 1)
 	var rect := card.get_global_rect()
 	var centre := rect.position + rect.size * 0.5
 	print("INFO  clicking the last card at %s" % str(centre))

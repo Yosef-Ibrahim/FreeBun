@@ -50,6 +50,8 @@ var talk_timer := 0.0
 var step_accum := 0.0
 var steps: Footsteps
 var sprint_active := false
+## Crouch as a single press: the state a toggle keeps between presses.
+var crouch_active := false
 var flashlight_on := true
 var bob_time := 0.0
 var shake_timer := 0.0
@@ -145,8 +147,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_talk()
 	elif event.is_action_pressed("flashlight") and alive:
 		_toggle_flashlight()
-	elif Settings.sprint_toggle and event.is_action_pressed("sprint") and alive:
+	elif Settings.is_toggle("sprint") and event.is_action_pressed("sprint") and alive:
 		sprint_active = not sprint_active
+	elif Settings.is_toggle("crouch") and event.is_action_pressed("crouch") and alive:
+		crouch_active = not crouch_active
 
 func _physics_process(delta: float) -> void:
 	talk_timer = maxf(talk_timer - delta, 0.0)
@@ -163,17 +167,18 @@ func _physics_process(delta: float) -> void:
 	aimed_hide_spot = _find_aimed_hide_spot()
 	if not is_on_floor():
 		velocity.y -= gravity * delta
-	var want_crouch := Input.is_action_pressed("crouch") and is_on_floor()
+	var want_crouch := (crouch_active if Settings.is_toggle("crouch") \
+		else Input.is_action_pressed("crouch")) and is_on_floor()
 	if want_crouch != crouching:
 		crouching = want_crouch
 		crouch_changed.emit(crouching)
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
-	if input_dir.length() < 0.1 and Settings.sprint_toggle:
+	if input_dir.length() < 0.1 and Settings.is_toggle("sprint"):
 		sprint_active = false
 	var sprinting := false
 	if not crouching:
-		sprinting = sprint_active if Settings.sprint_toggle else Input.is_action_pressed("sprint")
+		sprinting = sprint_active if Settings.is_toggle("sprint") else Input.is_action_pressed("sprint")
 	# Sprint burns energy. Empty tank means a walk until it recovers a little.
 	var moving := input_dir.length() > 0.1
 	if sprinting and moving and is_on_floor():
@@ -288,6 +293,7 @@ func enter_hide(spot) -> void:
 		return
 	hide_entry_point = global_position
 	hidden = true
+	crouch_active = false
 	if crouching:
 		crouching = false
 		crouch_changed.emit(false)
@@ -379,6 +385,7 @@ func take_damage(amount: float) -> void:
 		return
 	if crouching:
 		crouching = false
+		crouch_active = false
 		crouch_changed.emit(false)
 	var applied := maxf(amount * damage_taken_multiplier, 0.0)
 	hp = maxf(hp - applied, 0.0)

@@ -1,15 +1,13 @@
 extends CanvasLayer
 
-## Title / pre-run menu shown on startup (and via "Main Menu" in Pause / Run End).
-## Lets the player choose any map, visit the upgrade shop, or edit settings
-## before starting their first run.
+## Title menu shown on startup (and via "Main Menu" in Pause / Run End).
+## Start Game opens the case screen, which is where a game actually begins:
+## picking a map is not something this screen does any more.
 
 signal play_requested
-signal maps_requested
 signal shop_requested
 signal museum_requested
 signal hub_requested
-signal endless_requested
 signal settings_requested
 signal quit_requested
 ## The opening story, asked for on purpose from the help sheet.
@@ -28,11 +26,9 @@ var _default_hint := ""
 @onready var wallet_value: Label = $Panel/Margin/Root/Body/Left/StatusCard/VBox/StatsRow/WalletBox/Wallet
 @onready var record_value: Label = $Panel/Margin/Root/Body/Left/StatusCard/VBox/StatsRow/RecordBox/Record
 @onready var play_button: Button = $Panel/Margin/Root/Body/Left/Play
-@onready var maps_button: Button = $Panel/Margin/Root/Body/Right/Actions/Maps
 @onready var shop_button: Button = $Panel/Margin/Root/Body/Right/Actions/Shop
 @onready var museum_button: Button = $Panel/Margin/Root/Body/Right/Actions/Museum
 @onready var hub_button: Button = $Panel/Margin/Root/Body/Right/Actions/Hub
-@onready var endless_button: Button = $Panel/Margin/Root/Body/Right/Actions/Endless
 @onready var hint_label: Label = $Panel/Margin/Root/Footer/Hint
 @onready var tonight_label: Label = $Panel/Margin/Root/Body/Left/TonightLabel
 @onready var settings_button: Button = $Panel/Margin/Root/Body/Right/Actions/Settings
@@ -52,10 +48,6 @@ func _ready() -> void:
 		Sfx.play("ui_click", 1.1, -8.0)
 		play_requested.emit()
 	)
-	maps_button.pressed.connect(func() -> void:
-		Sfx.play("ui_click", 1.0, -10.0)
-		maps_requested.emit()
-	)
 	shop_button.pressed.connect(func() -> void:
 		Sfx.play("ui_click", 1.0, -10.0)
 		shop_requested.emit()
@@ -67,10 +59,6 @@ func _ready() -> void:
 	hub_button.pressed.connect(func() -> void:
 		Sfx.play("ui_click", 1.0, -10.0)
 		hub_requested.emit()
-	)
-	endless_button.pressed.connect(func() -> void:
-		Sfx.play("ui_click", 1.0, -10.0)
-		endless_requested.emit()
 	)
 	settings_button.pressed.connect(func() -> void:
 		Sfx.play("ui_click", 1.0, -10.0)
@@ -114,7 +102,6 @@ func open(level_index: int, quota: int, wallet: int, info: Dictionary = {}) -> v
 	quota_value.text = _money(quota)
 	wallet_value.text = _money(wallet)
 	record_value.text = "%d runs · %d clears · %d finds" % [runs, wins, finds]
-	endless_button.text = Endless.entry_text()
 	# Tonight's twist is drawn before the run, in the game's own voice: the player
 	# knows what they are walking into when they press Play.
 	var tonight := str(info.get("tonight", ""))

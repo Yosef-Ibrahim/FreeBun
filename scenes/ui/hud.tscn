@@ -20,9 +20,9 @@ script = ExtResource("2_crosshair")
 
 [node name="Ledger" type="PanelContainer" parent="."]
 offset_left = 24.0
-offset_top = 20.0
+offset_top = 54.0
 offset_right = 384.0
-offset_bottom = 156.0
+offset_bottom = 190.0
 theme_type_variation = "Card"
 
 [node name="VBox" type="VBoxContainer" parent="Ledger"]
@@ -96,9 +96,9 @@ horizontal_alignment = 2
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -210.0
-offset_top = 16.0
+offset_top = 50.0
 offset_right = 210.0
-offset_bottom = 196.0
+offset_bottom = 230.0
 grow_horizontal = 2
 theme_override_constants/separation = 8
 alignment = 0
@@ -141,9 +141,9 @@ autowrap_mode = 3
 anchor_left = 1.0
 anchor_right = 1.0
 offset_left = -224.0
-offset_top = 20.0
+offset_top = 54.0
 offset_right = -24.0
-offset_bottom = 76.0
+offset_bottom = 110.0
 grow_horizontal = 0
 theme_type_variation = "Chip"
 
@@ -168,9 +168,9 @@ horizontal_alignment = 2
 anchor_left = 1.0
 anchor_right = 1.0
 offset_left = -224.0
-offset_top = 84.0
+offset_top = 118.0
 offset_right = -24.0
-offset_bottom = 102.0
+offset_bottom = 136.0
 grow_horizontal = 0
 theme_type_variation = "Micro"
 theme_override_colors/font_color = Color(0.565, 0.6, 0.627, 1)
@@ -182,56 +182,31 @@ visible = false
 anchor_left = 1.0
 anchor_right = 1.0
 offset_left = -224.0
-offset_top = 106.0
+offset_top = 140.0
 offset_right = -24.0
-offset_bottom = 124.0
+offset_bottom = 158.0
 grow_horizontal = 0
 theme_type_variation = "MonoSmall"
 text = "FPS 60"
 horizontal_alignment = 2
 
-[node name="DeliveryPopup" type="Label" parent="."]
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -260.0
-offset_top = 150.0
-offset_right = 260.0
-offset_bottom = 180.0
-grow_horizontal = 2
-theme_override_colors/font_color = Color(0.396, 0.647, 0.549, 1)
-theme_override_colors/font_outline_color = Color(0.043, 0.055, 0.063, 0.85)
-theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 17
-horizontal_alignment = 1
+[node name="ToastStrip" type="PanelContainer" parent="."]
+visible = false
+anchor_left = 0.0
+anchor_right = 1.0
+offset_left = 150.0
+offset_top = 4.0
+offset_right = -150.0
+offset_bottom = 34.0
+mouse_filter = 2
+theme_type_variation = "Chip"
 
-[node name="ItemPopup" type="Label" parent="."]
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -280.0
-offset_top = 184.0
-offset_right = 280.0
-offset_bottom = 210.0
-grow_horizontal = 2
+[node name="Toast" type="Label" parent="ToastStrip"]
+layout_mode = 2
 theme_override_colors/font_color = Color(0.878, 0.737, 0.486, 1)
-theme_override_colors/font_outline_color = Color(0.043, 0.055, 0.063, 0.85)
-theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 horizontal_alignment = 1
-
-[node name="EnergyNote" type="Label" parent="."]
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -320.0
-offset_top = 216.0
-offset_right = 320.0
-offset_bottom = 268.0
-grow_horizontal = 2
-theme_override_colors/font_color = Color(0.906, 0.89, 0.855, 0.9)
-theme_override_colors/font_outline_color = Color(0.043, 0.055, 0.063, 0.85)
-theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 15
-horizontal_alignment = 1
-autowrap_mode = 3
+text_overrun_behavior = 3
 
 [node name="HiddenPanel" type="PanelContainer" parent="."]
 visible = false

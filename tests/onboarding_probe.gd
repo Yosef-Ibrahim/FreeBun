@@ -150,7 +150,7 @@ func _layout() -> void:
 	if main.opening_story != null and is_instance_valid(main.opening_story):
 		main.opening_story.close(false)
 		await _frames(2)
-	main.call("_on_menu_play")
+	main._start_run()
 	await _frames(4)
 	var guide = main.first_run_guide
 	_ok(guide != null and is_instance_valid(guide), "the guide is up for the layout check")
@@ -234,7 +234,7 @@ func _migration() -> void:
 	if main.opening_story != null:
 		main.opening_story.close(false)
 	await _frames(2)
-	main.call("_on_menu_play")
+	main._start_run()
 	await _frames(4)
 	_ok(main.first_run_guide == null, "no hints are built for a save that has played")
 	await _shot("migration_run")

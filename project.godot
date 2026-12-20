@@ -25,6 +25,7 @@ UITheme="*res://scripts/ui_theme.gd"
 Voice="*res://scripts/voice.gd"
 Contracts="*res://scripts/contracts.gd"
 Endless="*res://scripts/endless.gd"
+Slots="*res://scripts/slots.gd"
 
 [display]
 

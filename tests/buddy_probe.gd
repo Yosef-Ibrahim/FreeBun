@@ -48,7 +48,7 @@ func _ready() -> void:
 	Settings.tutorial_seen = true
 	_write_save({"level_index": 0, "money": 0, "wins": 0, "museum": {}, "unlocks": []})
 	await _boot()
-	main._on_menu_play()
+	main._start_run()
 	await _frames(12)
 	_calm_the_house()
 	await _level_one_phase()
