@@ -1620,5 +1620,7 @@ roles can be beaten by the same reflex, one of them is decoration.
   `_loose_box()` in `buddy_probe` skips boxes already claimed by the other buddy.
 - Known pre-existing: `route_probe` fails "statue is being carried" and "the
   carry takes no damage in the doorway" on clean `4f6d48b` too.
-- Release: `FreeBun-windows-x64.zip` on GitHub Release v0.4.0 carries the
-  freshly exported `FreeBun.exe` + `README.txt` with the bunny icon.
+- Release: `FreeBun-windows-x64.zip` + `FreeBun-linux-x64.zip` on GitHub
+  Release v0.4.0; the Linux zip carries `freebun.x86_64` (embedded pck) and its
+  own README.txt. Windows zip carries `FreeBun.exe` + `README.txt` with the
+  bunny icon.

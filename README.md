@@ -24,6 +24,23 @@ code-signed yet, so Windows SmartScreen may say "Windows protected your PC":
 click **More info → Run anyway**. It saves to
 `%APPDATA%\Godot\app_userdata\FreeBun\save.cfg`.
 
+### Linux (ready-to-run build, no Godot)
+
+1. Go to the [Releases page](https://github.com/Yosef-Ibrahim/FreeBun/releases/latest)
+   and download **`FreeBun-linux-x64.zip`**
+   ([direct link to the latest build](https://github.com/Yosef-Ibrahim/FreeBun/releases/latest/download/FreeBun-linux-x64.zip)).
+2. Unzip it and open a terminal in the `FreeBun` folder.
+3. Make the game executable if your archive tool dropped the permission, then run it:
+
+   ```sh
+   chmod +x freebun.x86_64
+   ./freebun.x86_64
+   ```
+
+It needs 64-bit Linux (x86_64), glibc 2.31 or newer (Ubuntu 20.04+, Debian 11+,
+Fedora 33+, SteamOS 3) and OpenGL 3.3+. It is one self-contained file and saves
+to `~/.local/share/godot/app_userdata/FreeBun/save.cfg`.
+
 ### From source (Windows, Linux, or to poke at the code)
 
 You need Godot, the free game engine, and nothing else.
@@ -47,7 +64,7 @@ Use Godot **4.7.2**. Other 4.x versions may refuse the project files.
 | Platform | State |
 |---|---|
 | Windows 10/11 x64 | Ready-to-run build in Releases, and runs from source |
-| Linux | Should run from source; never tested on a Linux machine |
+| Linux x86_64 | Ready-to-run build in Releases, and runs from source |
 | Android | A debug APK builds, but there are no touch controls yet, so it is not playable on a phone |
 | macOS / iOS | Not started |
 | Browser (HTML5) | Not started |
@@ -176,9 +193,9 @@ place to talk for now.
 ## Roadmap
 
 `plan.md` is the design source of truth and holds the milestones and status log.
-The near-term order is: a runnable Windows build (done, see Releases), touch
-controls for Android, then the first public release. Nothing is promised before
-it is tested.
+The near-term order is: runnable Windows and Linux builds (done, see Releases),
+touch controls for Android, then the first public release. Nothing is promised
+before it is tested.
 
 ## Build from source (for developers)
 

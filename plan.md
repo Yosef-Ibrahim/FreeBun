@@ -2190,3 +2190,6 @@ and not this round.
   icon and exclusions, boots headless clean, packed with `README.txt` as
   `FreeBun-windows-x64.zip` and attached to release v0.4.0. Player save backed
   up and restored byte-identical afterwards.
+- Linux build attached to v0.4.0 as `FreeBun-linux-x64.zip` (`freebun.x86_64`
+  with embedded pck + its own README.txt, supplied 2026-12-20); README now
+  lists Linux download steps and updates the platform table.
