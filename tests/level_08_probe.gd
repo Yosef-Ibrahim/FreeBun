@@ -284,8 +284,8 @@ func _labels_under(node: Node, out: Array) -> Array:
 	return out
 
 func _close_intro() -> void:
-	if main.opening_story != null and is_instance_valid(main.opening_story):
-		main.opening_story.close(false)
+	if main.opening_video != null and is_instance_valid(main.opening_video):
+		main.opening_video.call("_close")
 	await _frames(10)
 
 func _card() -> void:

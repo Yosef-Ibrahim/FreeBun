@@ -1686,9 +1686,7 @@ roles can be beaten by the same reflex, one of them is decoration.
   `step_{metal,water,wood,stone}_1..3`.
 - `MonsterVoice` approach layer: low swell per role, 46 m reach, plays while
   the monster is active and stops when parked.
-- Opening story plays every launch (when `Settings.start_in_menu` is true)
-  behind a hidden main menu; Esc or the `SKIP` button closes it straight into
-  the run. `[intro] seen` is still recorded.
+- Opening story: superseded by the film in section 19. The six cards are gone.
 - Evidence: `tests/feel_probe.tscn` (RESULT OK, 0 failures) and
   `tests/feel_shots.tscn` (5 frames; default `user://feel_shots`,
   `FB_SHOTS` overrides). `feel_probe` + full sweep green except the two
@@ -1698,7 +1696,42 @@ roles can be beaten by the same reflex, one of them is decoration.
 - Release: Windows exe rebuilt and `FreeBun-windows-x64.zip` published on
   v0.5.0 with the Linux build carried over.
 
-## 19. Night ledger round (2026-12-21)
+## 19. Intro round (2026-12-21)
+
+- **The opening is a film, played once.** `assets/video/opening.ogv` (1280x720,
+  30 fps, 32 s, Ogg Theora + Vorbis) is the story. `scenes/ui/opening_video.tscn`
+  + `scripts/opening_video.gd` play it full screen on the first launch of a
+  profile, and Enter, Space, Esc or a click ends it early. Every one of them
+  ends in the same place: the title menu. No run is started, and nothing in the
+  game leads back into the film (the help sheet's "Watch the Opening Again" is
+  gone).
+- **`[intro] video` decides whether it plays**, through `OnboardingState`
+  (`video_seen`, `mark_video_seen`). It is its own key, so a save that watched
+  the old six cards still sees the film once; `[intro] seen` is kept written for
+  old saves. The six cards (`opening_story.gd`/`.tscn`) are deleted.
+- **The film is generated, not a mystery binary.** `tests/opening_film.gd`
+  renders it from the game's own level, lights and cast, one JPEG per frame at a
+  fixed 30 fps with the tree paused, so the same tree renders the same film:
+  `FB_SCOUT=1` for framing frames, `FB_START`/`FB_LIMIT` for a frame range,
+  `FB_JPEG=1` for the JPEG sequence. The six shots are the doorway in, the green
+  scale with two pieces on it, Bolt and Rusty under the lamp, a monster crossing
+  a lit room, a lamp dying, and the museum hall. The score is the game's own
+  `music/cold.wav` and `ambient/drone.wav` with one `growl_1` under the monster
+  shot, mixed in ffmpeg. Frames are encoded with a shadow lift
+  (`curves=all='0/0 0.18/0.30 0.4/0.55 0.7/0.82 1/1'`) so the film reads on a
+  bright monitor: mean luma 46/255 over the film, 27-65 per shot.
+- **Controls are taught in the first night, on screen.** `scripts/key_prompts.gd`
+  (`scenes/ui/key_prompts.tscn`) shows one prompt at a time under the crosshair -
+  W A S D until the player walks, MOUSE until they look, E until they pick
+  something up, F for the lamp, CTRL to crouch - using the player's own binds.
+  A prompt retires the moment its action is done, the strip leaves when the last
+  one is, and `[guide] keys` in the save means it never comes back. The seven
+  hint cards (`guide_beats.gd`) keep the concepts and no longer repeat the keys.
+- Evidence: `tests/onboarding_probe.tscn` (`FB_MODE=video`, `launch2`,
+  `migration`, `layout`), `tests/guide_probe.tscn` (the strip and the seven
+  beats), `tests/menu_probe.tscn`, `tests/feel_probe.tscn`.
+
+## 20. Night ledger round (2026-12-21)
 
 - `scenes/ui/run_end.tscn` + `scripts/run_end.gd` are the night ledger (one
   sheet, three ruled columns, one filled action); `scripts/result_backdrop.gd`
@@ -1713,14 +1746,17 @@ roles can be beaten by the same reflex, one of them is decoration.
 - Probes adjusted for the ledger: `menu_probe` checks `Page/Root` layout and
   resets `Settings.action_modes` before boot; `contract_probe`, `endless_probe`,
   `level_08_probe`, `night_event_probe`, `unlock_probe` and `buddy_probe` scan
-  the ledger labels; `result_probe`/`result_shots` close `opening_story` if it
-  is up. `level_08_probe` phases 1/2 also close the launch story before the
+  the ledger labels; `result_probe`/`result_shots` close `opening_video` if it
+  is up. `level_08_probe` phases 1/2 also close the launch film before the
   menu/card checks.
-- Evidence (2026-12-21, merged tree): import clean, 2400-frame headless live
-  run clean, `result_probe`/`result_shots`/`menu_probe`/`buddy_probe`/
-  `contract_probe`/`endless_probe`/`level_08_probe` (all phases) and the full
-  probe sweep pass except the known pre-existing `route_probe` doorway
-  carry-damage failure and `endless_probe` headless pixel-helper errors.
-  Human look/audio/feel playtest is still pending.
+- Evidence (2026-12-21, intro + ledger merged tree): import clean, 2400-frame
+  headless live run clean, `onboarding_probe` (`video`/`launch2`/`migration`/
+  `layout`), `guide_probe`, `feel_probe`, `menu_probe`, `result_probe`,
+  `buddy_probe`, `contract_probe`, `endless_probe`, `night_event_probe`,
+  `unlock_probe`, `level_08_probe` (phases 1 and 2) and the full probe sweep
+  pass except the known pre-existing `route_probe` doorway carry-damage
+  failure and `endless_probe` headless pixel-helper errors. The first-run hint
+  card now sits below the night chip so it keeps clear of the HUD. Human
+  look/audio/feel playtest is still pending.
 - Release: v0.7.0 Windows and Linux zips built from the committed tree with
   `tools/build_release.py`; local Windows install refreshed at `D:\FreeBun`.

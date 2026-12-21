@@ -1,8 +1,9 @@
 extends Node
 
-## The opening story, the How to play page and the "shown once" promise.
+## The opening film, the How to play page and the "shown once" promise.
 ##
-## FB_MODE=story     fresh profile: the six cards in order, then the first run
+## FB_MODE=video     fresh profile: the film plays, Enter skips it, and it lands
+##                   on the title menu - never in a run, and never again
 ## FB_MODE=launch2   the NEXT launch of the same profile: straight to the menu
 ## FB_MODE=migration an old save with real progress: nothing reset, nothing taught
 ##
@@ -20,8 +21,8 @@ func _ready() -> void:
 	mode = OS.get_environment("FB_MODE") if OS.get_environment("FB_MODE") != "" else "story"
 	DirAccess.make_dir_recursive_absolute(shots_dir)
 	match mode:
-		"story":
-			await _story()
+		"video", "story":
+			await _video()
 		"launch2":
 			await _second_launch()
 		"migration":
@@ -33,55 +34,51 @@ func _ready() -> void:
 	_report()
 	get_tree().quit(0 if fails.is_empty() else 1)
 
-# ---------------------------------------------------------------- story launch
+# ------------------------------------------------------------------ the film
 
-func _story() -> void:
+func _video() -> void:
 	_remove_save()
 	Settings.start_in_menu = true
 	Settings.tutorial_seen = false
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
-	await _frames(6)
-	_ok(main.in_menu, "a first launch lands in the menu behind the story")
-	_ok(main.opening_story != null and is_instance_valid(main.opening_story),
-		"the opening story opens on the very first launch")
-	if main.opening_story == null:
+	await _frames(8)
+	_ok(main.in_menu, "a first launch opens the menu behind the film")
+	_ok(main.opening_video != null and is_instance_valid(main.opening_video),
+		"the opening film plays on the very first launch")
+	if main.opening_video == null:
 		return
-	var story = main.opening_story
-	_ok(story.card_count() == 6, "six cards", "got %d" % story.card_count())
-	_ok(story.start_on_finish, "the first launch hands the game over on the last card")
-	var order: Array = []
-	for i in story.card_count():
-		_ok(story.card_index == i, "card %d is on screen" % (i + 1))
-		order.append(str(story.current().get("kicker", "")))
-		await _frames(2)
-		await _shot("story_%d" % (i + 1))
-		if i < story.card_count() - 1:
-			story.next_card()
-			await _frames(2)
-	print("CARDS %s" % " -> ".join(order))
-	_ok(order.size() == 6 and order[5] == "THE HALL", "the story closes on the hall",
-		str(order))
-	# The last card hands over the game.
-	story.next_card()
-	await _frames(4)
-	_ok(OnboardingState.intro_seen(), "the story is marked seen when it ends")
-	_ok(not main.in_menu, "the last card starts the run instead of leaving a menu")
-	_ok(main.running, "the run the last card handed over is live")
-	await _shot("story_after")
-	# It is not shown again inside the same profile.
-	main.opening_story = null
-	main.call("_play_opening", true)
+	var film = main.opening_video
+	_ok(film.is_playing(), "the film is actually playing, not a still")
+	_ok(not main.main_menu.visible, "the title menu waits behind the film")
+	_ok(not main.running, "no run has started behind the film")
+	await _frames(10)
+	await _shot("video_playing")
+	# Enter is the skip he asked for, and it goes where the film goes.
+	_press_key(KEY_ENTER)
+	await _frames(6)
+	_ok(main.opening_video == null, "Enter closes the film")
+	_ok(OnboardingState.video_seen(), "the film is marked seen when it ends")
+	_ok(main.in_menu, "the film lands on the menu")
+	_ok(not main.running, "the film does not start a run")
+	_ok(main.main_menu.visible, "the title menu is the screen after the film")
+	await _shot("video_after_menu")
+	# It is not shown again on a later launch of the same profile.
+	main.queue_free()
 	await _frames(2)
-	_ok(main.opening_story != null, "the menu can replay it on purpose")
+	main = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await _frames(8)
+	_ok(main.opening_video == null, "a later launch does not show the film again")
+	_ok(main.in_menu and main.main_menu.visible, "a later launch goes straight to the menu")
 
 func _second_launch() -> void:
 	Settings.start_in_menu = true
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	await _frames(8)
-	_ok(OnboardingState.intro_seen(), "the save still remembers the story was shown")
-	_ok(main.opening_story == null, "the second launch does not show the story")
+	_ok(OnboardingState.video_seen(), "the save still remembers the film was shown")
+	_ok(main.opening_video == null, "the second launch does not show the film")
 	_ok(main.in_menu, "the second launch goes straight to the menu")
 	_ok(main.main_menu.visible, "the main menu is up")
 	await _shot("launch2_menu")
@@ -90,19 +87,9 @@ func _second_launch() -> void:
 	await _frames(3)
 	_ok(main.main_menu.help_panel.visible, "How to play opens from the menu")
 	await _shot("how_to_play")
+	# Nothing leads back into the film: it plays once and that is the end of it.
 	var replay := _find_button(main.main_menu.help_panel, "Watch the Opening Again")
-	_ok(replay != null, "the How to play page can replay the opening")
-	if replay != null:
-		replay.pressed.emit()
-		await _frames(3)
-		_ok(main.opening_story != null and is_instance_valid(main.opening_story),
-			"replaying from the menu opens the story again")
-		_ok(not main.opening_story.start_on_finish,
-			"a replay goes back to the menu, not into a run")
-		await _shot("story_replay")
-		main.opening_story.close(false)
-		await _frames(2)
-		_ok(main.main_menu.visible, "closing a replay leaves the menu where it was")
+	_ok(replay == null, "the help sheet has no way back into the film")
 
 # ------------------------------------------------------- how to play layout
 # The help sheet has to be readable on purpose: a real scrolling body, and a
@@ -113,8 +100,8 @@ func _help_sheet() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	await _frames(6)
-	if main.opening_story != null and is_instance_valid(main.opening_story):
-		main.opening_story.close(false)
+	if main.opening_video != null and is_instance_valid(main.opening_video):
+		main.opening_video.call("_close")
 		await _frames(2)
 	main.main_menu.call("_on_help_pressed")
 	await _frames(3)
@@ -135,7 +122,7 @@ func _help_sheet() -> void:
 	_ok(scroll.scroll_vertical > 0, "the sheet scrolled to its end", str(scroll.scroll_vertical))
 	_ok(body.text.contains("THE BOARD AND THE HALL"), "the last section is the hall and the board")
 	var replay := _find_button(panel, "Watch the Opening Again")
-	_ok(replay != null, "the footer carries the story replay")
+	_ok(replay == null, "the footer carries no way back into the film")
 
 func _layout() -> void:
 	# The tightest beat is the longest one; show every card and measure the rects
@@ -147,8 +134,8 @@ func _layout() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	await _frames(6)
-	if main.opening_story != null and is_instance_valid(main.opening_story):
-		main.opening_story.close(false)
+	if main.opening_video != null and is_instance_valid(main.opening_video):
+		main.opening_video.call("_close")
 		await _frames(2)
 	main._start_run()
 	await _frames(4)
@@ -229,10 +216,10 @@ func _migration() -> void:
 	_ok(seen.size() == OnboardingState.BEAT_IDS.size(),
 		"an old save is taught nothing on the nights it already reached", str(seen))
 	_ok(not OnboardingState.is_fresh(), "an old save is not a first night")
-	_ok(main.opening_story != null, "an old save still gets the opening once")
+	_ok(main.opening_video != null, "an old save still gets the film once")
 	# The first run of that save must not teach either.
-	if main.opening_story != null:
-		main.opening_story.close(false)
+	if main.opening_video != null:
+		main.opening_video.call("_close")
 	await _frames(2)
 	main._start_run()
 	await _frames(4)
@@ -245,6 +232,18 @@ func _remove_save() -> void:
 	for path in [SAVE, SAVE + ".bak"]:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+func _press_key(keycode: Key) -> void:
+	var down := InputEventKey.new()
+	down.keycode = keycode
+	down.physical_keycode = keycode
+	down.pressed = true
+	Input.parse_input_event(down)
+	var up := InputEventKey.new()
+	up.keycode = keycode
+	up.physical_keycode = keycode
+	up.pressed = false
+	Input.parse_input_event(up)
 
 func _find_button(root: Node, text: String) -> Button:
 	for node in root.find_children("*", "Button", true, false):

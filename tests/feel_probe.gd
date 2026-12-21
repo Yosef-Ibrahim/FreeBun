@@ -342,6 +342,9 @@ func _room_phase() -> void:
 	await _seconds(0.2)
 	_ok(room.fired.size() >= 1, "the room makes a noise on its own", "%d fired" % room.fired.size())
 	# It ducks under a monster cue, so it can never mask one.
+	AudioDirector._duck_timer = 0.0
+	AudioDirector._duck_amount = 0.0
+	AudioDirector._apply_duck()
 	var ambient := AudioServer.get_bus_index("Ambient")
 	var before := AudioServer.get_bus_volume_db(ambient)
 	AudioDirector.duck(1.6)
@@ -419,36 +422,40 @@ func _approach_phase() -> void:
 	holder.queue_free()
 	await _frames(2)
 
-# ------------------------------------------------------- 5. the story
+# ------------------------------------------------------- 5. the film
 
 func _story_phase() -> void:
-	# A player who has already seen it: the old gate would keep the story away.
-	OnboardingState.mark_intro_seen()
-	_ok(OnboardingState.intro_seen(), "this profile has already seen the story")
+	# A profile that has already seen the film: a launch must not show it again.
+	OnboardingState.mark_video_seen()
+	_ok(OnboardingState.video_seen(), "this profile has already seen the film")
 	main.main_menu.visible = true
-	# What a launch looks like: the menu state flag is set, nothing has started.
 	Settings.start_in_menu = true
 	main._install_onboarding()
-	await _frames(4)
-	var story = main.opening_story
-	_ok(story != null, "the story still plays on launch after it has been seen")
-	if story == null:
+	await _frames(6)
+	_ok(main.opening_video == null, "a launch after the film goes straight to the menu")
+	_ok(main.main_menu.visible, "the menu is the screen after the film")
+	# A profile that has not: the film plays, over nothing, and one key ends it
+	# on the menu.
+	var cfg := ConfigFile.new()
+	cfg.load("user://save.cfg")
+	cfg.set_value("intro", "video", false)
+	cfg.save("user://save.cfg")
+	main._install_onboarding()
+	await _frames(6)
+	var film = main.opening_video
+	_ok(film != null, "a profile that has not seen it gets the film on launch")
+	if film == null:
 		return
-	_ok(main.main_menu.visible == false, "nothing sits behind the story: no extra screen")
-	_ok(story.card_index == 0, "it opens on the first card", "card %d" % story.card_index)
-	var skip_text := str(story.skip_button.text)
-	_ok(skip_text.contains("SKIP") and skip_text.contains("ESC"),
-		"the skip is on screen and names its key", skip_text)
-	# One key, from the first frame.
+	_ok(main.main_menu.visible == false, "nothing sits behind the film: no extra screen")
 	var esc := InputEventKey.new()
 	esc.keycode = KEY_ESCAPE
 	esc.physical_keycode = KEY_ESCAPE
 	esc.pressed = true
-	story._unhandled_input(esc)
+	film._unhandled_input(esc)
 	await _frames(6)
-	_ok(main.opening_story == null, "one key closes the whole story")
-	_ok(main.running, "and it lands in the run, not a menu")
-	_ok(main.main_menu.visible == false, "with no extra screen in between")
+	_ok(main.opening_video == null, "one key closes the whole film")
+	_ok(main.in_menu and main.main_menu.visible, "and it lands on the menu, not in a run")
+	_ok(not main.running, "the film never starts a run")
 
 func _report() -> void:
 	print("RESULT %s (%d failures)" % ["OK" if fails.is_empty() else "FAILED", fails.size()])

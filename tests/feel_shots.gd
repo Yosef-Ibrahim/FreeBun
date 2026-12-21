@@ -14,7 +14,7 @@ extends Node
 ##   hud_lights_out_after   the HUD receded: the room is the only thing lit
 ##   buddy_light            Bolt and Rusty in normal light
 ##   buddy_dark             the same two, same place, lights out
-##   story_first_frame      the opening story's first card, skip on screen
+##   story_first_frame      the opening film, a few seconds in
 
 const WIDTH := 1280
 const HEIGHT := 720
@@ -203,12 +203,16 @@ func _story_shot() -> void:
 	_blackout(false)
 	# On a launch the HUD is not there yet: the story is the only thing on screen.
 	main.hud.visible = false
-	# The launch order: the story over the live level, nothing behind it.
+	# The launch order: the film, with the title menu waiting behind it.
+	var cfg := ConfigFile.new()
+	cfg.load("user://save.cfg")
+	cfg.set_value("intro", "video", false)
+	cfg.save("user://save.cfg")
 	Settings.start_in_menu = true
 	main.main_menu.visible = true
 	main._install_onboarding()
-	for i in 24:
+	for i in 40:
 		await get_tree().physics_frame
 	await _shot("story_first_frame")
-	if main.opening_story != null:
-		main.opening_story.close(false)
+	if main.opening_video != null:
+		main.opening_video.call("_close")

@@ -25,8 +25,8 @@ func _ready() -> void:
 	await _boot()
 	# The opening story plays over a launch by design; a photograph does not need
 	# it, and it covers the panel these frames exist to show.
-	if main.opening_story != null and is_instance_valid(main.opening_story):
-		main.opening_story.close(false)
+	if main.opening_video != null and is_instance_valid(main.opening_video):
+		main.opening_video.call("_close")
 		await _frames(4)
 	main._start_run()
 	await _frames(12)

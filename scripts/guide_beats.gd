@@ -3,6 +3,8 @@ class_name GuideBeats
 ## The words for the first night's seven hints.
 ##
 ## One row per thing a beginner has to know, in the order the night teaches it.
+## The controls are not here: `key_prompts.gd` teaches those one key at a time,
+## on screen, at the moment the key is needed.
 ## `first_run_guide.gd` owns *when* each row fires; this file owns only what it
 ## says. Arabic leads, because that is the player's language and the tone the
 ## story is written in; the English line under it keeps the hint readable next to

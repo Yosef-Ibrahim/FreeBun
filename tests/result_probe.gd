@@ -13,8 +13,8 @@ func _ready() -> void:
 	var main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	await _frames(30)
-	if main.opening_story != null and is_instance_valid(main.opening_story):
-		main.opening_story.close(false)
+	if main.opening_video != null and is_instance_valid(main.opening_video):
+		main.opening_video.call("_close")
 	await _frames(6)
 	main._start_run()
 	await _frames(90)

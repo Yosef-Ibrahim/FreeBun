@@ -59,12 +59,32 @@ static func is_fresh() -> bool:
 
 # --- the opening story -----------------------------------------------------
 
+## `seen` is the old text story's key and is kept written for saves that carry
+## it. `video` is what decides whether the film plays: the film is its own
+## thing, so a profile that watched six cards still gets to watch it once.
 static func intro_seen() -> bool:
 	return bool(_load().get_value(INTRO_SECTION, "seen", false))
 
-static func mark_intro_seen() -> void:
+static func video_seen() -> bool:
+	return bool(_load().get_value(INTRO_SECTION, "video", false))
+
+static func mark_video_seen() -> void:
 	var cfg := _load()
+	cfg.set_value(INTRO_SECTION, "video", true)
 	cfg.set_value(INTRO_SECTION, "seen", true)
+	cfg.save(SAVE_PATH)
+
+static func mark_intro_seen() -> void:
+	mark_video_seen()
+
+## The first night's key strip is finished for good, either by doing all of it
+## or by dismissing the hints in one press.
+static func keys_done() -> bool:
+	return bool(_load().get_value(GUIDE_SECTION, "keys", false))
+
+static func mark_keys_done() -> void:
+	var cfg := _load()
+	cfg.set_value(GUIDE_SECTION, "keys", true)
 	cfg.save(SAVE_PATH)
 
 # --- the first night's beats ----------------------------------------------
@@ -109,6 +129,7 @@ static func mark_beat(id: String) -> void:
 static func dismiss_all() -> void:
 	var cfg := _load()
 	cfg.set_value(GUIDE_SECTION, "dismissed", true)
+	cfg.set_value(GUIDE_SECTION, "keys", true)
 	cfg.set_value(GUIDE_SECTION, "seen", PackedStringArray(BEAT_IDS))
 	cfg.save(SAVE_PATH)
 
@@ -116,5 +137,6 @@ static func dismiss_all() -> void:
 static func forget_beats() -> void:
 	var cfg := _load()
 	cfg.set_value(GUIDE_SECTION, "dismissed", false)
+	cfg.set_value(GUIDE_SECTION, "keys", false)
 	cfg.set_value(GUIDE_SECTION, "seen", PackedStringArray())
 	cfg.save(SAVE_PATH)

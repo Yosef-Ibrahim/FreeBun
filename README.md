@@ -138,9 +138,10 @@ Not a mockup, not a render.
   seeded, so replaying a night gives the same twist and a fresh attempt gives a
   new one.
 - **Between-run prep.** A prep hub with supplies, buddies and a contract board,
-  a permanent upgrade shop, an opening story that plays on every launch and
-  skips in one key, a first-night guide, and a walkable museum that keeps every
-  item you ever extracted.
+  a permanent upgrade shop, an opening film that plays once, on the first
+  launch, and skips in one key, a first-night guide that teaches the keys on
+  screen as you need them, and a walkable museum that keeps every item you ever
+  extracted.
 - **Three difficulty modes** with an optional, bounded help mode after two
   failed runs in a row.
 
@@ -151,7 +152,7 @@ start of the run says what it is before anything happens:
 
 | Night | What it can draw |
 |---|---|
-| 1 | Nothing. The first night is always quiet, because the opening story and the first hints are still teaching it |
+| 1 | Nothing. The first night is always quiet, because the opening film and the first hints are still teaching it |
 | 2 | Lights, the pad shutting, the crew breaking |
 | 3 | The same, plus nothing new (the Vault's alarm already does the echo's job) |
 | 4 | Adds the folding doorways |
@@ -179,7 +180,7 @@ impossible by what it drew.
 | Flashlight | F |
 | Leave the pad early | G |
 | Pause menu | Esc |
-| Skip the opening story | Esc (or the SKIP button) |
+| Skip the opening film | Enter, Space or Esc |
 
 Every key above can be rebound. **Settings -> Controls** lists each action;
 click its key and press the one you want. An action set to **Press** reacts to a

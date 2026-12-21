@@ -39,8 +39,8 @@ func _boot() -> void:
 	add_child(main)
 	await _frames(6)
 	# The story has its own probe; here it just gets out of the way.
-	if main.opening_story != null and is_instance_valid(main.opening_story):
-		main.opening_story.close(false)
+	if main.opening_video != null and is_instance_valid(main.opening_video):
+		main.opening_video.call("_close")
 		await _frames(2)
 	main._start_run()
 	await _frames(4)
@@ -69,6 +69,25 @@ func _beats() -> void:
 			"the monster that is awake first is a listener", str(awake[0].get("display_name")))
 	await _shot("guide_first_night")
 
+	# The key strip: one control at a time, in the player's own keys, and it
+	# moves on when the player actually does the thing.
+	var keys = main.key_prompts
+	_ok(keys != null and is_instance_valid(keys), "the key strip is up on the first night")
+	if keys != null:
+		_ok(keys.current_id() == "move", "it teaches walking first", keys.current_id())
+		await _shot("keys_move")
+		Input.action_press("move_forward")
+		var walked := 0
+		while keys.current_id() == "move" and walked < 90:
+			await _frames(1)
+			walked += 1
+		Input.action_release("move_forward")
+		_ok(keys.current_id() != "move", "walking retires the walking prompt", keys.current_id())
+		await _shot("keys_after_move")
+
+	# 0. the controls, before anything else on the first night: how to walk,
+	# then how to pick something up. The clock is seeded because a headless run
+	# burns frames faster than a player ever would.
 	# 1. the pad, at the moment the player is standing near it
 	main.player.global_position = main.zone.global_position + Vector3(4.5, 0.2, 4.5)
 	await _frames(3)

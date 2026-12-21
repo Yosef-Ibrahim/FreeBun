@@ -9,7 +9,8 @@ const ENDLESS_LEVEL := preload("res://scripts/endless_level.gd")
 const CART_SCENE := preload("res://scenes/cart.tscn")
 const MIMIC_SCENE := preload("res://scenes/loot/loot_mimic.tscn")
 const COLLECTOR_SCENE := preload("res://scenes/monster/monster.tscn")
-const OPENING_STORY := preload("res://scenes/ui/opening_story.tscn")
+const OPENING_VIDEO := preload("res://scenes/ui/opening_video.tscn")
+const KEY_PROMPTS := preload("res://scenes/ui/key_prompts.tscn")
 const FIRST_RUN_GUIDE := preload("res://scenes/ui/first_run_guide.tscn")
 const WAVE_FIRST_DELAY := 45.0
 const WAVE_MIN_INTERVAL := 65.0
@@ -168,8 +169,9 @@ var _endless_summary := false
 # --- onboarding ----------------------------------------------------------
 ## The opening story and the first night's hints. Both are instantiated the
 ## first time they are needed, never while the level is still assembling.
-var opening_story
+var opening_video
 var first_run_guide
+var key_prompts
 
 func _ready() -> void:
 	# First line of the log: the build, so a log pasted into a report names the
@@ -2511,55 +2513,47 @@ func _backup_save() -> void:
 	dst.store_buffer(data)
 	dst.close()
 
-# ------------------------------------- onboarding: the story and the first night
-# The opening story plays on every launch, over the live menu, and the first
-# night's hints are taught once by `first_run_guide.tscn`. Both are built the
-# first time they are needed and never during a scene load, and neither touches
-# progress: their memory lives in the save's own `[intro]`/`[guide]` sections
-# through `OnboardingState`, which is the only thing that reads or writes those
-# keys. `[intro] seen` is still written, but it no longer decides whether the
-# story plays: the order on launch is the engine splash, then the story, then the
-# game, every time.
+# ------------------------------------- onboarding: the film and the first night
+# The opening is a film now: it plays on the first launch of a profile, once,
+# and it ends on the title menu. The first night's hints are still taught by
+# `first_run_guide.tscn` (the words) and `key_prompts.tscn` (the keys, on
+# screen at the moment each one matters). Both are built the first time they
+# are needed and never during a scene load, and neither touches progress: their
+# memory lives in the save's own `[intro]`/`[guide]` sections through
+# `OnboardingState`, which is the only thing that reads or writes those keys.
+#
+# `[intro] video` decides whether the film plays. It is its own key, so a save
+# that watched the old six cards still sees the film once - the film is new
+# content, not a repeat.
 
 func _install_onboarding() -> void:
-	if Settings.start_in_menu:
-		# Deferred so it lands after _ready has opened the menu: the story is
-		# drawn over the real level through the real menu camera, and it is the
-		# only thing on screen - the title menu waits behind it.
-		call_deferred("_play_opening", false)
+	if Settings.start_in_menu and not OnboardingState.video_seen():
+		# Deferred so it lands after _ready has opened the menu: the film is the
+		# only thing on screen, and the menu waits behind it.
+		call_deferred("_play_opening")
 	if OnboardingState.is_fresh() and not endless_mode and level_index == 0:
 		# A brand new profile's first night: boxes where the player is walking,
 		# and a listener awake first so the first lesson is "be quiet".
 		FirstNightStaging.stage(self)
-	if not main_menu.story_requested.is_connected(_on_menu_story_requested):
-		main_menu.story_requested.connect(_on_menu_story_requested)
 
-func _on_menu_story_requested() -> void:
-	_play_opening(true)
-
-func _play_opening(from_menu: bool) -> void:
-	if opening_story != null and is_instance_valid(opening_story):
+func _play_opening() -> void:
+	if opening_video != null and is_instance_valid(opening_video):
 		return
-	opening_story = OPENING_STORY.instantiate()
-	opening_story.start_on_finish = not from_menu
-	add_child(opening_story)
-	opening_story.finished.connect(_on_opening_finished)
-	# Nothing behind the story: on a launch the title menu would otherwise sit
-	# under the overlay, which is one screen too many before the game.
-	if not from_menu:
-		main_menu.visible = false
+	opening_video = OPENING_VIDEO.instantiate()
+	add_child(opening_video)
+	opening_video.finished.connect(_on_opening_finished)
+	# Nothing behind the film: the title menu waits until it is over.
+	main_menu.visible = false
+	hud.visible = false
 
-func _on_opening_finished(start_run: bool) -> void:
-	OnboardingState.mark_intro_seen()
-	opening_story = null
-	if start_run:
-		# The last card, or one skip, hands over the game and not a menu: the
-		# case is already open, so this starts the run in it. Choosing a case is
-		# Start Game's job, and the story is not Start Game.
-		Settings.start_in_menu = false
-		_start_run()
-	else:
-		main_menu.visible = true
+## The film ends in exactly one place, whatever ended it: the title menu.
+func _on_opening_finished() -> void:
+	OnboardingState.mark_video_seen()
+	opening_video = null
+	# A launch that has just shown the film lands on the menu. The film is not a
+	# way into a run, and nothing in the game leads back into the film.
+	Settings.start_in_menu = true
+	_enter_main_menu()
 
 ## True when this run is the one the hints are for. The three-step line tutorial
 ## steps aside for it: the guide is the same lesson, said when it matters.
@@ -2578,3 +2572,10 @@ func _guide_on_run_start() -> void:
 		add_child(first_run_guide)
 	first_run_guide.setup(self)
 	first_run_guide.begin_run()
+	# The keys are taught separately from the hint cards: one prompt at a time,
+	# on screen, until the player has actually done it.
+	if not OnboardingState.keys_done():
+		if key_prompts == null or not is_instance_valid(key_prompts):
+			key_prompts = KEY_PROMPTS.instantiate()
+			add_child(key_prompts)
+		key_prompts.begin(self)
