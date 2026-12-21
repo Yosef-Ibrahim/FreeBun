@@ -1,0 +1,106 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/about.gd" id="1_about"]
+
+[sub_resource type="StyleBoxFlat" id="sheet_style"]
+content_margin_left = 34.0
+content_margin_top = 26.0
+content_margin_right = 34.0
+content_margin_bottom = 24.0
+bg_color = Color(0.055, 0.065, 0.09, 0.99)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 0.12)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+shadow_color = Color(0, 0, 0, 0.55)
+shadow_size = 22
+shadow_offset = Vector2(0, 8)
+
+[node name="About" type="CanvasLayer"]
+process_mode = 3
+layer = 6
+visible = false
+script = ExtResource("1_about")
+
+[node name="Overlay" type="ColorRect" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 0.66)
+
+[node name="Panel" type="PanelContainer" parent="."]
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -320.0
+offset_top = -232.0
+offset_right = 320.0
+offset_bottom = 232.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("sheet_style")
+
+[node name="VBox" type="VBoxContainer" parent="Panel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Panel/VBox"]
+layout_mode = 2
+theme_type_variation = "H1"
+text = "ABOUT THIS BUILD"
+
+[node name="Sub" type="Label" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.76, 0.82, 1)
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 3
+text = "FreeBun - a comedy-horror physics loot game. Offline, single player, with two AI looting buddies."
+
+[node name="Rule" type="HSeparator" parent="Panel/VBox"]
+layout_mode = 2
+
+[node name="Rows" type="VBoxContainer" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Rule2" type="HSeparator" parent="Panel/VBox"]
+layout_mode = 2
+
+[node name="Note" type="Label" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.66, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+autowrap_mode = 3
+text = "The product key names this exact build. Quote it in a bug report - nothing asks you to type it, and nothing in the game is locked behind it."
+
+[node name="Credits" type="Label" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.5, 0.54, 0.6, 1)
+theme_override_font_sizes/font_size = 12
+autowrap_mode = 3
+text = "All art and audio are original to the project. Third-party fonts: Space Grotesk, JetBrains Mono, Noto Kufi Arabic (SIL Open Font License). Code and assets are MIT - see LICENSE and assets/CREDITS.md."
+
+[node name="Spacer" type="Control" parent="Panel/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Footer" type="HBoxContainer" parent="Panel/VBox"]
+layout_mode = 2
+alignment = 2
+theme_override_constants/separation = 10
+
+[node name="CopyKey" type="Button" parent="Panel/VBox/Footer"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Copy Key"
+
+[node name="Close" type="Button" parent="Panel/VBox/Footer"]
+custom_minimum_size = Vector2(130, 40)
+layout_mode = 2
+theme_type_variation = "AccentButton"
+text = "Close"

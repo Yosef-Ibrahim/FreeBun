@@ -2325,3 +2325,42 @@ the case screen).
 Frames: `tests/menu_shots.tscn` renders the four settings pages, the case
 screen, the levels screen, a win and a loss at 1280x720 and 960x540, and the
 toast strip over a live level.
+
+## Round: night ledger result screen, build version and product key (2026-12-21)
+
+- **The result screen is a page, not a popup.** `scenes/ui/run_end.tscn` is now
+  the night's intake ledger: a torn, punched, ruled sheet lying on the game's
+  own concrete under one lamp, with a stamped banner heading, three ruled
+  columns (THE HAUL / THE NIGHT / THE BOOK), the remarks, one filled action and
+  a quiet row of flat words under it. The layout is taken from the eight horror
+  references he sent: HELLBREAK's banner over three ruled columns, EVIL DEAD's
+  "the screen is an object", and a single CONTINUE at the foot.
+- **Every number survived**, and three are new: the time spent inside, the
+  night that was actually walked (`night_played`, which `level_index` cannot
+  answer after a win), and the career totals (runs, clears, lifetime banked).
+  Endless has its own three columns (THE DESCENT / THE RECORD / THE BOOK).
+- **Build identity is generated, never typed.** `scripts/build_info.gd` carries
+  the dev values in the source tree; `tools/build_release.py` stamps version,
+  commit, UTC build date and product key at export, then restores them. The
+  version is on the title menu, the pause screen, the run summary's foot and
+  the About sheet; the key is copyable on all of them and is written into the
+  log header and into `save.cfg`.
+- **The product key is not a licence.** It is a fingerprint of the build
+  (commit + tree hash + dirty diff + date + engine + presets) so a bug report
+  can name one exact build. `BUILD.txt` in each package carries the binary's
+  SHA-256 next to it, because a key hashed from a binary's own bytes cannot be
+  baked into that same binary.
+- Evidence: `tests/result_probe.tscn` (real flow: run started, ended, the
+  ledger read back - night, time, career, stamp, key all present);
+  `tests/result_shots.tscn` frames at 1280x720 (win, loss, endless, about,
+  pause, menu) and 960x540 (win, loss). Both builds exported and the exported
+  Linux binary prints its stamped header on launch.
+- Merged and verified 2026-12-21: import clean; 2400-frame headless run clean;
+  `result_probe`, `result_shots`, `menu_probe`, the full probe sweep and
+  `level_08_probe` phases 1/2 pass (legacy probes now read ledger labels; only
+  the known pre-existing `route_probe` doorway carry-damage check and
+  `endless_probe` headless pixel-helper errors remain). Visual/audio/feel
+  playtest by a human is still pending.
+- Release v0.7.0 built from the committed tree with `tools/build_release.py`;
+  Windows and Linux zips published on GitHub and the Windows build installed
+  locally at `D:\FreeBun`.

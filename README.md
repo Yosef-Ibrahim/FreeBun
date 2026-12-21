@@ -33,8 +33,8 @@ click **More info → Run anyway**. It saves to
 3. Make the game executable if your archive tool dropped the permission, then run it:
 
    ```sh
-   chmod +x freebun.x86_64
-   ./freebun.x86_64
+   chmod +x FreeBun.x86_64
+   ./FreeBun.x86_64
    ```
 
 It needs 64-bit Linux (x86_64), glibc 2.31 or newer (Ubuntu 20.04+, Debian 11+,

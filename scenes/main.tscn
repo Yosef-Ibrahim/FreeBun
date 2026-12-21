@@ -15,6 +15,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/hub.tscn" id="14_hub"]
 [ext_resource type="PackedScene" path="res://scenes/ui/chat_box.tscn" id="15_chat"]
 [ext_resource type="PackedScene" path="res://scenes/hub/contract_board.tscn" id="16_board"]
+[ext_resource type="PackedScene" path="res://scenes/ui/about.tscn" id="18_about"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_manager")
@@ -61,3 +62,5 @@ body_color = Color(0.36, 0.21, 0.14, 1)
 [node name="ChatBox" parent="." instance=ExtResource("15_chat")]
 
 [node name="ContractBoard" parent="." instance=ExtResource("16_board")]
+
+[node name="About" parent="." instance=ExtResource("18_about")]

@@ -18,7 +18,7 @@ extends Node
 ##  9. notifications are one strip at the top edge, and they queue
 ## 10. the result screen's text and buttons stay inside the screen at 1280x720
 
-const SHOTS_DEFAULT := "/tmp/fbmenu"
+const SHOTS_DEFAULT := "user://fbmenu"
 
 var main
 var shots_dir := SHOTS_DEFAULT
@@ -26,6 +26,7 @@ var fails: Array[String] = []
 
 func _ready() -> void:
 	shots_dir = OS.get_environment("FB_SHOTS") if OS.get_environment("FB_SHOTS") != "" else SHOTS_DEFAULT
+	shots_dir = ProjectSettings.globalize_path(shots_dir)
 	DirAccess.make_dir_recursive_absolute(shots_dir)
 	# A probe owns the save files it touches: an earlier run's cases must not
 	# decide what this one sees.
@@ -38,6 +39,9 @@ func _ready() -> void:
 	# just replaced that file, so the cached case follows the file.
 	Slots.active = 1
 	Slots._write_active()
+	# The autoload read the player's settings at boot; start from the defaults so
+	# a saved hold/toggle preference cannot decide product-default checks.
+	Settings.action_modes = {"sprint": "toggle", "crouch": "toggle"}
 	Settings.start_in_menu = true
 	Settings.tutorial_seen = true
 	await _boot()
@@ -330,19 +334,25 @@ func _result_phase() -> void:
 	})
 	await _frames(12)
 	var view := get_viewport().get_visible_rect()
-	var panel := (main.run_end.get_node("Panel") as Control).get_global_rect()
-	var buttons := (main.run_end.get_node("Panel/VBox/Buttons") as Control).get_global_rect()
-	var title: Label = main.run_end.get_node("Panel/VBox/Title")
-	_ok(panel.position.y >= 0.0 and panel.end.y <= view.size.y,
-		"the result panel is inside the screen", "%s in %s" % [str(panel), str(view.size)])
-	_ok(buttons.end.y <= panel.end.y, "the buttons stay inside the panel",
-		"buttons end %.0f, panel ends %.0f" % [buttons.end.y, panel.end.y])
-	_ok(title.get_theme_font_size("font_size") <= 32,
-		"the title type is small enough to fit", "%d px" % title.get_theme_font_size("font_size"))
-	var note: Label = main.run_end.note_label
+	var page := (main.run_end.get_node("Page") as Control).get_global_rect()
+	var banner := (main.run_end.get_node("Page/Root/Banner") as Control).get_global_rect()
+	var actions := (main.run_end.get_node("Page/Root/Actions") as Control).get_global_rect()
+	var foot := (main.run_end.get_node("Page/Root/Foot") as Control).get_global_rect()
+	var outcome: Label = main.run_end.outcome_label
+	_ok(page.position.y >= 0.0 and page.end.y <= view.size.y,
+		"the ledger page is inside the screen", "%s in %s" % [str(page), str(view.size)])
+	_ok(banner.position.y >= 0.0 and banner.end.y <= view.size.y,
+		"the banner stays on the page", "%s" % str(banner))
+	_ok(actions.end.y <= view.size.y and foot.end.y <= view.size.y,
+		"the actions and foot stay inside the screen",
+		"actions end %.0f, foot ends %.0f, screen %.0f" % [actions.end.y, foot.end.y, view.size.y])
+	_ok(outcome.get_theme_font_size("font_size") <= 44,
+		"the banner type is small enough to fit", "%d px" % outcome.get_theme_font_size("font_size"))
+	var note: Label = main.run_end.remarks
 	var note_rect := note.get_global_rect()
-	_ok(note_rect.end.x <= panel.end.x + 1.0, "the notes wrap inside the panel",
-		"note ends %.0f, panel ends %.0f" % [note_rect.end.x, panel.end.x])
+	_ok(note_rect.end.x <= page.end.x + 1.0 and note_rect.end.y <= page.end.y + 1.0,
+		"the notes wrap inside the page",
+		"note ends %.0f, page ends %.0f" % [note_rect.end.x, page.end.x])
 	await _shot("result_screen")
 	main.run_end.visible = false
 

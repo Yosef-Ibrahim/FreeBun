@@ -62,6 +62,18 @@ func _ok(condition: bool, label: String, detail := "") -> void:
 		print("FAIL  %s  %s" % [label, detail])
 
 
+func _column_text(column: Node) -> String:
+	var parts: Array[String] = []
+	for child in column.find_children("*", "Label", true, false):
+		parts.append((child as Label).text)
+	return " | ".join(parts)
+
+func _ledger_text() -> String:
+	var parts: Array[String] = [main.run_end.outcome_label.text, main.run_end.sub_label.text,
+		main.run_end.remarks.text, _column_text(main.run_end.col1),
+		_column_text(main.run_end.col2), _column_text(main.run_end.col3)]
+	return " | ".join(parts)
+
 func _shot(shot_name: String) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
@@ -539,11 +551,11 @@ func _run_phase() -> void:
 	_ok(main.run_end.visible, "the run-over screen is up")
 	_ok(Endless.last_cycle == 3, "the record says cycle 3 was reached", str(Endless.last_cycle))
 	_ok(Endless.best_cycle == 3, "and that is the new best", str(Endless.best_cycle))
-	_ok(main.run_end._endless_card.visible, "the summary shows the endless card")
-	var headline: String = (main.run_end._endless_card.get_node("Box/Headline") as Label).text
-	_ok(headline.contains("CYCLE 3"), "the card names the cycle reached", headline)
-	var kicker: String = (main.run_end._endless_card.get_node("Box/Kicker") as Label).text
-	_ok(kicker.contains("NEW BEST"), "a new record is called out loudly", kicker)
+	var book := _column_text(main.run_end.col3)
+	_ok(book.contains("NEW BEST") and book.contains("CYCLE 3"),
+		"the summary shows the new-best card for the cycle reached", book)
+	var summary := _ledger_text()
+	_ok(summary.contains("New best: cycle 3"), "a new record is called out loudly", summary)
 	_ok(main.money > 900, "the cycles that were cleared are in the wallet", "$%d" % main.money)
 	best_after_first = Endless.best_cycle
 	earned_after_first = Endless.best_earned
@@ -571,11 +583,13 @@ func _second_run_phase() -> void:
 	_ok(Endless.best_cycle == best_after_first, "a shorter run does not overwrite the best",
 		"%d vs %d" % [Endless.best_cycle, best_after_first])
 	_ok(Endless.last_cycle == 2, "the last run is recorded separately", str(Endless.last_cycle))
-	var record: String = (main.run_end._endless_card.get_node("Box/Record") as Label).text
-	_ok(record.contains("Best: cycle %d" % best_after_first), "the summary compares against the best", record)
-	_ok(record.contains("Last run: cycle 2"), "and against the run before it", record)
-	var kicker: String = (main.run_end._endless_card.get_node("Box/Kicker") as Label).text
-	_ok(not kicker.contains("NEW BEST"), "a shorter run is not called a new best", kicker)
+	var summary := _ledger_text()
+	_ok(summary.contains("Best stands at cycle %d" % best_after_first),
+		"the summary compares against the best", summary)
+	_ok(summary.contains("Last run") and summary.contains("cycle 2"),
+		"and against the run before it", summary)
+	var book := _column_text(main.run_end.col3)
+	_ok(not book.contains("NEW BEST"), "a shorter run is not called a new best", book)
 	await _shot("endless_second_run")
 
 

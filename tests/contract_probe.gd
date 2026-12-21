@@ -76,6 +76,14 @@ func _shot(shot_name: String) -> void:
 	img.save_png("%s/%s.png" % [shots_dir, shot_name])
 	print("SHOT  %s/%s.png  (%dx%d)" % [shots_dir, shot_name, img.get_width(), img.get_height()])
 
+func _ledger_text() -> String:
+	var parts: Array[String] = [main.run_end.outcome_label.text, main.run_end.sub_label.text,
+		main.run_end.remarks.text]
+	for column in [main.run_end.col1, main.run_end.col2, main.run_end.col3]:
+		for child in column.find_children("*", "Label", true, false):
+			parts.append((child as Label).text)
+	return " | ".join(parts)
+
 
 func _write_save(level_index: int, wallet: int) -> void:
 	var cfg := ConfigFile.new()
@@ -422,8 +430,9 @@ func _settle_met_phase() -> void:
 	_ok(main.money - wallet_before == int(paid.get("total", 0)),
 		"the wallet really moved by the paid total",
 		"wallet +%d, total %d" % [main.money - wallet_before, int(paid.get("total", 0))])
-	_ok(main.run_end.note_label.text.contains("+$%d paid." % promised_bonus),
-		"the summary prints the card's number", main.run_end.note_label.text)
+	var summary := _ledger_text()
+	_ok(summary.contains("met  +$%d" % promised_bonus),
+		"the summary prints the card's number", summary)
 	await _shot("run_summary_contract_met")
 
 
@@ -445,10 +454,11 @@ func _settle_missed_phase() -> void:
 	_ok(not bool(contract.get("met", false)), "the summary settles the job as missed", "")
 	_ok(int(contract.get("paid", -1)) == 0, "a missed job pays nothing", "")
 	_ok(not paid.has("board"), "no board money enters the run total", str(paid.keys()))
-	_ok(main.run_end.note_label.text.contains("Contract missed: STATUE RUN"),
-		"the summary says the job was missed", main.run_end.note_label.text)
+	var summary := _ledger_text()
+	_ok(summary.contains("STATUE RUN") and summary.contains("The contract was missed"),
+		"the summary says the job was missed", summary)
 	print("MISSED  wallet +%d, paid total $%d, note=%s" % [
-		main.money - wallet_before, int(paid.get("total", 0)), main.run_end.note_label.text])
+		main.money - wallet_before, int(paid.get("total", 0)), summary])
 
 
 func _nodamage_phase() -> void:

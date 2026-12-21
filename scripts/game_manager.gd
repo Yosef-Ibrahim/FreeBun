@@ -61,6 +61,9 @@ var last_crew: Dictionary = {}
 ## Hub supplies: consumables used in a run + one-run preparation items.
 var inventory: Dictionary = Supplies.empty_inventory()
 var time_left := DEFAULT_RUN_TIME
+## The clock this run started with. The summary's "time inside" is the rest of
+## it, and it is read here because time_left is wound down during the night.
+var run_clock_total := DEFAULT_RUN_TIME
 ## Quota target for THIS run (base quota scaled by difficulty + assists).
 var run_quota := BASE_QUOTA
 var difficulty_mode := 1
@@ -99,6 +102,7 @@ var settings_menu
 var museum_ui
 var contract_board
 var hub
+var about
 var chat_box
 var _hub_source := "run_end"
 var _chat_buddy := 0
@@ -168,6 +172,9 @@ var opening_story
 var first_run_guide
 
 func _ready() -> void:
+	# First line of the log: the build, so a log pasted into a report names the
+	# exact binary it came from without anyone having to remember.
+	print(BuildInfo.log_header())
 	for id in Upgrades.DEFS:
 		upgrades[id] = 0
 	_load_save()
@@ -204,6 +211,7 @@ func _ready() -> void:
 	contract_board = $ContractBoard
 	contract_board.setup(player, buddies)
 	hub = $Hub
+	about = $About
 	chat_box = $ChatBox
 
 	_spawn_level()
@@ -278,6 +286,8 @@ func _ready() -> void:
 	main_menu.hub_requested.connect(func() -> void: _open_hub("menu"))
 	main_menu.settings_requested.connect(_on_menu_settings)
 	main_menu.quit_requested.connect(_on_pause_quit)
+	main_menu.about_requested.connect(_on_about_requested)
+	pause_menu.about_requested.connect(_on_about_requested)
 
 	museum_ui.back_requested.connect(_on_museum_back)
 	contract_board.back_requested.connect(_on_contract_board_back)
@@ -1071,6 +1081,7 @@ func _prepare_run_plan() -> void:
 		run_quota = maxi(10, int(round(float(quota)
 			* float(_run_plan.get("quota", 1.0)) * Levels.rule_quota(level_index))))
 		time_left = _run_time()
+	run_clock_total = time_left
 	_run_finalized = false
 	if player != null:
 		player.damage_taken_multiplier = float(_run_plan.get("damage", 1.0))
@@ -1837,6 +1848,12 @@ func _end_endless_run(banked: bool) -> void:
 	run_end.show_result({
 		"earned": run_total,
 		"quota": run_quota,
+		"time": clampf(run_clock_total - time_left, 0.0, run_clock_total),
+		"career": {
+			"runs": int(run_stats.get("runs", 0)),
+			"wins": int(run_stats.get("wins", 0)),
+			"lifetime": int(run_stats.get("lifetime_earned", 0)),
+		},
 		"wallet": money,
 		"items": delivered,
 		"success": banked,
@@ -1943,9 +1960,26 @@ func _end_run() -> void:
 	# before this run's experience landed, right next to a card saying otherwise.
 	_update_buddy_hud()
 	_save()
+	# The night that was actually played. level_index has already moved on for a
+	# win, so it cannot answer this: cleared_night is the one that was walked.
+	var career := {
+		"runs": int(run_stats.get("runs", 0)),
+		"wins": int(run_stats.get("wins", 0)),
+		"lifetime": int(run_stats.get("lifetime_earned", 0)),
+	}
+	var played := {
+		"index": cleared_night,
+		"number": cleared_night + 1,
+		"of": LEVEL_SCENES.size(),
+		"title": Levels.title(cleared_night),
+		"rule": Levels.rule_name(cleared_night),
+	}
 	run_end.show_result({
 		"earned": earned,
 		"quota": current_quota,
+		"time": clampf(run_clock_total - time_left, 0.0, run_clock_total),
+		"night_played": played,
+		"career": career,
 		"wallet": money,
 		"items": delivered,
 		"success": success,
@@ -2336,6 +2370,11 @@ func _on_progress_reset() -> void:
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
+## The About sheet is a read-only page: it opens over whatever is up and closes
+## back to it, and it never touches the run.
+func _on_about_requested() -> void:
+	about.open()
+
 func _on_pause_quit() -> void:
 	get_tree().quit()
 
@@ -2353,6 +2392,10 @@ func _load_save() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
 		return
+	var saved_key := str(cfg.get_value("meta", "build_key", ""))
+	if saved_key != "" and saved_key != BuildInfo.key():
+		print("FreeBun: this save was written by build %s, running %s." % [
+			saved_key, BuildInfo.key()])
 	money = maxi(0, int(cfg.get_value("progress", "money", 0)))
 	quota = maxi(BASE_QUOTA, int(cfg.get_value("progress", "quota", BASE_QUOTA)))
 	level_index = clampi(int(cfg.get_value("progress", "level_index", 0)), 0,
@@ -2421,6 +2464,10 @@ func _save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SAVE_PATH)  # keep the [settings]/[audio] keys Settings wrote
 	cfg.set_value("meta", "version", SAVE_VERSION)
+	# Which build wrote this file: a save that travels in a bug report names the
+	# binary it came out of, the same way the log header does.
+	cfg.set_value("meta", "build", BuildInfo.stamp())
+	cfg.set_value("meta", "build_key", BuildInfo.key())
 	cfg.set_value("progress", "money", money)
 	cfg.set_value("progress", "quota", quota)
 	cfg.set_value("progress", "level_index", level_index)

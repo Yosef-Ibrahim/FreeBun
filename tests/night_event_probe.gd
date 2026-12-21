@@ -546,9 +546,9 @@ func _part_winnable() -> void:
 		waited += 1
 	_ok(main.run_end.visible, "the run ends as a win once the pad opens", "")
 	if main.run_end.visible:
-		print("WIN  summary: %s | %s" % [main.run_end.title_label.text, main.run_end.note_label.text])
-		_ok(main.run_end.title_label.text.contains("EXTRACTED"),
-			"the summary says the night was cleared", main.run_end.title_label.text)
+		print("WIN  summary: %s | %s" % [main.run_end.outcome_label.text, main.run_end.remarks.text])
+		_ok(main.run_end.outcome_label.text.contains("EXTRACTED"),
+			"the summary says the night was cleared", main.run_end.outcome_label.text)
 	await _shot("event_pad_win")
 	_close_night()
 

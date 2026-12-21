@@ -121,18 +121,25 @@ func _first_clear() -> void:
 
 	await _clear_the_run()
 	_ok(main.run_end.visible, "the run ended on the pad", "")
-	print("SUMMARY %s | %s" % [main.run_end.title_label.text, main.run_end.note_label.text])
-	_ok(main.run_end.title_label.text.contains("EXTRACTED"), "the summary says EXTRACTED",
-		main.run_end.title_label.text)
-	_ok(main.run_end._unlock_card.visible, "the summary shows an unlock card", "")
-	var box: VBoxContainer = main.run_end._unlock_card.get_node("Box")
-	var kicker := (box.get_node("Kicker") as Label).text
-	var name := (box.get_node("Name") as Label).text
-	var text := (box.get_node("Text") as Label).text
-	print("UNLOCK %s | %s | %s" % [kicker, name, text])
-	_ok(kicker.to_lower().contains("storage keyring"), "the card names the night's exhibit", kicker)
-	_ok(name == "Starter Med Kit", "the card names what was unlocked", name)
-	_ok(text.contains("med kit"), "the card says what it does", text)
+	print("SUMMARY %s | %s" % [main.run_end.outcome_label.text, main.run_end.remarks.text])
+	_ok(main.run_end.outcome_label.text.contains("EXTRACTED"), "the summary says EXTRACTED",
+		main.run_end.outcome_label.text)
+	var card_texts: Array = _label_texts(main.run_end.col3)
+	print("UNLOCK %s" % " | ".join(card_texts))
+	var has_kicker := false
+	var has_name := false
+	var has_effect := false
+	for entry in card_texts:
+		var words := str(entry)
+		if words.to_lower().contains("new unlock") and words.to_lower().contains("storage keyring"):
+			has_kicker = true
+		if words == "Starter Med Kit":
+			has_name = true
+		if words.contains("one med kit"):
+			has_effect = true
+	_ok(has_kicker, "the card names the night's exhibit", "")
+	_ok(has_name, "the card names what was unlocked", "")
+	_ok(has_effect, "the card says what it does", "")
 	_ok(main.has_unlock("storage_keyring"), "the unlock is live in memory", "")
 	await _shot("run_summary_unlock")
 

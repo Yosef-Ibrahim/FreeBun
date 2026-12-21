@@ -77,6 +77,14 @@ func _shot(name: String) -> void:
 	img.save_png("%s/%s.png" % [shots_dir, name])
 	print("SHOT  %s/%s.png  (%dx%d)" % [shots_dir, name, img.get_width(), img.get_height()])
 
+func _ledger_text() -> String:
+	var parts: Array[String] = [main.run_end.outcome_label.text, main.run_end.sub_label.text,
+		main.run_end.remarks.text]
+	for column in [main.run_end.col1, main.run_end.col2, main.run_end.col3]:
+		for child in column.find_children("*", "Label", true, false):
+			parts.append((child as Label).text)
+	return " | ".join(parts)
+
 func _flat(v: Vector3) -> Vector3:
 	return Vector3(v.x, 0.0, v.z)
 
@@ -275,10 +283,16 @@ func _labels_under(node: Node, out: Array) -> Array:
 		_labels_under(child, out)
 	return out
 
+func _close_intro() -> void:
+	if main.opening_story != null and is_instance_valid(main.opening_story):
+		main.opening_story.close(false)
+	await _frames(10)
+
 func _card() -> void:
 	_write_test_save(7)
 	await _boot(true)
 	await _frames(30)
+	await _close_intro()
 	_ok(main.main_menu.visible, "main menu is up", "")
 	await _open_picker()
 	var scroll := await _scroll_bottom()
@@ -348,6 +362,7 @@ func _entry_from_menu() -> void:
 	_write_test_save(7)
 	await _boot(true)
 	await _frames(30)
+	await _close_intro()
 	await _open_picker()
 	var scroll := await _scroll_bottom()
 	var grid: GridContainer = main.map_select.grid
@@ -415,13 +430,12 @@ func _after_entry() -> void:
 	# --- extraction, run summary, ladder
 	_ok(main.run_end.visible, "the run ended and the summary opened", "")
 	if main.run_end.visible:
-		print("SUMMARY %s | %s | %s" % [
-			main.run_end.title_label.text, main.run_end.kicker.text, main.run_end.note_label.text])
-		_ok(main.run_end.title_label.text.contains("EXTRACTED"), "the summary says EXTRACTED",
-			main.run_end.title_label.text)
-		_ok(main.run_end.note_label.text.contains("LADDER CLEARED")
-			or main.run_end.note_label.text.contains("Next up"),
-			"the summary names the ladder transition", main.run_end.note_label.text)
+		var summary := _ledger_text()
+		print("SUMMARY %s" % summary)
+		_ok(main.run_end.outcome_label.text.contains("EXTRACTED"), "the summary says EXTRACTED",
+			main.run_end.outcome_label.text)
+		_ok(summary.contains("LADDER CLEARED") or summary.contains("Next night"),
+			"the summary names the ladder transition", summary)
 	await _shot("run_summary")
 	# Ladder continuation: press Next Run for real.
 	var money_before := 0

@@ -620,15 +620,18 @@ func _summary_phase() -> void:
 	for entry in levels:
 		names.append("%s %d" % [str(entry.get("name", "")), int(entry.get("to", 0))])
 	_ok(not levels.is_empty(), "the summary carries the level-up", ", ".join(names))
-	_ok(main.run_end._crew_card.visible, "the summary shows the crew card")
+	var crew_text := ""
+	for child in main.run_end.col3.find_children("*", "Label", true, false):
+		crew_text += (child as Label).text + " | "
+	_ok(crew_text.contains("CREW LEVEL UP"), "the summary shows the crew card", crew_text)
 	# Everything on that screen has to agree: the crew panel is still visible
 	# behind the summary, so it must not still say the old level.
 	var card_level := 0
 	for entry in levels:
 		if str(entry.get("name", "")) == "Rusty":
 			card_level = int(entry.get("to", 0))
-	_ok(card_level == 3, "the card names the level Rusty just reached",
-		"level %d" % card_level)
+	_ok(crew_text.contains("Rusty reached level %d" % card_level),
+		"the card names the level Rusty just reached", crew_text)
 	_ok(str(main.hud.rusty_label.text).contains("· L%d" % card_level),
 		"the crew panel agrees with the level-up card",
 		"panel: %s" % str(main.hud.rusty_label.text))

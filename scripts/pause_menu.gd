@@ -10,6 +10,7 @@ signal restart_requested
 signal settings_requested
 signal main_menu_requested
 signal quit_requested
+signal about_requested
 
 var can_open := true
 var is_open := false
@@ -21,6 +22,8 @@ var is_open := false
 @onready var quit_button: Button = $Panel/VBox/Buttons/Quit
 @onready var music_slider: HSlider = $Panel/VBox/Settings/MusicRow/Slider
 @onready var sfx_slider: HSlider = $Panel/VBox/Settings/SfxRow/Slider
+## The quiet build line at the foot: version, and the way to the About page.
+@onready var build_stamp: Button = $Panel/VBox/BuildStamp
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -30,6 +33,11 @@ func _ready() -> void:
 	settings_button.pressed.connect(_on_settings_pressed)
 	main_menu_button.pressed.connect(_on_main_menu_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
+	build_stamp.text = BuildInfo.stamp()
+	build_stamp.pressed.connect(func() -> void:
+		Sfx.play("ui_click", 1.0, -12.0)
+		about_requested.emit()
+	)
 	music_slider.value_changed.connect(_on_music_changed)
 	sfx_slider.value_changed.connect(_on_sfx_changed)
 

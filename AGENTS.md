@@ -156,7 +156,8 @@ FreeBun/
     buddy/buddy.tscn       # clay body root "Mesh" + HoldPoint + NavAgent + NameLabel
     hide/hide_spot.tscn
     ui/hud.tscn
-    ui/run_end.tscn
+    ui/run_end.tscn         # the night ledger (result screen)
+    ui/about.tscn           # about this build: version, product key, credits
     ui/shop.tscn           # hidden CanvasLayer; rows built at runtime
     ui/map_select.tscn     # map chooser; accessible from MainMenu, PauseMenu, RunEnd
     ui/pause_menu.tscn     # Esc menu: resume / restart / map / settings / main menu / quit
@@ -204,7 +205,11 @@ FreeBun/
     pause_menu.gd          # Esc pause menu + audio sliders
     map_select.gd          # map picker with Esc support
     hud.gd                 # HUD API (compass, damage flash, reboot countdown, FPS, subtitles)
-    run_end.gd             # result screen, retry/quit, Shop/Maps/MainMenu buttons
+    run_end.gd             # the night ledger: three columns, one action, build stamp
+    about.gd               # about sheet: version, product key, credits
+    build_info.gd          # version / commit / date / product key (stamped at export)
+    result_backdrop.gd     # drawn concrete wall and lamp behind the ledger
+    result_sheet.gd        # drawn paper: tear, holes, stains, rulings, light
     shop.gd                # upgrade shop UI + purchase/start/back signals
     upgrades.gd            # global class Upgrades: catalog + cost curve
     unlocks.gd             # global class Unlocks: the permanent reward each night hands over
@@ -844,15 +849,54 @@ no nodes and `game_manager` calls it.
   `SubtitlePanel/Subtitle`, `HiddenPanel`, `ThreatPanel/Label`, `CrouchPanel`.
 - `Crosshair` Control runs `crosshair.gd` (`_draw` dot + ticks, mouse_filter 2).
 
-### run_end.gd
-- `show_result(result: Dictionary)` reads only values `game_manager` calculated
-  (earned, quota, wallet, items, success, difficulty, museum_new, next_note),
-  colors the title green/red and explains retained progress on failure.
-  `Retry` unpauses and reloads; `Quit` quits. `process_mode = 3`.
-- Buttons row is a 3-column `GridContainer`: Shop (success only), Maps,
-  Museum, **Prep Hub** (accent), Retry, Main Menu, Quit; emits `shop_requested`,
-  `map_requested`, `museum_requested`, `hub_requested`, `main_menu_requested`.
+### run_end.gd / run_end.tscn - the night ledger
+- The result screen is **a page, not a dialog**. `scripts/result_backdrop.gd`
+  draws the concrete wall and one lamp; `scripts/result_sheet.gd` draws the
+  sheet itself: torn top edge, punched corners, stitch line, ring stains, ruled
+  ledger lines and a lamp falloff across the paper. The scene's margins use the
+  same fractions as the sheet (`LEFT/RIGHT/TOP` in `result_sheet.gd`), so text
+  always lands on the paper. Change one, change the other.
+- Layout, from the horror references he sent: a stamped banner heading
+  (`EXTRACTED` / `QUOTA MISSED` / `BANKED` / `RUN OVER`) with a rubber-stamp
+  verdict on its right, then three ruled columns - **THE HAUL** (delivered,
+  quota, over/short, items, bonus), **THE NIGHT** (room, rules, time inside,
+  contract, next night), **THE BOOK** (wallet, museum, career totals, unlock,
+  crew) - then the remarks, then the action row, then the foot.
+- `show_result(result)` reads only values `game_manager` calculated. Fields it
+  uses beyond the money: `time` (seconds inside), `night_played` (index, number,
+  of, title, rule - the night that was actually walked, not the next one),
+  `career` (runs, wins, lifetime), plus `endless` for an endless summary.
+- **One filled surface per page**: the primary action (NEXT NIGHT / TRY AGAIN /
+  GO AGAIN). Shop, Museum, Prep Hub, Main Menu and Quit are flat words under it.
   `_lock()` disables every button on the first press so one click cannot fire twice.
+- The foot carries `BuildInfo.stamp()` and a click-to-copy product key, so the
+  version is readable from inside a run. `process_mode = 3`.
+
+### Build identity: build_info.gd + tools/build_release.py
+- `scripts/build_info.gd` holds `VERSION`, `COMMIT`, `BUILT_AT`,
+  `PRODUCT_KEY`, `ENGINE` and the helpers `stamp()`, `key()`, `log_header()`.
+  The committed file carries **dev values**; `tools/build_release.py` rewrites
+  it at export time and restores it afterwards, so it cannot drift from what
+  was built.
+- The **version string** is `v<semver> · <commit> · <build date>` (semver from
+  `project.godot`'s `config/version`). Shown in the title menu's footer, the
+  pause screen's foot, the run summary's foot and the About sheet.
+- The **product key** is `FB-XXXX-XXXX-XXXX`, a fingerprint of everything that
+  decided the build (commit, tree hash, dirty diff, date, engine, presets). It
+  is *not* a licence: nothing asks for it and nothing is locked. It is written
+  into the log header and into `save.cfg` (`[meta] build`, `[meta] build_key`),
+  and printed back when a save comes from another build.
+- It is deliberately not a hash of the exported binary's own bytes: the key
+  lives inside the binary, so hashing the binary after writing the key changes
+  it. Each package's `BUILD.txt` records the binary's SHA-256 next to the key,
+  so key -> exact bytes is one lookup.
+- `python3 tools/build_release.py --godot <godot>` exports Windows and Linux,
+  writes `BUILD.txt` + `README.txt` into each folder, zips them and splits the
+  zips into 19 MiB parts for chat upload. `--no-split` and `--date` exist for
+  local builds.
+- `scenes/ui/about.tscn` + `scripts/about.gd`: the About sheet (version, key,
+  engine, credits), opened from the title menu's About button and from the
+  build line on the pause screen.
 
 ### museum_hall.gd / museum_hall.tscn
 - The museum is a **room you walk through**, not a menu of tiles. A `Node3D`
@@ -1653,3 +1697,30 @@ roles can be beaten by the same reflex, one of them is decoration.
   dummy renderer). 2400-frame live run clean.
 - Release: Windows exe rebuilt and `FreeBun-windows-x64.zip` published on
   v0.5.0 with the Linux build carried over.
+
+## 19. Night ledger round (2026-12-21)
+
+- `scenes/ui/run_end.tscn` + `scripts/run_end.gd` are the night ledger (one
+  sheet, three ruled columns, one filled action); `scripts/result_backdrop.gd`
+  and `scripts/result_sheet.gd` draw the wall and paper. The old result fields
+  (`title_label`, `kicker`, `note_label`, `_unlock_card`, `_endless_card`,
+  `_crew_card`) are gone; probes read `outcome_label`, `sub_label`, `remarks`,
+  `col1/col2/col3`, `retry_button` and friends.
+- `scripts/build_info.gd` carries dev identity (`0.7.0`, dev commit/key) and
+  the About sheet lives at `scenes/ui/about.tscn` + `scripts/about.gd`.
+  `tools/build_release.py` stamps identity at export, restores the source
+  values, exports Windows + Linux, writes `BUILD.txt`/`README.txt` and zips.
+- Probes adjusted for the ledger: `menu_probe` checks `Page/Root` layout and
+  resets `Settings.action_modes` before boot; `contract_probe`, `endless_probe`,
+  `level_08_probe`, `night_event_probe`, `unlock_probe` and `buddy_probe` scan
+  the ledger labels; `result_probe`/`result_shots` close `opening_story` if it
+  is up. `level_08_probe` phases 1/2 also close the launch story before the
+  menu/card checks.
+- Evidence (2026-12-21, merged tree): import clean, 2400-frame headless live
+  run clean, `result_probe`/`result_shots`/`menu_probe`/`buddy_probe`/
+  `contract_probe`/`endless_probe`/`level_08_probe` (all phases) and the full
+  probe sweep pass except the known pre-existing `route_probe` doorway
+  carry-damage failure and `endless_probe` headless pixel-helper errors.
+  Human look/audio/feel playtest is still pending.
+- Release: v0.7.0 Windows and Linux zips built from the committed tree with
+  `tools/build_release.py`; local Windows install refreshed at `D:\FreeBun`.

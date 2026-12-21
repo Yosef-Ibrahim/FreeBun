@@ -10,6 +10,7 @@ signal museum_requested
 signal hub_requested
 signal settings_requested
 signal quit_requested
+signal about_requested
 ## The opening story, asked for on purpose from the help sheet.
 signal story_requested
 
@@ -34,6 +35,9 @@ var _default_hint := ""
 @onready var settings_button: Button = $Panel/Margin/Root/Body/Right/Actions/Settings
 @onready var help_button: Button = $Panel/Margin/Root/Body/Right/Actions/Help
 @onready var quit_button: Button = $Panel/Margin/Root/Body/Right/Quit
+@onready var about_button: Button = $Panel/Margin/Root/Body/Right/Actions/About
+## The quiet line under the menu: this build's version, commit and date.
+@onready var build_label: Label = $Panel/Margin/Root/Footer/Build
 @onready var close_help_button: Button = $HelpPanel/Margin/VBox/Footer/CloseHelp
 ## The help sheet's footer: the two extra buttons are added here at runtime, so
 ## nothing a player reads can ever end up under a button.
@@ -71,6 +75,12 @@ func _ready() -> void:
 	quit_button.pressed.connect(func() -> void:
 		quit_requested.emit()
 	)
+	about_button.pressed.connect(func() -> void:
+		Sfx.play("ui_click", 1.0, -12.0)
+		about_requested.emit()
+	)
+	build_label.text = BuildInfo.stamp()
+	build_label.tooltip_text = "Product key %s - on the About page" % BuildInfo.key()
 
 func _build_difficulty_row() -> void:
 	var row := $Panel/Margin/Root/Header/DiffBox/DifficultyRow
